@@ -185,7 +185,7 @@ export class ApiError extends Error {
 }
 
 export interface StampApi {
-  tap(picc: string, cmac: string): Promise<TapResult>;
+  tap(picc: string, cmac: string, enc?: string): Promise<TapResult>;
   myCards(): Promise<{ identity: Identity; cards: CardState[] }>;
   card(businessId: string): Promise<CardState>;
   startRedeem(rewardId: string): Promise<RedeemIntent>;

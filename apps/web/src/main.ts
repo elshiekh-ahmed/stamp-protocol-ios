@@ -11,7 +11,7 @@ import { homeScreen } from './screens/home';
 import { discoverScreen } from './screens/discover';
 import { profileScreen } from './screens/profile';
 import { redeemScreen } from './screens/redeem';
-import { nfcSavedCardScreen, nfcTapScreen } from './screens/nfc-tap';
+import { nfcSavedCardScreen } from './screens/nfc-tap';
 import { tapScreen } from './screens/tap';
 import { installSpringEasings } from './ui/spring';
 
@@ -25,11 +25,9 @@ async function start() {
   const api = await createApi();
   route('/', () => homeScreen(api));
   route('/t', (_params, query) => tapScreen(api, query));
-  // The paths the team's programmed stands use (the app's verifier accepts all three). A stand written for
-  // the JOEYY app carries picc_data: the NFC backend (which also makes the Wallet card) checks it.
-  for (const path of ['/tap', '/tag', '/tagtt']) {
-    route(path, (_params, query) => (query.has('picc_data') ? nfcTapScreen() : tapScreen(api, query)));
-  }
+  // The paths the team's programmed stands use (the app's verifier accepts all three). Without the app,
+  // the website's own API checks the tap, so a stand stamps the card its business set up on /business.
+  for (const path of ['/tap', '/tag', '/tagtt']) route(path, (_params, query) => tapScreen(api, query));
   route('/card', () => nfcSavedCardScreen());
   route('/c', (_params, query) => cardsScreen(api, query.get('open') ?? undefined));
   // A card's own address opens it in Your cards, so a card looks the same however you get to it.

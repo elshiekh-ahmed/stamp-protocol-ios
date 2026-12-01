@@ -57,3 +57,18 @@ test("TAG_MODE settings", () => {
     assert.ok(both.verify("EF963FF7828658A599F3041510671E88", "94EED9EE65337086"));
     assert.ok(both.verify("dev-1.1", "dev"));
 });
+
+test("a stand that also mirrors encrypted file data (enc) signs it with the link", () => {
+    // A real tap from an NTAG 424 DNA written by the NFC Developer app with factory keys.
+    const keys = { metaRead: Buffer.alloc(16), fileRead: Buffer.alloc(16) };
+    const picc = "070757B8B8CF722A666F2C7F91B40512";
+    const enc = "823F22FAECA2207C1E98C3470238CFD5";
+    const cmac = "E8189BA3FA79FA6E";
+    assert.deepEqual(verifySun(keys, picc, cmac, enc), { tagUid: "04BD43C2A11690", counter: 2 });
+    assert.deepEqual(tagVerifier("sun", keys).verify(picc, cmac, enc), { tagUid: "04BD43C2A11690", counter: 2 });
+    // The MAC covers the enc text exactly as the chip wrote it, so a changed or dropped enc fails.
+    assert.equal(verifySun(keys, picc, cmac, enc.toLowerCase()), undefined);
+    assert.equal(verifySun(keys, picc, cmac), undefined);
+    assert.equal(verifySun(keys, picc, cmac, "ABC"), undefined);
+    assert.equal(tagVerifier("sun", keys).verify(picc, cmac, 7), undefined);
+});
