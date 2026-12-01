@@ -11,6 +11,7 @@ import { placesRoutes } from "./routes/places.ts";
 import { webRoutes } from "./routes/web.ts";
 import { signInRoutes, type SignInOptions } from "./signIn.ts";
 import { tagVerifier, type TagVerifier } from "./tags.ts";
+import { passkitRoutes, type WebWallet } from "./wallet/service.ts";
 
 export interface AppOptions {
     pool: pg.Pool;
@@ -30,6 +31,8 @@ export interface AppOptions {
     /** Registers /v1/dev (AUTH_MODE=dev only). */
     devRoutes?: boolean;
     native?: NativeServices;
+    /** Apple Wallet passes for the website's cards (WALLET_*). */
+    wallet?: WebWallet;
 }
 
 /** Routes the website calls from its own origin, so CORS applies to them and nothing else. */
@@ -48,6 +51,7 @@ export function buildApp({
     secureCookie = true,
     devRoutes: dev = false,
     native,
+    wallet,
 }: AppOptions) {
     const app = Fastify({
         logger,
@@ -123,7 +127,8 @@ export function buildApp({
     }
     app.register(partnerRoutes, { prefix: "/v1/partner", pool, auth, images });
     app.register(placesRoutes, { prefix: "/v1/places", pool, images });
-    app.register(webRoutes, { prefix: "/v1/web", pool, images, tags, signIn, secureCookie, origins: webOrigins, claimUnknownStands: dev });
+    app.register(webRoutes, { prefix: "/v1/web", pool, images, tags, signIn, secureCookie, origins: webOrigins, claimUnknownStands: dev, wallet });
+    if (wallet) app.register(passkitRoutes, { prefix: "/v1/web/passkit", wallet });
     if (dev) app.register(devRoutes, { prefix: "/v1/dev", pool, auth });
     if (images.routes) app.register(images.routes);
     if (native) app.register(nativeRoutes, native);
