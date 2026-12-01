@@ -234,10 +234,10 @@ export function cancelPairing(partner: Partner) {
   return stands(partner);
 }
 
-export function turnOffStand(partner: Partner, standId: string) {
+export function setStand(partner: Partner, standId: string, status: 'active' | 'disabled') {
   const stand = partner.stands.find((item) => item.standId === standId);
   if (!stand) throw new PartnerError(404, 'standNotFound', 'No such stand.');
-  stand.status = 'disabled';
+  stand.status = status;
   registerPartners();
   return stands(partner);
 }

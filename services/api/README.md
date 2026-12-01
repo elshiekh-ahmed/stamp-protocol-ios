@@ -28,7 +28,7 @@ The partner MVP diagram's three flows, plus images and notifications:
 | `GET /v1/partner/notifications?after&limit` | Newest first, cursor paged. Stand taps write `card.rolledOver` and `reward.waiting` (`{ rewardsWaiting }`) |
 | `GET /v1/partner/stands` | `{ stands, pairing }`: linked stands (`standId`, `label`, `status`, `linkedAt`, `lastTapAt`) and the open pairing window (`{ expiresAt }` or `null`) |
 | `POST`, `DELETE /v1/partner/stands/pairing` | Opens a 2-minute window (`409 noLiveProgram` before a card is published) or closes it. Same shape |
-| `POST /v1/partner/stands/{standId}/turn-off` | For good: its taps answer `tagDisabled`. Same shape; `404 standNotFound` |
+| `POST /v1/partner/stands/{standId}/turn-off`, `/turn-on` | Off: its taps answer `tagDisabled`. On: they stamp again. Same shape; `404 standNotFound` |
 | `GET /v1/partner/activity?from&to` | `{ activity: [{ kind, at, punches }] }`: `first`, `stamp`, `earned`, `used`; newest first, at most 50, half-open range. Never says who |
 | `GET /v1/places` | No sign-in needed. The Discover list: businesses with a published card and at least one linked stand, newest first, at most 50. `{ places }`, as search |
 | `GET /v1/places?query=` | No sign-in needed. Search places by name (case-insensitive, names starting with the query first) or exact client ID; at most 20, only businesses with a published card |

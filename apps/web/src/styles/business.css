@@ -691,9 +691,10 @@ fieldset.biz-field legend {
   color: var(--muted);
 }
 
-.button.stand-off {
+.button.stand-switch {
   width: auto;
   min-height: 40px;
+  white-space: nowrap;
 }
 
 .linker:not(:empty) {
