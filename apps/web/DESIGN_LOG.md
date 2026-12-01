@@ -10,6 +10,7 @@ shared from its Share menu).
 
 | Version | Date | What changed | Why |
 | --- | --- | --- | --- |
+| [v4.6](#v46-turn-a-stand-back-on) | 2026-12-01 | A turned-off stand has Turn back on on the Stands page; it stamps again straight away. Turning off still asks first, and now says you can undo it | Yemi: turning off was for good, with no way back for a stand that turns up again |
 | [v4.5](#v45-the-stamp-stage) | 2026-11-22 | A tap opens on a stage: the page steps back, the real card comes in zoomed on its empty slot and the stamp strikes big; the camera pulls back to the whole card with "Stamp 4 of 8" under it; the card glides into its place as the page fades in. A tap skips ahead | Feedback: on the card alone it was easy to miss; a first-time diner who just tapped expects something that grabs them |
 | [v4.4](#v44-one-gesture-on-the-card) | 2026-11-22 | The separate stamp page is gone. The stamp lands on the card itself as one gesture: its face appears above the slot, strikes, squashes a little and lifts; the ink stays put; the card gives; the count turns over. Full card: a ripple, a light lift, flecks in the place's ink. Ivory accent; badges in the place's ink; no green outline or accent ring | Feedback: the stamp page felt forced, transitions "0/10", everything boxy; orange read as Claude's colours; green clashed |
 | [v4.3](#v43-drawn-paper-and-ink-and-the-stamp-page) | 2026-11-22 | Paper and ink are drawn on canvas: real grain, fibres and mottling in each card's paper, patchy rubber-stamp ink with a rocked double edge. A tap opens a stamp page: a wooden stamp, seen from above, presses the place's paper and lifts; the ink spreads and dries; then it flies into the card | Feedback: still dry and plain, no texture; the hand stamp's angle looked off |
@@ -41,6 +42,18 @@ shared from its Share menu).
 | [v1](#v1-paper-card) | 2026-11-11 | First build: punch card matching the iOS app, every tap and error state, redeem and staff screens | First version |
 
 ---
+
+## v4.6: turn a stand back on
+
+**Why:** turning a stand off was for good. A stand that turned up again, or one turned off by
+mistake, could never stamp again, and it couldn't be linked again either.
+
+**What changed:** each turned-off stand on the Stands page has Turn back on
+(`POST /v1/partner/stands/{standId}/turn-on`). It doesn't ask first, since it can't hurt anyone.
+Taps on a stand while it was off still moved its counter, so a link read while it was off stays used.
+
+![A turned-off stand](docs/iterations/v4.6-stand-off.jpg)
+![Back on](docs/iterations/v4.6-stand-back-on.jpg)
 
 ## v4.5: the stamp stage
 

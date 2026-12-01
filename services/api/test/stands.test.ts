@@ -75,7 +75,7 @@ describe("stands", () => {
         assert.deepEqual((await asPartner(ctx, "owner-theirs", "GET", "/v1/partner/stands")).body.stands, []);
     });
 
-    test("turning a stand off is scoped to the owner's own stands", async () => {
+    test("turning a stand off and back on is scoped to the owner's own stands", async () => {
         const { tagUid } = await businessWithStand(ctx, "owner-turn");
         await businessWithProgram(ctx, "owner-other");
         const standId = (await asPartner(ctx, "owner-turn", "GET", "/v1/partner/stands")).body.stands[0].standId;
@@ -90,6 +90,17 @@ describe("stands", () => {
         assert.equal((await new Browser(ctx).tap(tagUid, next())).body.outcome, "tagDisabled");
         // Turning off twice is harmless.
         assert.equal((await asPartner(ctx, "owner-turn", "POST", `/v1/partner/stands/${standId}/turn-off`)).status, 200);
+
+        // Turning it back on: same scoping, then it stamps again, and a link read while it was off stays used.
+        assert.equal((await asPartner(ctx, "owner-other", "POST", `/v1/partner/stands/${standId}/turn-on`)).status, 404);
+        const readWhileOff = next();
+        assert.equal((await new Browser(ctx).tap(tagUid, readWhileOff)).body.outcome, "tagDisabled");
+        const on = await asPartner(ctx, "owner-turn", "POST", `/v1/partner/stands/${standId}/turn-on`);
+        assert.equal(on.status, 200);
+        assert.equal(on.body.stands[0].status, "active");
+        assert.equal((await new Browser(ctx).tap(tagUid, readWhileOff)).body.outcome, "replayed");
+        assert.equal((await new Browser(ctx).tap(tagUid, next())).body.outcome, "stamped");
+        assert.equal((await asPartner(ctx, "owner-turn", "POST", `/v1/partner/stands/${standId}/turn-on`)).status, 200);
     });
 
     test("later stands are numbered", async () => {

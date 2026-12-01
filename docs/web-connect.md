@@ -64,6 +64,7 @@ limits in `src/signIn.ts`. Response shapes are the TypeScript types in `apps/web
 | POST | `/v1/partner/stands/pairing` | Opens a 2-minute window. Same shape. `409 noLiveProgram` before a card is published |
 | DELETE | `/v1/partner/stands/pairing` | Closes it. Same shape |
 | POST | `/v1/partner/stands/{standId}/turn-off` | Same shape. Taps on it answer `tagDisabled` |
+| POST | `/v1/partner/stands/{standId}/turn-on` | Same shape. Its taps stamp again |
 | GET | `/v1/partner/activity?from&to` | `{ activity: Activity[] }`, newest first, at most 50, half-open range |
 
 ```ts

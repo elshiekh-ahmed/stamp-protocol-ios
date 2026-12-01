@@ -673,15 +673,17 @@ function ago(iso: string) {
   return relative.format(Math.round(hours / 24), 'day');
 }
 
-function standRow(stand: Stand, onTurnOff: (stand: Stand) => void) {
+function standRow(stand: Stand, onTurnOff: (stand: Stand) => void, onTurnOn: (stand: Stand, button: HTMLButtonElement) => void) {
   const on = stand.status === 'active';
+  const button = el('button', { class: 'button button-quiet stand-switch', type: 'button' }, on ? 'Turn off' : 'Turn back on');
+  button.addEventListener('click', () => (on ? onTurnOff(stand) : onTurnOn(stand, button)));
   return el('li', { class: `stand-row${on ? '' : ' is-off'}` },
     el('div', { class: 'stand-text' },
       el('span', { class: 'stand-name' }, stand.label),
       el('span', { class: 'stand-meta' },
         el('span', { class: 'stand-dot', 'aria-hidden': 'true' }),
         on ? (stand.lastTapAt ? `Working. Last tap ${ago(stand.lastTapAt)}` : 'Working. No taps yet') : 'Turned off')),
-    on ? el('button', { class: 'button button-quiet stand-off', type: 'button', onclick: () => onTurnOff(stand) }, 'Turn off') : null);
+    button);
 }
 
 export async function standsScreen() {
@@ -694,7 +696,18 @@ export async function standsScreen() {
   const list = el('ul', { class: 'stand-list' });
   const linkerSlot = el('div', {});
   const draw = (fresh: Stands) => {
-    list.replaceChildren(...fresh.stands.map((stand) => standRow(stand, turnOff)));
+    list.replaceChildren(...fresh.stands.map((stand) => standRow(stand, turnOff, turnOn)));
+  };
+  // Turning back on can't hurt anyone, so it doesn't ask first.
+  const turnOn = async (stand: Stand, button: HTMLButtonElement) => {
+    const restore = busy(button, 'Turning on…');
+    try {
+      draw(await partnerApi().turnOnStand(stand.standId));
+      toast(`${stand.label} is back on`);
+    } catch (problem) {
+      restore();
+      notice('Couldn’t turn it on', problemText(problem, 'Check your connection and try again.'));
+    }
   };
   const turnOff = (stand: Stand) => openSheet((close) => {
     const confirm = el('button', { class: 'button button-danger', type: 'button' }, 'Turn off stand');
@@ -711,7 +724,7 @@ export async function standsScreen() {
     });
     return el('div', { class: 'sheet-body' },
       el('h2', { class: 'sheet-title' }, `Turn off ${stand.label.toLowerCase()}?`),
-      el('p', { class: 'sheet-text' }, 'Taps on it will stop adding stamps. Do this if a stand is lost, stolen or broken. Diners keep every stamp they have.'),
+      el('p', { class: 'sheet-text' }, 'Taps on it will stop adding stamps. Do this if a stand is lost, stolen or broken. Diners keep every stamp they have, and you can turn it back on here.'),
       confirm,
       el('button', { class: 'button button-quiet', type: 'button', onclick: close, autofocus: true }, 'Keep it on'));
   }, 'Turn off stand');

@@ -73,7 +73,8 @@ owner('POST', /^\/v1\/partner\/program\/versions$/, (who, { body }) => partner.p
 owner('GET', /^\/v1\/partner\/stands$/, (who) => partner.stands(who), false);
 owner('POST', /^\/v1\/partner\/stands\/pairing$/, (who) => partner.startPairing(who));
 owner('DELETE', /^\/v1\/partner\/stands\/pairing$/, (who) => partner.cancelPairing(who));
-owner('POST', /^\/v1\/partner\/stands\/([^/]+)\/turn-off$/, (who, { params }) => partner.turnOffStand(who, params[0]));
+owner('POST', /^\/v1\/partner\/stands\/([^/]+)\/turn-off$/, (who, { params }) => partner.setStand(who, params[0], 'disabled'));
+owner('POST', /^\/v1\/partner\/stands\/([^/]+)\/turn-on$/, (who, { params }) => partner.setStand(who, params[0], 'active'));
 owner('GET', /^\/v1\/partner\/dashboard$/, (who, { query }) => partner.dashboard(who, query), false);
 owner('GET', /^\/v1\/partner\/activity$/, (who, { query }) => partner.activity(who, query), false);
 // The shared API's development route for the "Preview: touch the stand" button.

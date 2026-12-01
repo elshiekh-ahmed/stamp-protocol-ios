@@ -95,19 +95,26 @@ export async function standsRoutes(app: FastifyInstance, options: { pool: pg.Poo
         return standsJSON(pool, business.id);
     });
 
-    app.post<{ Params: { standId: string } }>("/stands/:standId/turn-off", async (request) => {
+    // Turning off (lost, stolen, broken) makes its taps answer tagDisabled; turning back on (it turned
+    // up again) makes them stamp. Taps while off still move the counter, so no link read while it was
+    // off works afterwards. Only the owner's own linked stands.
+    const setStand = (status: "active" | "disabled") => async (request: { subject: string; params: { standId: string } }) => {
         const business = await requireBusiness(pool, request.subject);
         const { standId } = request.params;
         if (!UUID.test(standId)) throw standNotFound();
-        // Turning off is for good (lost, stolen, replaced): its taps answer tagDisabled from now on.
         const updated = await pool.query(
-            `UPDATE readers SET status = 'disabled', revoked_at = COALESCE(revoked_at, now())
-             WHERE id = $1 AND business_id = $2 AND kind = 'stand' AND status <> 'allocated'`,
+            status === "disabled"
+                ? `UPDATE readers SET status = 'disabled', revoked_at = COALESCE(revoked_at, now())
+                   WHERE id = $1 AND business_id = $2 AND kind = 'stand' AND status <> 'allocated'`
+                : `UPDATE readers SET status = 'active', revoked_at = NULL
+                   WHERE id = $1 AND business_id = $2 AND kind = 'stand' AND status <> 'allocated'`,
             [standId.toLowerCase(), business.id],
         );
         if (updated.rowCount !== 1) throw standNotFound();
         return standsJSON(pool, business.id);
-    });
+    };
+    app.post<{ Params: { standId: string } }>("/stands/:standId/turn-off", setStand("disabled"));
+    app.post<{ Params: { standId: string } }>("/stands/:standId/turn-on", setStand("active"));
 
     // A day's visits for the business site's Today page. Kinds: "first" (a diner's first stamp
     // here), "stamp", "earned" (the stamp that filled a card), "used" (a reward redeemed). Never

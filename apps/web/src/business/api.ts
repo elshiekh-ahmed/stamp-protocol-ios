@@ -198,6 +198,9 @@ export class PartnerApi {
   turnOffStand(standId: string) {
     return this.partner<Stands>('POST', `/stands/${encodeURIComponent(standId)}/turn-off`);
   }
+  turnOnStand(standId: string) {
+    return this.partner<Stands>('POST', `/stands/${encodeURIComponent(standId)}/turn-on`);
+  }
 
   dashboard(from: Date, to: Date) {
     return this.partner<Dashboard>('GET', `/dashboard?${range(from, to)}`);
