@@ -46,11 +46,12 @@ export async function tapScreen(api: StampApi, query: URLSearchParams) {
   // Stands programmed for the app's verifier write picc_data; the page's own links write picc.
   const picc = query.get('picc') ?? query.get('picc_data') ?? '';
   const cmac = query.get('cmac') ?? '';
+  const enc = query.get('enc') ?? undefined;
   verifying();
 
   let result: TapResult;
   try {
-    result = picc && cmac ? await api.tap(picc, cmac) : { outcome: 'invalidTag' };
+    result = picc && cmac ? await api.tap(picc, cmac, enc) : { outcome: 'invalidTag' };
   } catch (error) {
     // The stand's link wasn't used up because the server never saw it, so retrying it is safe.
     messagePage({

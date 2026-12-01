@@ -516,7 +516,7 @@ export async function webRoutes(app: FastifyInstance, options: WebOptions) {
 
     app.post("/taps", async (request, reply) => {
         const body = objectBody(request);
-        const tap = tags.verify(body.picc, body.cmac);
+        const tap = tags.verify(body.picc, body.cmac, body.enc);
         if (!tap) return { outcome: "invalidTag" };
         const existing = await loadSession(pool, request);
         let newToken: string | undefined;
