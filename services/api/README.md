@@ -189,6 +189,7 @@ next number instead.
 | `0006_account_email` | `email` and `last_sign_in_at` on `customers` and `business_owners`. Numbered after `0005_native_prototype` |
 | `0007_web` | Stands as `readers` with `kind = 'stand'` (`tag_uid`, `status`, `last_counter`, `activated_at`, `last_tap_at`), a business's pairing window, `program_versions.min_minutes_between_stamps`, `customers.display_name` and `card_order`, `web_sessions`, and `redeem_intents` |
 | `0008_web_wallet` | `web_wallet_passes` (one Apple Wallet pass per diner and business, with its secret and what it last showed) and `web_wallet_registrations` (the devices Wallet registered for that pass's updates) |
+| `0009_web_reliability` | `web_wallet_passes.change_tag` and `web_wallet_jobs` (Wallet pushes saved with the stamp and retried until Apple accepts them), and `web_tap_requests` (a tap's answer by request ID, kept two days, so a resent tap gets its first answer) |
 
 To check what's applied:
 

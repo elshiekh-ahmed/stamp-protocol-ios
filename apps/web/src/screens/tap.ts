@@ -42,16 +42,34 @@ function verifying() {
   );
 }
 
+/**
+ * One request ID per tap link, kept for this tab, so "Try again" or a reload after a lost answer sends
+ * the same one and the server returns its first answer instead of "already used".
+ */
+function tapRequestId(picc: string) {
+  const key = `joeyy.tap.${picc}`;
+  try {
+    const kept = sessionStorage.getItem(key);
+    if (kept) return kept;
+    const made = crypto.randomUUID();
+    sessionStorage.setItem(key, made);
+    return made;
+  } catch {
+    return crypto.randomUUID();
+  }
+}
+
 export async function tapScreen(api: StampApi, query: URLSearchParams) {
   // Stands programmed for the app's verifier write picc_data; the page's own links write picc.
   const picc = query.get('picc') ?? query.get('picc_data') ?? '';
   const cmac = query.get('cmac') ?? '';
   const enc = query.get('enc') ?? undefined;
+  const requestId = tapRequestId(picc);
   verifying();
 
   let result: TapResult;
   try {
-    result = picc && cmac ? await api.tap(picc, cmac, enc) : { outcome: 'invalidTag' };
+    result = picc && cmac ? await api.tap(picc, cmac, { ...(enc ? { enc } : {}), requestId }) : { outcome: 'invalidTag' };
   } catch (error) {
     // The stand's link wasn't used up because the server never saw it, so retrying it is safe.
     messagePage({
