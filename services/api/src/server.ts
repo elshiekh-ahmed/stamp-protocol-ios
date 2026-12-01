@@ -7,6 +7,8 @@ import { nativeConfigFromEnv } from "./native/config.ts";
 import { assertNativeReady, createNativeServices, scheduleNativeWorker } from "./native/index.ts";
 import { pruneAuthRecords } from "./signIn.ts";
 import { tagsFromEnv } from "./tags.ts";
+import { walletFromEnv } from "./wallet/pass.ts";
+import { WebWallet } from "./wallet/service.ts";
 
 // Validate the opt-in configuration before creating a pool or opening the listener.
 const nativeConfig = await nativeConfigFromEnv();
@@ -15,6 +17,7 @@ const images = imagesFromEnv();
 const cleanup = imageCleanupFromEnv(process.env, images);
 const auth = await authFromEnv();
 const tags = tagsFromEnv();
+const walletConfig = walletFromEnv();
 const trustProxy = process.env.TRUST_PROXY;
 if (nativeConfig) await assertNativeReady(pool);
 const native = nativeConfig ? createNativeServices(pool, nativeConfig) : undefined;
@@ -32,6 +35,7 @@ const app = buildApp({
     secureCookie: auth.mode !== "dev",
     devRoutes: auth.mode === "dev",
     native,
+    wallet: walletConfig ? new WebWallet(pool, walletConfig) : undefined,
     logger: {
         level: process.env.LOG_LEVEL ?? "info",
         // Never log tokens (spec section 10).
@@ -43,6 +47,7 @@ app.log.info(
     "sign-in",
 );
 app.log.info({ tags: tags.mode, devRoutes: auth.mode === "dev" }, "stand taps");
+app.log.info({ appleWallet: walletConfig ? walletConfig.passTypeIdentifier : "off" }, "wallet");
 
 // Deletes expired refresh tokens and old phone-code rows, hourly.
 const pruneAuth = setInterval(() => {
