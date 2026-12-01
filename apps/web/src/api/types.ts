@@ -185,7 +185,11 @@ export class ApiError extends Error {
 }
 
 export interface StampApi {
-  tap(picc: string, cmac: string, enc?: string): Promise<TapResult>;
+  /**
+   * `enc` is the stand's encrypted data when it mirrors some. `requestId` is a random UUID made once per
+   * tap link: sending it again after a lost answer returns that answer instead of "already used".
+   */
+  tap(picc: string, cmac: string, options?: { enc?: string; requestId?: string }): Promise<TapResult>;
   myCards(): Promise<{ identity: Identity; cards: CardState[] }>;
   card(businessId: string): Promise<CardState>;
   startRedeem(rewardId: string): Promise<RedeemIntent>;

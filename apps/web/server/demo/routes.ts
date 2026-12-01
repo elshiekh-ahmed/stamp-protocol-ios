@@ -31,7 +31,17 @@ const on = (method: string, pattern: RegExp, handler: Handler, slow = true) => r
 
 // ---------- The backend contract ----------
 
-on('POST', /^\/v1\/web\/taps$/, ({ device, body }) => service.tap(device, String(body.picc ?? ''), String(body.cmac ?? '')));
+// A resent tap with the same request ID and link gets its first answer, as on the real server.
+const tapAnswers = new Map<string, { link: string; answer: unknown }>();
+on('POST', /^\/v1\/web\/taps$/, ({ device, body }) => {
+  const link = `${String(body.picc ?? '')}|${String(body.cmac ?? '')}`;
+  const requestId = typeof body.requestId === 'string' ? body.requestId : '';
+  const first = requestId ? tapAnswers.get(requestId) : undefined;
+  if (first && first.link === link) return first.answer;
+  const answer = service.tap(device, String(body.picc ?? ''), String(body.cmac ?? ''));
+  if (requestId) tapAnswers.set(requestId, { link, answer });
+  return answer;
+});
 on('GET', /^\/v1\/web\/me\/cards$/, ({ device }) => service.myCards(device));
 on('PUT', /^\/v1\/web\/me\/cards\/order$/, ({ device, body }) => service.reorderCards(device, body.businessIds));
 on('GET', /^\/v1\/web\/me\/cards\/([^/]+)$/, ({ device, params }) => service.card(device, params[0]));

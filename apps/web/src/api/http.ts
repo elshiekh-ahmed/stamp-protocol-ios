@@ -38,8 +38,8 @@ export class HttpStampApi implements StampApi {
     throw new ApiError(detail.error ?? detail.code ?? 'server', `HTTP ${response.status}`);
   }
 
-  tap(picc: string, cmac: string, enc?: string) {
-    return this.request<TapResult>('POST', '/v1/web/taps', enc ? { picc, cmac, enc } : { picc, cmac });
+  tap(picc: string, cmac: string, options: { enc?: string; requestId?: string } = {}) {
+    return this.request<TapResult>('POST', '/v1/web/taps', { picc, cmac, ...options });
   }
   myCards() {
     return this.request<{ identity: Identity; cards: CardState[] }>('GET', '/v1/web/me/cards');

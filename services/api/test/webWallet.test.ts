@@ -184,9 +184,29 @@ describe("Apple Wallet", () => {
         assert.equal((await walletCtx.pool.query("SELECT 1 FROM web_wallet_registrations WHERE serial = $1", [serial])).rowCount, 0);
         pushStatus = 200;
 
+        // A push Apple doesn't accept stays queued, waits, and is sent by a later flush.
+        assert.equal((await apple("POST", registration, token, { pushToken: "push-3" })).statusCode, 201);
+        pushStatus = 503;
+        await browser.tap(tagUid, next());
+        assert.equal(await pushed(3), 3);
+        let job;
+        for (let i = 0; i < 50; i++) {
+            job = (await walletCtx.pool.query<{ attempts: number; waits: boolean }>(
+                "SELECT attempts, next_attempt > now() AS waits FROM web_wallet_jobs WHERE device_id = 'device-1'",
+            )).rows[0];
+            if (job?.attempts === 1) break;
+            await new Promise((done) => setTimeout(done, 20));
+        }
+        assert.deepEqual(job, { attempts: 1, waits: true });
+        assert.deepEqual(await wallet.flush(), { sent: 0, failed: 0 }, "not due yet");
+        pushStatus = 200;
+        await walletCtx.pool.query("UPDATE web_wallet_jobs SET next_attempt = now() WHERE device_id = 'device-1'");
+        assert.deepEqual(await wallet.flush(), { sent: 1, failed: 0 });
+        assert.equal(pushes.at(-1), "push-3");
+        assert.equal((await walletCtx.pool.query("SELECT 1 FROM web_wallet_jobs")).rowCount, 0);
+
         // Wallet's log endpoint takes its reports; unregistering works with the secret.
         assert.equal((await apple("POST", "/log", token, { logs: ["something"] })).statusCode, 200);
-        assert.equal((await apple("POST", registration, token, { pushToken: "push-2" })).statusCode, 201);
         assert.equal((await apple("DELETE", registration)).statusCode, 200);
         assert.equal((await walletCtx.pool.query("SELECT 1 FROM web_wallet_registrations WHERE serial = $1", [serial])).rowCount, 0);
     });

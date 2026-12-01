@@ -18,7 +18,7 @@ import {
     type CodeChannelName,
     type SignInOptions,
 } from "../signIn.ts";
-import type { TagVerifier } from "../tags.ts";
+import type { TagVerifier, VerifiedTap } from "../tags.ts";
 import type { Theme } from "../validation.ts";
 import type { WebWallet } from "../wallet/service.ts";
 import { nextStandLabel, standCredentialHash } from "./stands.ts";
@@ -165,15 +165,19 @@ async function loadSession(pool: pg.Pool, request: FastifyRequest): Promise<Sess
     return session;
 }
 
-/** A new anonymous customer and a session pointing at it. The caller sets the cookie after committing. */
-async function newSession(client: pg.PoolClient): Promise<{ session: SessionRow; token: string }> {
-    const customer = await client.query<{ id: string }>("INSERT INTO customers (subject) VALUES ($1) RETURNING id", [
-        `${ANONYMOUS}${crypto.randomUUID()}`,
-    ]);
+/**
+ * A session for `customerId`, or for a new anonymous customer when it's left out. The caller sets the
+ * cookie after committing.
+ */
+async function newSession(client: pg.PoolClient, customerId?: string): Promise<{ session: SessionRow; token: string }> {
+    const id =
+        customerId ??
+        (await client.query<{ id: string }>("INSERT INTO customers (subject) VALUES ($1) RETURNING id", [`${ANONYMOUS}${crypto.randomUUID()}`]))
+            .rows[0]!.id;
     const token = randomBytes(32).toString("base64url");
     const inserted = await client.query<{ id: string }>("INSERT INTO web_sessions (token_hash, customer_id) VALUES ($1, $2) RETURNING id", [
         tokenHash(token),
-        customer.rows[0]!.id,
+        id,
     ]);
     return { session: await sessionById(client, inserted.rows[0]!.id), token };
 }
@@ -533,13 +537,56 @@ export async function webRoutes(app: FastifyInstance, options: WebOptions) {
 
     app.post("/taps", async (request, reply) => {
         const body = objectBody(request);
+        // Optional: a random ID the page makes once per tap link, so resending after a lost answer
+        // gets that answer back instead of "already used".
+        const requestId = body.requestId === undefined ? undefined : typeof body.requestId === "string" && UUID.test(body.requestId) ? body.requestId.toLowerCase() : null;
+        if (requestId === null) throw invalid("invalidRequestId", "requestId must be a UUID.");
         const tap = tags.verify(body.picc, body.cmac, body.enc);
         if (!tap) return { outcome: "invalidTag" };
+        const linkHash = createHash("sha256").update(JSON.stringify([body.picc, body.cmac, body.enc ?? null])).digest();
         const existing = await loadSession(pool, request);
         let newToken: string | undefined;
         let stamped: string | undefined;
 
         const result = await transaction(pool, async (client) => {
+            if (requestId) {
+                // Two copies of one request arriving together: the second waits, then gets the first's answer.
+                await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [`joeyy.web-tap:${requestId}`]);
+                const prior = await client.query<{ link_hash: Buffer; customer_id: string | null; result: object; subject: string | null }>(
+                    `SELECT t.link_hash, t.customer_id, t.result, c.subject
+                     FROM web_tap_requests t LEFT JOIN customers c ON c.id = t.customer_id WHERE t.request_id = $1`,
+                    [requestId],
+                );
+                const first = prior.rows[0];
+                if (first) {
+                    if (!first.link_hash.equals(linkHash)) throw new ApiError(409, "requestIdReused", "This request ID was already used for another tap.");
+                    // The first answer may have carried this browser's new cookie. Only for a card with no
+                    // account behind it: an account needs a sign-in, not a request ID.
+                    if (!existing && first.customer_id && first.subject?.startsWith(ANONYMOUS)) {
+                        newToken = (await newSession(client, first.customer_id)).token;
+                    }
+                    return first.result;
+                }
+            }
+            const answer = await tapOnce(client, tap);
+            // Pushes go with the stamp, in this transaction; only passes whose card changed get one.
+            if (wallet && stamped) await wallet.enqueue(client, [stamped]);
+            if (requestId) {
+                await client.query("DELETE FROM web_tap_requests WHERE created_at < now() - interval '2 days'");
+                await client.query("INSERT INTO web_tap_requests (request_id, link_hash, customer_id, result) VALUES ($1, $2, $3, $4)", [
+                    requestId,
+                    linkHash,
+                    stamped ?? null,
+                    answer,
+                ]);
+            }
+            return answer;
+        });
+        if (newToken) setCookie(reply, newToken);
+        if (wallet && stamped) void wallet.flush();
+        return result;
+
+        async function tapOnce(client: pg.PoolClient, tap: VerifiedTap) {
             const now = new Date();
             // The one statement that stops replays: the counter is accepted only if it beats the last.
             const accepted = await client.query<{ id: string; business_id: string; status: "allocated" | "active" | "disabled" }>(
@@ -657,11 +704,7 @@ export async function webRoutes(app: FastifyInstance, options: WebOptions) {
                 return { outcome: "completed", state, reward, identity };
             }
             return { outcome: "stamped", state, startedNewCard: punch.startedNewCard, identity };
-        });
-        if (newToken) setCookie(reply, newToken);
-        // Pushes only reach passes whose card changed, so a cooldown or a replay sends nothing.
-        if (wallet && stamped) void wallet.announce([stamped]);
-        return result;
+        }
     });
 
     // Cards --------------------------------------------------------------------------------
@@ -878,15 +921,19 @@ export async function webRoutes(app: FastifyInstance, options: WebOptions) {
             // returns the outcome instead of throwing.
             const outcome = await transaction(pool, async (client) => {
                 if (!(await useSignInCode(client, signIn, key, code))) return undefined;
-                return signInBrowser(client, session, `${method}:${key}`, method, {
+                const signedIn = await signInBrowser(client, session, `${method}:${key}`, method, {
                     email: session.pending_email ?? undefined,
                     maskedPhone: method === "phone" ? (session.pending_masked ?? undefined) : undefined,
                 });
+                // Merged stamps change the account's passes.
+                if (wallet) {
+                    const account = await client.query<{ customer_id: string }>("SELECT customer_id FROM web_sessions WHERE id = $1", [session.id]);
+                    await wallet.enqueue(client, [account.rows[0]!.customer_id]);
+                }
+                return signedIn;
             });
             if (!outcome) throw invalidCode();
-            // Merged stamps change the account's passes.
-            const signedIn = wallet ? await loadSession(pool, request) : undefined;
-            if (wallet && signedIn) void wallet.announce([signedIn.customer_id]);
+            if (wallet) void wallet.flush();
             return outcome;
         });
     }
