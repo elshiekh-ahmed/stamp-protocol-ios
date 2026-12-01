@@ -290,6 +290,12 @@ add a pass that names an `http://` service ("Safari cannot download this file"),
 has Settings → Developer → Allow HTTP Services on. The demo therefore includes it only over HTTPS,
 or over `http://` when started with `WALLET_HTTP_SERVICES=1`. Production must serve it over HTTPS.
 
+**The real API** (`services/api/src/wallet`, migration `0008_web_wallet`) runs the same loop under
+`/v1/web/passkit` instead of `/passkit`, with the same pass art. It is on when `WALLET_PASS_TYPE_ID`
+and the other `WALLET_*` settings are set (services/api/.env.example). It downloads the pass from
+`GET /v1/web/wallet/{serial}.pkpass`, checked against the browser's session cookie. Pass links
+(`/w/{token}`) aren't in the real API yet, so its pass's back links to `/c?open={businessId}` instead.
+
 Not done yet: a QR code on the pass for staff to scan, and lock-screen suggestions near the
 restaurant (`locations` in the pass; they need each business's coordinates).
 
