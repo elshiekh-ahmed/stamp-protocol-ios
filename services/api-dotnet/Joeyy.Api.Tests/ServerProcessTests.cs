@@ -45,6 +45,19 @@ public sealed partial class ServerProcessTests
         Assert.Contains("Native NFC requires PUBLIC_BASE_URL", stderr);
     }
 
+    [Fact]
+    public async Task ServerRefusesToStartWithAMistypedSignInClientId()
+    {
+        var env = new Dictionary<string, string?>(TestDatabase.Env) { ["HOST"] = "127.0.0.1", ["PORT"] = "0", ["GOOGLE_CLIENT_IDS"] = "mistyped" };
+        using var process = Launch(env);
+        var stdout = process.StandardOutput.ReadToEndAsync();
+        var stderr = await process.StandardError.ReadToEndAsync().WaitAsync(TimeSpan.FromSeconds(30));
+        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.Equal(1, process.ExitCode);
+        Assert.StartsWith("GOOGLE_CLIENT_IDS must be", stderr);
+        Assert.DoesNotContain("Now listening", await stdout);
+    }
+
     [GeneratedRegex(@"Now listening on: (http://127\.0\.0\.1:\d+)")]
     private static partial Regex Listening();
 
