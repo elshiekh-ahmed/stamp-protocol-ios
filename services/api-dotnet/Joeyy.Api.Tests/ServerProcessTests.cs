@@ -27,7 +27,12 @@ public sealed partial class ServerProcessTests
         };
         start.ArgumentList.Add(ServerDll());
         foreach (var arg in args) start.ArgumentList.Add(arg);
-        foreach (var key in start.Environment.Keys.Where(key => key.StartsWith("PG", StringComparison.Ordinal) || key.StartsWith("NATIVE_", StringComparison.Ordinal)).ToList())
+        foreach (var key in start.Environment.Keys.Where(key =>
+            key.StartsWith("PG", StringComparison.Ordinal) ||
+            key.StartsWith("NATIVE_", StringComparison.Ordinal) ||
+            key.StartsWith("AUTH_", StringComparison.Ordinal) ||
+            key.StartsWith("Auth__", StringComparison.Ordinal) ||
+            key == "NODE_ENV").ToList())
         {
             start.Environment.Remove(key);
         }
@@ -67,6 +72,7 @@ public sealed partial class ServerProcessTests
         env["HOST"] = "127.0.0.1";
         env["PORT"] = "0";
         env["NODE_ENV"] = "test";
+        env["AUTH_MODE"] = "dev";
 
         using var process = Launch(env);
         var origin = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);

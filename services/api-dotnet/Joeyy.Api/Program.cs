@@ -2,6 +2,7 @@ using System.Collections;
 using Joeyy.Api;
 using Joeyy.Api.Infrastructure;
 using Joeyy.Api.Native;
+using Microsoft.Extensions.Options;
 
 // JOEYY native NFC/Wallet API (the ASP.NET port of services/api/).
 //   dotnet Joeyy.Api.dll            start the server
@@ -34,11 +35,25 @@ try
     // Stop the Wallet worker before the pool closes; Container Apps sends SIGTERM on every revision change.
     builder.Services.Configure<HostOptions>(options => options.ShutdownTimeout = TimeSpan.FromSeconds(25));
 
-    var app = JoeyyApp.Build(builder, pool, native, runWorker: true);
+    string? devKeyPath = null;
+    if (env.GetValueOrDefault("NODE_ENV") != "test")
+    {
+        foreach (var relative in new[] { "../api", "../../api" })
+        {
+            var nodeApi = Path.GetFullPath(Path.Combine(builder.Environment.ContentRootPath, relative));
+            if (File.Exists(Path.Combine(nodeApi, "package.json")))
+            {
+                devKeyPath = Path.Combine(nodeApi, ".dev", "signing-key.json");
+                break;
+            }
+        }
+    }
+
+    var app = JoeyyApp.Build(builder, pool, native, runWorker: true, devKeyPath: devKeyPath);
     await app.RunAsync();
     return 0;
 }
-catch (Exception error) when (error is ConfigurationException or InvalidOperationException)
+catch (Exception error) when (error is ConfigurationException or InvalidOperationException or OptionsValidationException)
 {
     // Messages name settings or migrations, never secret values.
     Console.Error.WriteLine(error.Message);
