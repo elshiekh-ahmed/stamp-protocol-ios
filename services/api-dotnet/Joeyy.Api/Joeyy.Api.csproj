@@ -25,6 +25,11 @@
     <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.14" />
   </ItemGroup>
 
+  <!-- The website pass's fonts (SIL Open Font License, see Web/Fonts). -->
+  <ItemGroup>
+    <EmbeddedResource Include="Web/Fonts/*.ttf" LogicalName="%(Filename)" />
+  </ItemGroup>
+
   <ItemGroup>
     <InternalsVisibleTo Include="Joeyy.Api.Tests" />
   </ItemGroup>
