@@ -46,6 +46,17 @@ PGHOST=… PGDATABASE=… PGUSER=… AUTH_MODE=dev dotnet run --project Joeyy.Ap
 `dotnet test` already sets `AUTH_MODE=dev` for you. The same settings can also go in the `Auth` section of
 `appsettings.json` (`Auth:Mode`, `Auth:Issuer`, `Auth:SigningKey`). Never commit a real signing key.
 
+## The website's routes (`Web/`)
+
+`/v1/web` taps, cards and redeem windows, ported from `services/api/src/routes/web.ts`, `cards.ts` and `tags.ts`.
+**Off unless `WEB_ROUTES=1`**, which needs migrations `0007_web` to `0009_web_reliability`. The other settings are the
+Node API's: `AUTH_MODE=dev`, `TAG_MODE`, `SUN_META_READ_KEY`, `SUN_FILE_READ_KEY`, `WEB_ORIGINS`.
+
+Both APIs use the same rows, cookie and locks, so a diner can move between them on one database.
+
+Still to port before the website can switch: code sign-in and card merging, profile and account, Apple Wallet
+(passes, and pushes after a tap), cover images, stands and places. Until then, a tap here doesn't update a Wallet pass.
+
 The SQL migrations stay in `services/api/db/migrations/` and are shared. Add new numbered files there; never edit old ones.
 
 ## Checking Apple and Google sign-ins (`Identity/`)

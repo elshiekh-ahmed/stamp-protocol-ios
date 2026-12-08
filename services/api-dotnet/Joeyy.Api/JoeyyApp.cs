@@ -2,6 +2,7 @@ using Joeyy.Api.Auth;
 using Joeyy.Api.Identity;
 using Joeyy.Api.Infrastructure;
 using Joeyy.Api.Native;
+using Joeyy.Api.Web;
 using Npgsql;
 
 namespace Joeyy.Api;
@@ -9,7 +10,7 @@ namespace Joeyy.Api;
 /// <summary>Builds the web app. Used by Program.cs and by the tests (with an in-memory test server).</summary>
 public static class JoeyyApp
 {
-    public static WebApplication Build(WebApplicationBuilder builder, NpgsqlDataSource pool, NativeServices? native, bool runWorker = false, string? devKeyPath = null)
+    public static WebApplication Build(WebApplicationBuilder builder, NpgsqlDataSource pool, NativeServices? native, bool runWorker = false, string? devKeyPath = null, WebServices? web = null, TimeProvider? time = null)
     {
         // Wallet and /api/v1 paths contain device identifiers and push tokens, and verifier URLs contain
         // encrypted chip data, so framework request and HTTP-client logging stay off.
@@ -60,6 +61,11 @@ public static class JoeyyApp
 
         app.MapJoeyyAuth();
         if (native is not null) app.MapNative(native);
+        if (web is not null)
+        {
+            app.UseWebCors(web);
+            app.MapWeb(pool, web, time);
+        }
 
         app.MapFallback(() => Json.Send(new { error = "notFound", message = "No such route." }, 404));
         return app;
