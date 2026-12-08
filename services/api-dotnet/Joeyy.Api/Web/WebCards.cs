@@ -29,7 +29,20 @@ public static class WebCards
     /// rolls a full card over into a new one with this stamp as its first, and earns exactly one reward when the
     /// card fills. Null when the business has no live card to enroll on.
     /// </summary>
-    public static async Task<PunchOutcome?> AddPunch(NpgsqlConnection db, Guid customerId, Guid businessId, Guid readerId, string eventId, DateTimeOffset occurredAt)
+    public static Task<PunchOutcome?> AddPunch(NpgsqlConnection db, Guid customerId, Guid businessId, Guid readerId, string eventId, DateTimeOffset occurredAt) =>
+        Punch(db, customerId, businessId, occurredAt, cardId => db.Execute(
+            "INSERT INTO punches (business_id, card_id, reader_id, event_id, occurred_at) VALUES ($1, $2, $3, $4, $5)",
+            businessId, cardId, readerId, eventId, occurredAt));
+
+    /// <summary>
+    /// Moves a stamp from another card onto the customer's card (a sign-in merge), with the same rules as a new one.
+    /// A card it fills is completed <paramref name="now"/>, not when the stamp was tapped.
+    /// </summary>
+    public static async Task MovePunch(NpgsqlConnection db, Guid customerId, Guid businessId, Guid punchId, DateTimeOffset now) =>
+        _ = await Punch(db, customerId, businessId, now, cardId => db.Execute("UPDATE punches SET card_id = $1 WHERE id = $2", cardId, punchId))
+            ?? throw new InvalidOperationException("The business has no live card to move a stamp to.");
+
+    private static async Task<PunchOutcome?> Punch(NpgsqlConnection db, Guid customerId, Guid businessId, DateTimeOffset at, Func<Guid, Task> record)
     {
         var card = await db.QueryFirst(
             """
@@ -57,19 +70,17 @@ public static class WebCards
             if (startedNewCard) await Notify(db, businessId, "card.rolledOver", "{}");
         }
 
-        await db.Execute(
-            "INSERT INTO punches (business_id, card_id, reader_id, event_id, occurred_at) VALUES ($1, $2, $3, $4, $5)",
-            businessId, card.Id, readerId, eventId, occurredAt);
+        await record(card.Id);
         var punches = card.Punches + 1;
         if (punches < card.Required)
         {
             await db.Execute("UPDATE cards SET punches = $2 WHERE id = $1", card.Id, punches);
             return new PunchOutcome(startedNewCard, null);
         }
-        await db.Execute("UPDATE cards SET punches = $2, status = 'completed', completed_at = $3 WHERE id = $1", card.Id, punches, occurredAt);
+        await db.Execute("UPDATE cards SET punches = $2, status = 'completed', completed_at = $3 WHERE id = $1", card.Id, punches, at);
         var rewardId = await db.QueryFirst(
             "INSERT INTO rewards (business_id, card_id, customer_id, earned_at) VALUES ($1, $2, $3, $4) RETURNING id",
-            row => row.GetGuid(0), businessId, card.Id, customerId, occurredAt);
+            row => row.GetGuid(0), businessId, card.Id, customerId, at);
         await NotifyRewardsWaiting(db, businessId);
         return new PunchOutcome(startedNewCard, rewardId);
     }

@@ -35,8 +35,12 @@ Apple Wallet is on when `WALLET_PASS_TYPE_ID` is set, with the Node API's other 
 `PUBLIC_BASE_URL`. `Passes/` signs both this pass and the iOS one, and `Native/ApplePush.cs` sends both passes' pushes,
 each with its own Apple certificate. The two kinds of pass can have different Apple teams.
 
-Still to port before the website can switch: code sign-in and card merging, profile and account, image uploads, stands
-and places. Merged stamps must also call `WebWallet.Enqueue`, as the Node API does.
+`WebSignIn.Complete` puts a browser on an account and merges its guest stamps. No route calls it yet. The email
+`verify` route should check the code, call it in the same transaction with the account's subject, then call
+`WebWallet.Flush`. The subject must come from the Node API's `SIGN_IN_HASH_PEPPER`, or people get new, empty accounts.
+
+Still to port before the website can switch: sending and checking email codes, profile and account, image uploads,
+stands and places.
 
 The SQL migrations stay in `services/api/db/migrations/` and are shared. Add new numbered files there; never edit old ones.
 
