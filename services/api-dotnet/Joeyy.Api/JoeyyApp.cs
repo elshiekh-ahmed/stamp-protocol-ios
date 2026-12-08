@@ -29,6 +29,12 @@ public static class JoeyyApp
         }
         builder.Services.AddJoeyyAuth(devKeyPath);
 
+        if (web?.Wallet is { } wallet && runWorker)
+        {
+            builder.Services.AddSingleton(wallet);
+            builder.Services.AddHostedService<WebWalletWorker>();
+        }
+
         var app = builder.Build();
 
         // Every response gets its own ID for support; client-supplied IDs are not trusted.
@@ -65,6 +71,11 @@ public static class JoeyyApp
         {
             app.UseWebCors(web);
             app.MapWeb(pool, web, time);
+            if (web.Wallet is not null)
+            {
+                web.Wallet.Log = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Joeyy.WebWallet");
+                web.Wallet.Map(app);
+            }
         }
 
         app.MapFallback(() => Json.Send(new { error = "notFound", message = "No such route." }, 404));
