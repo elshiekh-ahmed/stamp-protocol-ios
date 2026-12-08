@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Joeyy.Api.Infrastructure;
 using Npgsql;
@@ -71,6 +72,8 @@ public static partial class WebEndpoints
         var taps = new WebTaps(pool, sessions, services.ClaimUnknownStands, clock);
         var redeem = new WebRedeem(pool, clock);
         var log = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Joeyy.Web");
+        var covers = new CoverLinks(services.Images, log);
+        if (services.Images is LocalImageLinks local) local.Map(app);
 
         async ValueTask<object?> Guard(EndpointFilterInvocationContext invocation, EndpointFilterDelegate next)
         {
@@ -107,22 +110,29 @@ public static partial class WebEndpoints
             if (tap is null) return WebJson.Send(new WebTapResult("invalidTag"));
             var (json, token) = await taps.Tap(tap, WebTaps.LinkHash(picc!, cmac!, enc), requestId, await sessions.Load(context.Request));
             if (token is not null) sessions.SetCookie(context.Response, token);
-            return Results.Content(json, "application/json; charset=utf-8");
+            var answer = JsonNode.Parse(json)!;
+            await covers.Sign(answer["state"]?["program"]?["theme"] as JsonObject);
+            return WebJson.Send(answer);
         });
 
         web.MapGet("/me/cards", async (HttpContext context) =>
         {
             if (await sessions.Load(context.Request) is not { } session) return WebJson.Send(new { identity = new WebIdentity("anonymous"), cards = Array.Empty<object>() });
-            await using var db = await pool.OpenConnectionAsync();
-            return WebJson.Send(new { identity = session.Identity(), cards = await WebCards.Ordered(db, session.CustomerId) });
+            // The connection goes back to the pool before covers are signed.
+            var cards = await pool.With(null, db => WebCards.Ordered(db, session.CustomerId));
+            await covers.Sign(cards);
+            return WebJson.Send(new { identity = session.Identity(), cards });
         });
 
         web.MapGet("/me/cards/{businessId}", async (HttpContext context, string businessId) =>
         {
             if (await sessions.Load(context.Request) is { } session && Uuid(businessId) is { } id)
             {
-                await using var db = await pool.OpenConnectionAsync();
-                if (await WebCards.State(db, session.CustomerId, id) is { } state) return WebJson.Send(state);
+                if (await pool.With(null, db => WebCards.State(db, session.CustomerId, id)) is { } state)
+                {
+                    await covers.Sign([state]);
+                    return WebJson.Send(state);
+                }
             }
             throw WebError.NotFound("No card here yet.");
         });
