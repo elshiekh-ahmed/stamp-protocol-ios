@@ -51,7 +51,7 @@ public sealed class WebWalletTests : IClassFixture<WebFixture>, IAsyncLifetime
             pushes.Enqueue(token);
             return apple == "down" ? throw new InvalidOperationException("Apple is down") : Task.FromResult(apple == "gone");
         });
-        app = await web.Start(new WebServices { Tags = new StandTags(true), Wallet = wallet });
+        app = await web.Start(new WebServices { Tags = new StandTags(true), Images = web.Images, Wallet = wallet });
     }
 
     public async Task DisposeAsync()
@@ -209,6 +209,59 @@ public sealed class WebWalletTests : IClassFixture<WebFixture>, IAsyncLifetime
         Assert.Equal(401, (await Apple(HttpMethod.Delete, registration, key: new string('f', 48))).Code);
         Assert.Equal(200, (await Apple(HttpMethod.Delete, registration)).Code);
         Assert.Equal(0, await Count("web_wallet_registrations"));
+    }
+
+    [Fact]
+    public async Task ACardShowsItsCoverAndItsWalletStatus()
+    {
+        var cafe = await web.Cafe();
+        await web.SetCover(cafe, $"cover-{cafe.Id}");
+        var browser = new TestBrowser(app);
+        var id = Guid.NewGuid();
+        var cardId = (await browser.Tap(cafe.Tag, 1)).GetProperty("state").GetProperty("card").GetProperty("cardId").GetGuid();
+        var url = (await browser.Post($"/cards/{cardId}/wallet", new { platform = "apple" })).Json.GetProperty("url").GetString()!;
+        Assert.Equal(200, (await browser.Get(url["/v1/web".Length..])).Code);
+
+        void Both(JsonElement state, bool outOfDate)
+        {
+            JsonAssert.Equal(new { outOfDate, autoUpdates = false }, state.GetProperty("walletPass"));
+            var theme = state.GetProperty("program").GetProperty("theme");
+            Assert.StartsWith($"https://images.test/cover-{cafe.Id}", theme.GetProperty("coverURL").GetString());
+            Assert.False(theme.TryGetProperty("coverKey", out _));
+        }
+        Both((await browser.Get("/me/cards")).Json.GetProperty("cards")[0], outOfDate: false);
+        Both((await browser.Tap(cafe.Tag, 2, id)).GetProperty("state"), outOfDate: true);
+        Both((await browser.Tap(cafe.Tag, 2, id)).GetProperty("state"), outOfDate: true);
+        Both((await browser.Get($"/me/cards/{cafe.Id}")).Json, outOfDate: true);
+    }
+
+    [Fact]
+    public async Task SigningInMovesTheGuestsPassAndUpdatesIt()
+    {
+        var cafe = await web.Cafe();
+        var sessions = new WebSessions(web.Db.Pool, true, TimeProvider.System);
+        var account = new ProvenAccount($"email:{Guid.NewGuid():N}", "email");
+        async Task SignIn(TestBrowser browser)
+        {
+            var context = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+            context.Request.Headers.Cookie = $"joeyy_web={browser.Cookie}";
+            var session = (await sessions.Load(context.Request))!;
+            await web.Db.Pool.Transaction(db => new WebSignIn(sessions, wallet, TimeProvider.System).Complete(db, session, account));
+        }
+        var first = new TestBrowser(app);
+        await first.Tap(cafe.Tag, 1);
+        await SignIn(first);
+        var guest = new TestBrowser(app);
+        var cardId = (await guest.Tap(cafe.Tag, 2)).GetProperty("state").GetProperty("card").GetProperty("cardId").GetGuid();
+        var url = (await guest.Post($"/cards/{cardId}/wallet", new { platform = "apple" })).Json.GetProperty("url").GetString()!;
+        Assert.Equal(200, (await guest.Get(url["/v1/web".Length..])).Code);
+        await web.Db.Execute("INSERT INTO web_wallet_registrations (serial, device_id, push_token) SELECT serial, 'device-2', $1 FROM web_wallet_passes", Token);
+
+        await SignIn(guest);
+        // The pass showed 1 stamp; the account's card now has 2, so the phone is told.
+        Assert.Equal((1, 0), await wallet.Flush());
+        Assert.Contains("\"punches\":2", await web.Db.Scalar<string>("SELECT shown FROM web_wallet_passes"));
+        Assert.Equal(200, (await first.Get(url["/v1/web".Length..])).Code);
     }
 
     [Fact]

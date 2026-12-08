@@ -12,9 +12,11 @@ public sealed record WebSession(
 {
     public const string AnonymousPrefix = "web:";
 
+    public bool IsAnonymous => Subject.StartsWith(AnonymousPrefix, StringComparison.Ordinal);
+
     public WebIdentity Identity()
     {
-        if (Subject.StartsWith(AnonymousPrefix, StringComparison.Ordinal)) return new WebIdentity("anonymous");
+        if (IsAnonymous) return new WebIdentity("anonymous");
         // How this browser signed in, or for an account it reached another way, how the account was made.
         var prefix = Subject.Split(':')[0];
         var method = SignedInWith ?? (prefix is "phone" or "email" or "apple" or "google" ? prefix : "phone");
@@ -93,8 +95,10 @@ public sealed partial class WebSessions(NpgsqlDataSource pool, bool secureCookie
         var token = Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(32));
         var id = await db.QueryFirst(
             "INSERT INTO web_sessions (token_hash, customer_id) VALUES ($1, $2) RETURNING id", row => row.GetGuid(0), Hash(token), customer);
-        return ((await db.QueryFirst($"{Select} WHERE s.id = $1", Map, id))!, token);
+        return (await Read(db, id), token);
     }
+
+    public async Task<WebSession> Read(NpgsqlConnection db, Guid id) => (await db.QueryFirst($"{Select} WHERE s.id = $1", Map, id))!;
 
     public void SetCookie(HttpResponse response, string token) =>
         response.Headers.SetCookie = $"{Cookie}={token}; Path=/v1/web; HttpOnly; SameSite=Lax; Max-Age={(long)Lifetime.TotalSeconds}{(secureCookie ? "; Secure" : "")}";
