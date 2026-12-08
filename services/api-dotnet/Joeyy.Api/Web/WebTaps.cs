@@ -11,7 +11,7 @@ namespace Joeyy.Api.Web;
 /// One stand tap, in one transaction: link a stand, redeem a reward, or stamp a card. Mirrors POST /taps in
 /// services/api/src/routes/web.ts, including its locks, so both APIs can run on one database.
 /// </summary>
-public sealed class WebTaps(NpgsqlDataSource pool, WebSessions sessions, bool claimUnknownStands, TimeProvider clock)
+public sealed class WebTaps(NpgsqlDataSource pool, WebSessions sessions, bool claimUnknownStands, WebWallet? wallet, TimeProvider clock)
 {
     private static readonly JsonSerializerOptions PlainJson = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
@@ -52,6 +52,12 @@ public sealed class WebTaps(NpgsqlDataSource pool, WebSessions sessions, bool cl
             }
 
             var (answer, customerId, newToken) = await TapOnce(db, tap, existing);
+            if (wallet is not null)
+            {
+                if (answer.State is not null) await wallet.AddStatus(db, customerId ?? existing!.CustomerId, [answer.State]);
+                // Pushes go with the stamp, in this transaction; only passes whose card changed get one.
+                if (customerId is { } stamped) await wallet.Enqueue(db, stamped);
+            }
             var json = JsonSerializer.Serialize(answer, WebJson.Options);
             if (requestId is { } fresh)
             {

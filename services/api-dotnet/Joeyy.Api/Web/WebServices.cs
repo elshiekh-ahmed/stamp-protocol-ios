@@ -17,10 +17,12 @@ public sealed record WebServices
     /// linking a stand, claims that tag for it. Real stands are allocated when they're packed instead.
     /// </summary>
     public bool ClaimUnknownStands { get; init; }
+    /// <summary>Null when Apple Wallet isn't set up: "Add to Apple Wallet" then answers with no link.</summary>
+    public WebWallet? Wallet { get; init; }
 
     /// <summary>
-    /// Null unless WEB_ROUTES=1. Keep it off outside development until sign-in and Wallet updates are
-    /// ported: these routes don't do those yet, and the Node API does.
+    /// Null unless WEB_ROUTES=1. Keep it off outside development until sign-in is ported: these routes don't do
+    /// that yet, and the Node API does.
     /// </summary>
     public static WebServices? FromEnvironment(IReadOnlyDictionary<string, string?> env)
     {

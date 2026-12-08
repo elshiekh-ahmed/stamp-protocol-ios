@@ -7,7 +7,7 @@ using Npgsql;
 namespace Joeyy.Api.Web;
 
 /// <summary>
-/// The website's diner routes: taps, cards and redeem windows. Same paths, status codes and bodies as
+/// The website's diner routes: taps, cards, Wallet passes and redeem windows. Same paths, status codes and bodies as
 /// services/api/src/routes/web.ts; the contract is apps/web/docs/identity-and-api.md.
 /// </summary>
 public static partial class WebEndpoints
@@ -69,8 +69,9 @@ public static partial class WebEndpoints
     {
         var clock = time ?? TimeProvider.System;
         var sessions = new WebSessions(pool, services.SecureCookie, clock);
-        var taps = new WebTaps(pool, sessions, services.ClaimUnknownStands, clock);
+        var taps = new WebTaps(pool, sessions, services.ClaimUnknownStands, services.Wallet, clock);
         var redeem = new WebRedeem(pool, clock);
+        var wallet = services.Wallet;
         var log = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Joeyy.Web");
         var covers = new CoverLinks(services.Images, log);
         if (services.Images is LocalImageLinks local) local.Map(app);
@@ -110,6 +111,8 @@ public static partial class WebEndpoints
             if (tap is null) return WebJson.Send(new WebTapResult("invalidTag"));
             var (json, token) = await taps.Tap(tap, WebTaps.LinkHash(picc!, cmac!, enc), requestId, await sessions.Load(context.Request));
             if (token is not null) sessions.SetCookie(context.Response, token);
+            // Not awaited: Apple's answer mustn't slow the diner's.
+            _ = wallet?.Flush();
             var answer = JsonNode.Parse(json)!;
             await covers.Sign(answer["state"]?["program"]?["theme"] as JsonObject);
             return WebJson.Send(answer);
@@ -119,7 +122,12 @@ public static partial class WebEndpoints
         {
             if (await sessions.Load(context.Request) is not { } session) return WebJson.Send(new { identity = new WebIdentity("anonymous"), cards = Array.Empty<object>() });
             // The connection goes back to the pool before covers are signed.
-            var cards = await pool.With(null, db => WebCards.Ordered(db, session.CustomerId));
+            var cards = await pool.With(null, async db =>
+            {
+                var states = await WebCards.Ordered(db, session.CustomerId);
+                if (wallet is not null) await wallet.AddStatus(db, session.CustomerId, states);
+                return states;
+            });
             await covers.Sign(cards);
             return WebJson.Send(new { identity = session.Identity(), cards });
         });
@@ -128,7 +136,13 @@ public static partial class WebEndpoints
         {
             if (await sessions.Load(context.Request) is { } session && Uuid(businessId) is { } id)
             {
-                if (await pool.With(null, db => WebCards.State(db, session.CustomerId, id)) is { } state)
+                var state = await pool.With(null, async db =>
+                {
+                    var found = await WebCards.State(db, session.CustomerId, id);
+                    if (wallet is not null && found is not null) await wallet.AddStatus(db, session.CustomerId, [found]);
+                    return found;
+                });
+                if (state is not null)
                 {
                     await covers.Sign([state]);
                     return WebJson.Send(state);
@@ -149,6 +163,28 @@ public static partial class WebEndpoints
                 await WebCards.SetOrder(db, session.CustomerId, ids);
             }
             return Results.StatusCode(204);
+        });
+
+        // { url } to open for the pass; an empty url means this kind of Wallet isn't available here.
+        web.MapPost("/cards/{cardId}/wallet", async (HttpContext context, string cardId) =>
+        {
+            var platform = Text(await ObjectBody(context.Request), "platform");
+            if (platform is not ("apple" or "google")) throw WebError.Invalid("invalidPlatform", "platform must be apple or google.");
+            var session = await sessions.Load(context.Request) ?? throw WebError.NotFound("No card here yet.");
+            // Google Wallet needs a Google Cloud issuer account, which JOEYY doesn't have yet.
+            if (platform == "google" || wallet is null) return WebJson.Send(new { url = "" });
+            var serial = (Uuid(cardId) is { } id ? await wallet.PassFor(session.CustomerId, id) : null) ?? throw WebError.NotFound("No card here yet.");
+            return WebJson.Send(new { url = $"{Prefix}/wallet/{serial}.pkpass" });
+        });
+
+        // The pass itself. Safari opens it straight from the page, so the session cookie is what proves it's yours.
+        web.MapGet("/wallet/{file}", async (HttpContext context, string file) =>
+        {
+            var serial = wallet is not null && file.EndsWith(".pkpass", StringComparison.OrdinalIgnoreCase) ? Uuid(file[..^7]) : null;
+            var bytes = serial is { } id && await sessions.Load(context.Request) is { } session ? await wallet!.Download(id, session.CustomerId) : null;
+            if (bytes is null) throw WebError.NotFound("No Wallet card here.");
+            context.Response.Headers.ContentDisposition = "attachment; filename=\"joeyy.pkpass\"";
+            return Results.Bytes(bytes, WebWallet.MediaType);
         });
 
         web.MapPost("/redeem-intents", async (HttpContext context) =>

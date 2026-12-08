@@ -17,7 +17,11 @@ public sealed record WebCard(Guid CardId, int Punches, int RequiredPunches, stri
 
 public sealed record WebReward(Guid RewardId, string RewardDescription, string EarnedAt);
 
-public sealed record WebCardState(WebBusiness Business, WebProgram Program, WebCard Card, List<WebReward> RewardsAvailable, List<string> RecentVisits);
+public sealed record WebCardState(WebBusiness Business, WebProgram Program, WebCard Card, List<WebReward> RewardsAvailable, List<string> RecentVisits)
+{
+    /// <summary>Set when the diner has an Apple Wallet pass for this card.</summary>
+    public WebWalletStatus? WalletPass { get; set; }
+}
 
 public sealed record WebRedemption(Guid RewardId, string RewardDescription, string RedeemedAt, string Code, Guid IntentId);
 

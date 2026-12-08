@@ -9,46 +9,19 @@ don't notice which one is running.
 | Routes `/api/v1/*`, `/wallet/v1/*` | `src/native/routes.ts` | `Native/NativeEndpoints.cs` |
 | Customers, sessions, stamps | `src/native/store.ts` | `Native/NativeStore.cs` |
 | Wallet publishing, pushes, worker | `src/native/wallet.ts`, `index.ts` | `Native/NativeWallet.cs`, `NativeServices.cs` |
-| Pass drawing and signing | `wallet.mjs` (`renderPass`) | `Native/PassRenderer.cs` |
+| Pass drawing and signing | `wallet.mjs` (`renderPass`) | `Native/PassRenderer.cs`, `Passes/PassPackage.cs` |
 | Apple push (APNs) | `wallet.mjs` (`applePush`) | `Native/ApplePush.cs` |
 | Chip check via the verifier | `support.mjs` (`verifyTag`) | `Native/VerifierClient.cs` |
 | Settings | `src/native/config.ts` | `Native/NativeConfig.cs` (same variable names) |
 | Database, migrations | `src/db.ts`, `src/migrate.ts` | `Infrastructure/Database.cs`, `Migrator.cs` |
-| Access tokens, JWKS & Bearer checks (`/.well-known/jwks.json`) | `src/auth.ts` | `Auth/AuthConfig.cs`, `BearerAuth.cs`, `TokenSigner.cs` |
-| Apple and Google ID token check | `src/identity.ts` | `Identity/` (see below; no route uses it yet) |
 
-**Started:** Apple and Google ID token verification (`Identity/`) plus JOEYY access-token issuance, public JWKS
-(`GET /.well-known/jwks.json`), and Bearer verification (`Auth/`) are ported. In `AUTH_MODE=dev`, running inside this
-repo reuses `services/api/.dev/signing-key.json` so dev tokens survive restarts and match tokens from Node's
-`npm run token`.
-
-**Not ported (still Node only):** the sign-in routes (`/v1/auth/*`: accounts, refresh sessions, email and phone codes),
-partner/business routes (`/v1/partner/*`), image uploads, and the website's routes (`/v1/places/*`, `/v1/stands/*`,
-`/v1/web/*`). The iPhone app does not use them from this api yet.
-
-## Sign-in settings (`AUTH_MODE`)
-
-The api checks these settings when it starts and **refuses to start** if they are wrong. Unset `AUTH_MODE` counts
-as `live`, so a missing setting never quietly turns on development mode.
-
-| `AUTH_MODE` | When to use it | Also needs |
-|---|---|---|
-| `dev` | Your Mac, tests, and the current Azure dev environment | Nothing. Not allowed when `NODE_ENV=production` |
-| `live` | A real deployment | `AUTH_ISSUER` (an `https://` address) and `AUTH_SIGNING_KEY` (a private RSA key; make one with `npm run auth:key` in `services/api`) |
-
-To run the api on your Mac, add `AUTH_MODE=dev` to your other settings, for example:
-
-```sh
-cd services/api-dotnet
-PGHOST=… PGDATABASE=… PGUSER=… AUTH_MODE=dev dotnet run --project Joeyy.Api
-```
-
-`dotnet test` already sets `AUTH_MODE=dev` for you. The same settings can also go in the `Auth` section of
-`appsettings.json` (`Auth:Mode`, `Auth:Issuer`, `Auth:SigningKey`). Never commit a real signing key.
+**Not ported (still Node only):** the partner/business routes (`/v1/partner/*`), image uploads and OIDC sign-in.
+The iPhone app does not use them yet.
 
 ## The website's routes (`Web/`)
 
-`/v1/web` taps, cards and redeem windows, ported from `services/api/src/routes/web.ts`, `cards.ts` and `tags.ts`.
+`/v1/web` taps, cards, redeem windows and Apple Wallet, ported from `services/api/src/routes/web.ts`, `cards.ts`,
+`tags.ts` and `wallet/`.
 **Off unless `WEB_ROUTES=1`**, which needs migrations `0007_web` to `0009_web_reliability`. The other settings are the
 Node API's: `AUTH_MODE=dev`, `TAG_MODE`, `SUN_META_READ_KEY`, `SUN_FILE_READ_KEY`, `WEB_ORIGINS`, `IMAGE_STORE`, `AZURE_STORAGE_ACCOUNT`, `AZURE_STORAGE_CONTAINER`,
 `IMAGE_URL_TTL_SECONDS`. `IMAGE_STORE=local` also needs `IMAGE_DIRECTORY` (for example `services/api/.dev/images`).
@@ -58,38 +31,14 @@ loses a stamp. Saved tap answers hold the photo's key, not a link.
 
 Both APIs use the same rows, cookie and locks, so a diner can move between them on one database.
 
-Still to port before the website can switch: code sign-in and card merging, profile and account, Apple Wallet
-(passes, and pushes after a tap), image uploads, stands and places. Until then, a tap here doesn't update a Wallet pass.
+Apple Wallet is on when `WALLET_PASS_TYPE_ID` is set, with the Node API's other `WALLET_*` settings and
+`PUBLIC_BASE_URL`. `Passes/` signs both this pass and the iOS one, and `Native/ApplePush.cs` sends both passes' pushes,
+each with its own Apple certificate. The two kinds of pass can have different Apple teams.
+
+Still to port before the website can switch: code sign-in and card merging, profile and account, image uploads, stands
+and places. Merged stamps must also call `WebWallet.Enqueue`, as the Node API does.
 
 The SQL migrations stay in `services/api/db/migrations/` and are shared. Add new numbered files there; never edit old ones.
-
-## Checking Apple and Google sign-ins (`Identity/`)
-
-`IIdTokenVerifier` answers one question: is this Apple or Google ID token genuine, and whose is it? Microsoft's OpenID
-Connect library checks the signature, issuer, audience and expiry, and downloads and refreshes the providers' public
-keys. `OidcIdTokenVerifier` adds our rules: at most 10 minutes old, the right nonce, and only a verified email.
-
-It is registered in `JoeyyApp.cs`, so a sign-in endpoint asks for it as a parameter:
-
-```csharp
-auth.MapPost("/google", async (GoogleSignIn body, IIdTokenVerifier idTokens, CancellationToken cancellationToken) =>
-{
-    var result = await idTokens.VerifyAsync(IdentityProvider.Google, body.IdToken, body.Nonce, cancellationToken);
-    if (!result.Succeeded)
-    {
-        // Same answers as the Node API: 503 signInUnavailable when switched off, otherwise 401 signInFailed.
-        // Don't tell the client anything more specific.
-    }
-    // result.Identity.Subject is the account's key ("google:…"). result.Identity.Email is null unless verified.
-});
-```
-
-| Setting | Value | Unset |
-|---|---|---|
-| `APPLE_AUDIENCES` | Bundle or Services IDs, comma-separated (`com.joeyy.customer`) | Apple is off |
-| `GOOGLE_CLIENT_IDS` | Google client IDs, comma-separated | Google is off |
-
-They are public IDs, not secrets. A mistyped one stops the server from starting. `infra/app.bicep` doesn't set them yet.
 
 ## Run the tests
 
