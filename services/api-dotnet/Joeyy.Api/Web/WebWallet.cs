@@ -103,13 +103,15 @@ public sealed partial class WebWallet(NpgsqlDataSource pool, WebWalletConfig con
     /// <summary>
     /// Records what a pass now shows, gives it the next change tag, and queues a push for every device that holds
     /// it. Tags come from one lock held until commit, so Wallet's "changed since" can't skip a late commit.
+    /// updated_at moves at least a second, because Wallet's If-Modified-Since check only has whole seconds.
     /// </summary>
     private static async Task<DateTimeOffset> Changed(NpgsqlConnection db, Guid serial, string? shown)
     {
         await db.Execute("SELECT pg_advisory_xact_lock(hashtextextended('joeyy.web-wallet.change-tag', 0))");
         var updatedAt = await db.QueryFirst(
             """
-            UPDATE web_wallet_passes SET shown = $2, updated_at = now(), change_tag = nextval('web_wallet_change_seq')
+            UPDATE web_wallet_passes SET shown = $2, change_tag = nextval('web_wallet_change_seq'),
+                updated_at = GREATEST(now(), updated_at + interval '1 second')
             WHERE serial = $1 RETURNING updated_at
             """,
             row => row.GetFieldValue<DateTimeOffset>(0), serial, shown);

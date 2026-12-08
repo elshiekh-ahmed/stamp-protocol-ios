@@ -176,6 +176,14 @@ public sealed class WebWalletTests : IClassFixture<WebFixture>, IAsyncLifetime
         Assert.Equal(200, (await Apple(HttpMethod.Get, route, since: "Tue, 01 Jan 2019 00:00:00 GMT")).Code);
         Assert.Equal(401, (await Apple(HttpMethod.Get, route, key: new string('f', 48))).Code);
 
+        // Two changes in the same second: Wallet's whole-second check must still see the second one.
+        await web.Db.Execute("UPDATE web_wallet_passes SET updated_at = now() + interval '1 minute', shown = 'older'");
+        var earlier = await web.Db.Scalar<DateTime>("SELECT updated_at FROM web_wallet_passes");
+        await web.Db.Execute("DELETE FROM web_wallet_registrations");
+        Assert.Equal(200, (await Apple(HttpMethod.Get, route)).Code);
+        Assert.Equal(earlier.AddSeconds(1), await web.Db.Scalar<DateTime>("SELECT updated_at FROM web_wallet_passes"));
+        Assert.Equal(201, (await Apple(HttpMethod.Post, registration, new { pushToken = Token })).Code);
+
         // A replay changes nothing on the pass, so nothing is pushed.
         await browser.Tap(cafe.Tag, 3);
         await wallet.Flush();
