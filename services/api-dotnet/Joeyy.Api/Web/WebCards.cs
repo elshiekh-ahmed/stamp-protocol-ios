@@ -76,7 +76,8 @@ public static class WebCards
 
     /// <summary>
     /// The customer's newest card at each business (or only <paramref name="businessId"/>), with its version's
-    /// rules and look. Cover images and Wallet status aren't ported yet, so coverURL and walletPass are left out.
+    /// rules and look. A cover is theme.coverKey until <see cref="CoverLinks"/> signs it. Wallet status (walletPass)
+    /// isn't ported yet.
     /// </summary>
     public static async Task<List<WebCardState>> States(NpgsqlConnection db, Guid customerId, Guid? businessId = null)
     {
@@ -85,7 +86,7 @@ public static class WebCards
         var states = await db.QueryAll(
             """
             SELECT DISTINCT ON (c.business_id) c.id, c.business_id, c.punches, c.status, b.name, b.location,
-                   v.id, v.version, v.required_punches, v.reward_description, v.theme::text, v.min_minutes_between_stamps
+                   v.id, v.version, v.required_punches, v.reward_description, v.theme::text, v.min_minutes_between_stamps, v.cover_key
             FROM cards c
             JOIN businesses b ON b.id = c.business_id
             JOIN program_versions v ON v.id = c.program_version_id
@@ -95,7 +96,7 @@ public static class WebCards
             row => new WebCardState(
                 new WebBusiness(row.GetGuid(1), row.GetString(4), row.GetString(5)),
                 new WebProgram(
-                    row.GetGuid(6), row.GetInt32(7), row.GetInt32(8), row.GetString(9), JsonNode.Parse(row.GetString(10))!.AsObject(),
+                    row.GetGuid(6), row.GetInt32(7), row.GetInt32(8), row.GetString(9), Theme(row.GetString(10), row.IsDBNull(12) ? null : row.GetString(12)),
                     row.IsDBNull(11) ? null : row.GetInt32(11)),
                 // A closed card (claimed early in the app) is full, like a completed one.
                 new WebCard(row.GetGuid(0), row.GetInt32(2), row.GetInt32(8), row.GetString(3) == "active" ? "active" : "completed"),
@@ -129,6 +130,13 @@ public static class WebCards
             customerId, Only());
         foreach (var (business, at) in visits) byBusiness.GetValueOrDefault(business)?.RecentVisits.Add(at);
         return states;
+    }
+
+    private static JsonObject Theme(string json, string? coverKey)
+    {
+        var theme = JsonNode.Parse(json)!.AsObject();
+        if (coverKey is not null) theme["coverKey"] = coverKey;
+        return theme;
     }
 
     public static async Task<WebCardState?> State(NpgsqlConnection db, Guid customerId, Guid businessId) =>

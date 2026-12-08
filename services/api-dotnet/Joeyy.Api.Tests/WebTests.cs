@@ -7,6 +7,14 @@ namespace Joeyy.Api.Tests;
 
 public sealed record TestCafe(Guid Id, string Name, string Tag);
 
+/// <summary>Numbers each link, so a test can tell a fresh one from a saved one. Keys containing "broken" fail.</summary>
+public sealed class TestImages : IImageLinks
+{
+    private int made;
+    public Task<string> Url(string key) =>
+        key.Contains("broken", StringComparison.Ordinal) ? throw new InvalidOperationException("storage is down") : Task.FromResult($"https://images.test/{key}?n={Interlocked.Increment(ref made)}");
+}
+
 public sealed class WebFixture : IAsyncLifetime
 {
     public const string Origin = "https://joeyy.test";
@@ -14,11 +22,12 @@ public sealed class WebFixture : IAsyncLifetime
 
     public TestDatabase Db { get; private set; } = null!;
     public TestApp App { get; private set; } = null!;
+    public TestImages Images { get; } = new();
 
     public async Task InitializeAsync()
     {
         Db = await TestDatabase.Create();
-        App = await Start(new WebServices { Tags = new StandTags(true), Origins = [Origin], ClaimUnknownStands = true });
+        App = await Start(new WebServices { Tags = new StandTags(true), Images = Images, Origins = [Origin], ClaimUnknownStands = true });
     }
 
     public Task<TestApp> Start(WebServices web, TimeProvider? time = null) => TestApp.Start(Db.Pool, null, web: web, time: time);
@@ -42,6 +51,18 @@ public sealed class WebFixture : IAsyncLifetime
             VALUES ($1, 'stand', $2, $3, $2, CASE WHEN $3 = 'allocated' THEN NULL ELSE now() END)
             """, id, tag, status);
         return new TestCafe(id, name, tag);
+    }
+
+    /// <summary>Publishes a second version of the card, with a cover.</summary>
+    public async Task SetCover(TestCafe cafe, string key)
+    {
+        await Db.Execute("INSERT INTO images (business_id, kind, storage_key, content_type, byte_size, width, height) VALUES ($1, 'cover', $2, 'image/png', 1, 1, 1)", cafe.Id, key);
+        var version = await Db.Scalar<Guid>(
+            """
+            INSERT INTO program_versions (business_id, version, required_punches, reward_description, theme, cover_key)
+            VALUES ($1, 2, 10, 'One drink', $3::jsonb, $2) RETURNING id
+            """, cafe.Id, key, Theme);
+        await Db.Execute("UPDATE businesses SET current_version_id = $2 WHERE id = $1", cafe.Id, version);
     }
 
     public async Task DisposeAsync()
@@ -207,7 +228,7 @@ public sealed class WebTests(WebFixture web) : IClassFixture<WebFixture>
         Assert.Equal("stamped", Outcome(await Browser().Tap(unknown, 2)));
 
         await Pair("+ interval '2 minutes'");
-        await using var live = await web.Start(new WebServices { Tags = new StandTags(true) });
+        await using var live = await web.Start(new WebServices { Tags = new StandTags(true), Images = web.Images });
         Assert.Equal("invalidTag", Outcome(await new TestBrowser(live).Tap($"dev-{Guid.NewGuid():N}", 1)));
         await web.Db.Execute("UPDATE businesses SET pairing_expires_at = NULL WHERE id = $1", cafe.Id);
     }
@@ -271,7 +292,7 @@ public sealed class WebTests(WebFixture web) : IClassFixture<WebFixture>
     public async Task RealChipsStampAndDevLinksAreRefusedInSunMode()
     {
         await web.Cafe(tag: "04DE5F1EACC040");
-        await using var app = await web.Start(new WebServices { Tags = new StandTags(false, new SunKeys(new byte[16], new byte[16])) });
+        await using var app = await web.Start(new WebServices { Tags = new StandTags(false, new SunKeys(new byte[16], new byte[16])), Images = web.Images });
         var browser = new TestBrowser(app);
         async Task<string> Tap(string cmac) => Outcome((await browser.Post("/taps", new { picc = "EF963FF7828658A599F3041510671E88", cmac })).Json);
         Assert.Equal("invalidTag", await Tap("94EED9EE65337087"));
@@ -302,6 +323,36 @@ public sealed class WebTests(WebFixture web) : IClassFixture<WebFixture>
         JsonAssert.Equal(new { error = "notFound", code = "notFound", message = "No card here yet." }, (await browser.Get($"/me/cards/{Guid.NewGuid()}")).Json);
         Assert.Equal(404, (await browser.Get("/me/cards/not-an-id")).Code);
         Assert.Equal(404, (await Browser().Get($"/me/cards/{b.Id}")).Code);
+    }
+
+    [Fact]
+    public async Task CoverLinksAreFreshNeverSavedAndNeverCostAStamp()
+    {
+        static JsonElement Theme(JsonElement state) => state.GetProperty("program").GetProperty("theme");
+        var (cafe, browser, id) = (await web.Cafe(), Browser(), Guid.NewGuid());
+        await web.SetCover(cafe, $"cover-{cafe.Id}.png");
+        var links = new[]
+        {
+            State(await browser.Tap(cafe.Tag, 1, id)),
+            State(await browser.Tap(cafe.Tag, 1, id)),
+            (await browser.Get("/me/cards")).Json.GetProperty("cards")[0],
+            (await browser.Get($"/me/cards/{cafe.Id}")).Json,
+        }.Select(state =>
+        {
+            Assert.False(Theme(state).TryGetProperty("coverKey", out _));
+            return Theme(state).GetProperty("coverURL").GetString()!;
+        }).ToArray();
+        Assert.All(links, link => Assert.StartsWith($"https://images.test/cover-{cafe.Id}.png?n=", link));
+        Assert.Equal(4, links.Distinct().Count());
+        var saved = JsonDocument.Parse((await web.Db.Scalar<string>("SELECT result::text FROM web_tap_requests WHERE request_id = $1", id))!).RootElement;
+        Assert.Equal($"cover-{cafe.Id}.png", Theme(State(saved)).GetProperty("coverKey").GetString());
+        Assert.False(Theme(State(saved)).TryGetProperty("coverURL", out _));
+
+        var broken = await web.Cafe();
+        await web.SetCover(broken, $"broken-{broken.Id}.png");
+        var tapped = await browser.Tap(broken.Tag, 1);
+        Assert.Equal(("stamped", 1), (Outcome(tapped), Punches(State(tapped))));
+        Assert.Equal(["allowsMotion", "artwork", "darkInk", "darkPaper", "lightInk", "lightPaper", "typeface"], JsonAssert.Keys(Theme(State(tapped))));
     }
 
     [Fact]

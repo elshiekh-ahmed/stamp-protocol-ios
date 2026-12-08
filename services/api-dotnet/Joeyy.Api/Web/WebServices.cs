@@ -7,6 +7,7 @@ namespace Joeyy.Api.Web;
 public sealed record WebServices
 {
     public required StandTags Tags { get; init; }
+    public required IImageLinks Images { get; init; }
     /// <summary>Origins allowed to call with credentials (WEB_ORIGINS). Also checked on writes, against cross-site forms.</summary>
     public string[] Origins { get; init; } = [];
     /// <summary>Off only with AUTH_MODE=dev, where the API runs on plain http://localhost.</summary>
@@ -18,8 +19,8 @@ public sealed record WebServices
     public bool ClaimUnknownStands { get; init; }
 
     /// <summary>
-    /// Null unless WEB_ROUTES=1. Keep it off outside development until sign-in, cover images and Wallet updates
-    /// are ported: these routes don't do those yet, and the Node API does.
+    /// Null unless WEB_ROUTES=1. Keep it off outside development until sign-in and Wallet updates are
+    /// ported: these routes don't do those yet, and the Node API does.
     /// </summary>
     public static WebServices? FromEnvironment(IReadOnlyDictionary<string, string?> env)
     {
@@ -29,6 +30,7 @@ public sealed record WebServices
         return new WebServices
         {
             Tags = StandTags.FromEnvironment(env),
+            Images = ImageLinks.FromEnvironment(env),
             Origins = (env.GetValueOrDefault("WEB_ORIGINS") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
             SecureCookie = !dev,
             ClaimUnknownStands = dev,

@@ -50,12 +50,16 @@ PGHOST=… PGDATABASE=… PGUSER=… AUTH_MODE=dev dotnet run --project Joeyy.Ap
 
 `/v1/web` taps, cards and redeem windows, ported from `services/api/src/routes/web.ts`, `cards.ts` and `tags.ts`.
 **Off unless `WEB_ROUTES=1`**, which needs migrations `0007_web` to `0009_web_reliability`. The other settings are the
-Node API's: `AUTH_MODE=dev`, `TAG_MODE`, `SUN_META_READ_KEY`, `SUN_FILE_READ_KEY`, `WEB_ORIGINS`.
+Node API's: `AUTH_MODE=dev`, `TAG_MODE`, `SUN_META_READ_KEY`, `SUN_FILE_READ_KEY`, `WEB_ORIGINS`, `IMAGE_STORE`, `AZURE_STORAGE_ACCOUNT`, `AZURE_STORAGE_CONTAINER`,
+`IMAGE_URL_TTL_SECONDS`. `IMAGE_STORE=local` also needs `IMAGE_DIRECTORY` (for example `services/api/.dev/images`).
+
+Cover photos are links signed after the tap is saved, so a storage problem sends a card without its photo and never
+loses a stamp. Saved tap answers hold the photo's key, not a link.
 
 Both APIs use the same rows, cookie and locks, so a diner can move between them on one database.
 
 Still to port before the website can switch: code sign-in and card merging, profile and account, Apple Wallet
-(passes, and pushes after a tap), cover images, stands and places. Until then, a tap here doesn't update a Wallet pass.
+(passes, and pushes after a tap), image uploads, stands and places. Until then, a tap here doesn't update a Wallet pass.
 
 The SQL migrations stay in `services/api/db/migrations/` and are shared. Add new numbered files there; never edit old ones.
 
