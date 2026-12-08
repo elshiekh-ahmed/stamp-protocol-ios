@@ -75,6 +75,13 @@ internal sealed partial class OidcIdTokenVerifier : IIdTokenVerifier
         ArgumentNullException.ThrowIfNull(nonce);
         // First, because an empty audience list must never mean "accept any app".
         if (!IsConfigured(provider)) return IdTokenResult.Fail(IdTokenFailure.NotConfigured);
+        // Blank input comes from the client, so it is a failed sign-in, not a bug to throw for. A blank nonce must never
+        // match: it would be the same for every attempt, so it couldn't tie a token to this one.
+        if (string.IsNullOrWhiteSpace(idToken) || string.IsNullOrWhiteSpace(nonce))
+        {
+            LogRejected(provider, "BlankInput");
+            return IdTokenResult.Fail(IdTokenFailure.InvalidToken);
+        }
 
         var rules = providers[provider];
         TokenValidationResult validation;

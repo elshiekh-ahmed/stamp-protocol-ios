@@ -84,6 +84,16 @@ public sealed class IdTokenVerifierTests : IDisposable
         Rejected(await Google(google.Sign(google.Claims(Nonce)), "another-sign-in-attempt"));
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData(" ")]
+    public async Task ABlankNonceNeverMatchesEvenATokenMadeWithTheSameBlankNonce(string blank)
+    {
+        var hashed = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(blank)));
+        Rejected(await Google(google.Sign(google.Claims(blank)), blank));
+        Rejected(await Apple(apple.Sign(apple.Claims(hashed)), blank));
+    }
+
     public static TheoryData<string, object?> BadClaims => new()
     {
         { "aud", "com.someone.else" }, { "aud", GoogleAudience }, { "aud", "" }, { "aud", null },
