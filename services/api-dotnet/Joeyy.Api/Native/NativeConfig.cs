@@ -1,8 +1,7 @@
-using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
-using System.Text;
 using System.Text.RegularExpressions;
 using Joeyy.Api.Infrastructure;
+using Joeyy.Api.Passes;
 
 namespace Joeyy.Api.Native;
 
@@ -103,36 +102,15 @@ public sealed record NativeConfig(
             catch { throw new ConfigurationException($"Native NFC could not read {entry.Key}."); }
         }).ToList();
         var passphrase = Value(env, "SIGNER_KEY_PASSPHRASE");
-        X509Certificate2 signer, wwdr;
+        SigningIdentity identity;
         try
         {
-            var certificate = LoadCertificate(files[0]);
-            wwdr = LoadCertificate(files[2]);
-            var key = RSA.Create();
-            var keyText = Encoding.ASCII.GetString(files[1]);
-            if (string.IsNullOrEmpty(passphrase)) key.ImportFromPem(keyText);
-            else key.ImportFromEncryptedPem(keyText, passphrase);
-            var publicKey = certificate.GetRSAPublicKey()?.ExportSubjectPublicKeyInfo();
-            if (publicKey is null || !publicKey.AsSpan().SequenceEqual(key.ExportSubjectPublicKeyInfo()) ||
-                certificate.NotAfter.ToUniversalTime() <= DateTime.UtcNow)
-            {
-                throw new CryptographicException("Invalid signing identity");
-            }
-            signer = certificate.CopyWithPrivateKey(key);
+            identity = SigningIdentity.Load(files[0], files[1], passphrase, files[2]);
         }
         catch
         {
             throw new ConfigurationException("Native NFC signing identity is invalid, expired, or its key/passphrase does not match.");
         }
-        return new NativeConfig(baseUrl, verifierUrl, passType, teamId, mode == "factory-test", prototypeMode, signer, wwdr);
-    }
-
-    /// <summary>Accepts PEM or DER, like Node's X509Certificate.</summary>
-    private static X509Certificate2 LoadCertificate(byte[] bytes)
-    {
-        var text = Encoding.ASCII.GetString(bytes);
-        return text.Contains("-----BEGIN CERTIFICATE-----", StringComparison.Ordinal)
-            ? X509Certificate2.CreateFromPem(text)
-            : X509CertificateLoader.LoadCertificate(bytes);
+        return new NativeConfig(baseUrl, verifierUrl, passType, teamId, mode == "factory-test", prototypeMode, identity.Signer, identity.Wwdr);
     }
 }
