@@ -2,6 +2,7 @@ using System.Collections;
 using Joeyy.Api;
 using Joeyy.Api.Infrastructure;
 using Joeyy.Api.Native;
+using Microsoft.Extensions.Options;
 
 // JOEYY native NFC/Wallet API (the ASP.NET port of services/api/).
 //   dotnet Joeyy.Api.dll            start the server
@@ -38,7 +39,7 @@ try
     await app.RunAsync();
     return 0;
 }
-catch (Exception error) when (error is ConfigurationException or InvalidOperationException)
+catch (Exception error) when (error is ConfigurationException or InvalidOperationException or OptionsValidationException)
 {
     // Messages name settings or migrations, never secret values.
     Console.Error.WriteLine(error.Message);

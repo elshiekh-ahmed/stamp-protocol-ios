@@ -14,11 +14,40 @@ don't notice which one is running.
 | Chip check via the verifier | `support.mjs` (`verifyTag`) | `Native/VerifierClient.cs` |
 | Settings | `src/native/config.ts` | `Native/NativeConfig.cs` (same variable names) |
 | Database, migrations | `src/db.ts`, `src/migrate.ts` | `Infrastructure/Database.cs`, `Migrator.cs` |
+| Apple and Google ID token check | `src/identity.ts` | `Identity/` (see below; no route uses it yet) |
 
-**Not ported (still Node only):** the partner/business routes (`/v1/partner/*`), image uploads and OIDC sign-in.
-The iPhone app does not use them yet.
+**Not ported (still Node only):** the partner/business routes (`/v1/partner/*`), image uploads, the website's routes, and the
+rest of sign-in (`/v1/auth/*`: accounts, our own tokens, email and phone codes).
 
 The SQL migrations stay in `services/api/db/migrations/` and are shared. Add new numbered files there; never edit old ones.
+
+## Checking Apple and Google sign-ins (`Identity/`)
+
+`IIdTokenVerifier` answers one question: is this Apple or Google ID token genuine, and whose is it? Microsoft's OpenID
+Connect library checks the signature, issuer, audience and expiry, and downloads and refreshes the providers' public
+keys. `OidcIdTokenVerifier` adds our rules: at most 10 minutes old, the right nonce, and only a verified email.
+
+It is registered in `JoeyyApp.cs`, so a sign-in endpoint asks for it as a parameter:
+
+```csharp
+auth.MapPost("/google", async (GoogleSignIn body, IIdTokenVerifier idTokens, CancellationToken cancellationToken) =>
+{
+    var result = await idTokens.VerifyAsync(IdentityProvider.Google, body.IdToken, body.Nonce, cancellationToken);
+    if (!result.Succeeded)
+    {
+        // Same answers as the Node API: 503 signInUnavailable when switched off, otherwise 401 signInFailed.
+        // Don't tell the client anything more specific.
+    }
+    // result.Identity.Subject is the account's key ("google:…"). result.Identity.Email is null unless verified.
+});
+```
+
+| Setting | Value | Unset |
+|---|---|---|
+| `APPLE_AUDIENCES` | Bundle or Services IDs, comma-separated (`com.joeyy.customer`) | Apple is off |
+| `GOOGLE_CLIENT_IDS` | Google client IDs, comma-separated | Google is off |
+
+They are public IDs, not secrets. A mistyped one stops the server from starting. `infra/app.bicep` doesn't set them yet.
 
 ## Run the tests
 

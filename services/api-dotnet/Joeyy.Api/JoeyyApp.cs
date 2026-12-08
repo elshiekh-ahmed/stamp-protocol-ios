@@ -1,3 +1,4 @@
+using Joeyy.Api.Identity;
 using Joeyy.Api.Infrastructure;
 using Joeyy.Api.Native;
 using Npgsql;
@@ -18,6 +19,7 @@ public static class JoeyyApp
             kestrel.AddServerHeader = false;
             kestrel.Limits.MaxRequestBodySize = 64 * 1024;
         });
+        builder.Services.AddIdTokenVerification();
         if (native is not null && runWorker)
         {
             builder.Services.AddSingleton(native);
