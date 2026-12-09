@@ -59,3 +59,10 @@ catch (Exception error) when (error is ConfigurationException or InvalidOperatio
     Console.Error.WriteLine(error.Message);
     return 1;
 }
+catch (AggregateException errors) when (errors.Flatten().InnerExceptions.All(inner =>
+    inner is ConfigurationException or InvalidOperationException or OptionsValidationException))
+{
+    // ValidateOnStart wraps multiple options errors in one AggregateException.
+    foreach (var inner in errors.Flatten().InnerExceptions) Console.Error.WriteLine(inner.Message);
+    return 1;
+}

@@ -15,13 +15,16 @@ don't notice which one is running.
 | Settings | `src/native/config.ts` | `Native/NativeConfig.cs` (same variable names) |
 | Database, migrations | `src/db.ts`, `src/migrate.ts` | `Infrastructure/Database.cs`, `Migrator.cs` |
 | Access tokens, JWKS & Bearer checks (`/.well-known/jwks.json`) | `src/auth.ts` | `Auth/AuthConfig.cs`, `BearerAuth.cs`, `TokenSigner.cs` |
+| Apple and Google ID token check | `src/identity.ts` | `Identity/` (see below; no route uses it yet) |
 
-**Started:** token **issuance, public JWKS (`GET /.well-known/jwks.json`), and Bearer verification** are ported.
-In `AUTH_MODE=dev`, running inside this repo reuses `services/api/.dev/signing-key.json` so dev tokens survive restarts
-and match tokens from Node's `npm run token`.
+**Started:** Apple and Google ID token verification (`Identity/`) plus JOEYY access-token issuance, public JWKS
+(`GET /.well-known/jwks.json`), and Bearer verification (`Auth/`) are ported. In `AUTH_MODE=dev`, running inside this
+repo reuses `services/api/.dev/signing-key.json` so dev tokens survive restarts and match tokens from Node's
+`npm run token`.
 
-**Not ported (still Node only):** the sign-in routes (`/v1/auth/*`), partner/business routes (`/v1/partner/*`) and
-image uploads. The iPhone app does not use them from this api yet.
+**Not ported (still Node only):** the sign-in routes (`/v1/auth/*`: accounts, refresh sessions, email and phone codes),
+partner/business routes (`/v1/partner/*`), image uploads, and the website's routes (`/v1/places/*`, `/v1/stands/*`,
+`/v1/web/*`). The iPhone app does not use them from this api yet.
 
 ## Sign-in settings (`AUTH_MODE`)
 
@@ -44,6 +47,34 @@ PGHOST=… PGDATABASE=… PGUSER=… AUTH_MODE=dev dotnet run --project Joeyy.Ap
 `appsettings.json` (`Auth:Mode`, `Auth:Issuer`, `Auth:SigningKey`). Never commit a real signing key.
 
 The SQL migrations stay in `services/api/db/migrations/` and are shared. Add new numbered files there; never edit old ones.
+
+## Checking Apple and Google sign-ins (`Identity/`)
+
+`IIdTokenVerifier` answers one question: is this Apple or Google ID token genuine, and whose is it? Microsoft's OpenID
+Connect library checks the signature, issuer, audience and expiry, and downloads and refreshes the providers' public
+keys. `OidcIdTokenVerifier` adds our rules: at most 10 minutes old, the right nonce, and only a verified email.
+
+It is registered in `JoeyyApp.cs`, so a sign-in endpoint asks for it as a parameter:
+
+```csharp
+auth.MapPost("/google", async (GoogleSignIn body, IIdTokenVerifier idTokens, CancellationToken cancellationToken) =>
+{
+    var result = await idTokens.VerifyAsync(IdentityProvider.Google, body.IdToken, body.Nonce, cancellationToken);
+    if (!result.Succeeded)
+    {
+        // Same answers as the Node API: 503 signInUnavailable when switched off, otherwise 401 signInFailed.
+        // Don't tell the client anything more specific.
+    }
+    // result.Identity.Subject is the account's key ("google:…"). result.Identity.Email is null unless verified.
+});
+```
+
+| Setting | Value | Unset |
+|---|---|---|
+| `APPLE_AUDIENCES` | Bundle or Services IDs, comma-separated (`com.joeyy.customer`) | Apple is off |
+| `GOOGLE_CLIENT_IDS` | Google client IDs, comma-separated | Google is off |
+
+They are public IDs, not secrets. A mistyped one stops the server from starting. `infra/app.bicep` doesn't set them yet.
 
 ## Run the tests
 
