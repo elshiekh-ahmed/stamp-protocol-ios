@@ -6,7 +6,7 @@
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 ARG TARGETARCH
 WORKDIR /src
-COPY services/api-dotnet/global.json services/api-dotnet/
+COPY services/api-dotnet/global.json services/api-dotnet/Directory.Build.props services/api-dotnet/
 COPY services/api-dotnet/Joeyy.Api/Joeyy.Api.csproj services/api-dotnet/Joeyy.Api/
 RUN dotnet restore services/api-dotnet/Joeyy.Api/Joeyy.Api.csproj -a "${TARGETARCH:-amd64}"
 COPY services/api-dotnet/Joeyy.Api/ services/api-dotnet/Joeyy.Api/

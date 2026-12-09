@@ -1,0 +1,13 @@
+<Project>
+  <!-- Applies to every project in services/api-dotnet (the api and its tests). The Dockerfile copies this file too. -->
+  <ItemGroup>
+    <!--
+      Microsoft.IdentityModel 8.x fetches changed Apple/Google signing keys in the background by default, so the first
+      sign-in after a provider changes its keys would fail. This switch makes that sign-in wait for the new keys.
+      The library reads it once and caches it, the first time anything creates a token handler. Setting it here puts
+      it in runtimeconfig.json, so it is on before any of our code (or any test) runs. Setting it from code instead
+      lost the race whenever a token handler was created first.
+    -->
+    <RuntimeHostConfigurationOption Include="Switch.Microsoft.IdentityModel.UpdateConfigAsBlocking" Value="true" />
+  </ItemGroup>
+</Project>

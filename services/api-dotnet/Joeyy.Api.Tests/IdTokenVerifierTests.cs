@@ -225,6 +225,12 @@ public sealed class IdTokenVerifierTests : IDisposable
         Assert.Equal(1, apple.KeyDownloads);
     }
 
+    /// <summary>Nothing in our code sets it, so this checks it comes from runtimeconfig.json (Directory.Build.props),
+    /// before any token handler could make the library cache it as off.</summary>
+    [Fact]
+    public void TheSwitchThatMakesKeyRefreshesWaitIsOnFromStartup() =>
+        Assert.True(AppContext.TryGetSwitch("Switch.Microsoft.IdentityModel.UpdateConfigAsBlocking", out var on) && on);
+
     [Fact]
     public async Task PicksUpARotatedKeyOnTheFirstSignInThatUsesIt()
     {
