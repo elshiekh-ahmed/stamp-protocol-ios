@@ -110,6 +110,9 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = {
             { name: 'PGUSER', value: databaseUser }
             { name: 'AZURE_CLIENT_ID', value: apiIdentity.properties.clientId }
             { name: 'AZURE_TOKEN_CREDENTIALS', value: 'prod' }
+            // AUTH_MODE=dev is refused when NODE_ENV=production (by both the Node and the ASP.NET api).
+            // prototypeMode = '0' sets NODE_ENV=production, so switch this to live (with AUTH_ISSUER and
+            // AUTH_SIGNING_KEY from Key Vault) in the same change, or the api will not start.
             { name: 'AUTH_MODE', value: 'dev' }
             { name: 'IMAGE_STORE', value: 'azure' }
             { name: 'AZURE_STORAGE_ACCOUNT', value: imageStorageAccountName }

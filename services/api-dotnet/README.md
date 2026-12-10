@@ -14,10 +14,37 @@ don't notice which one is running.
 | Chip check via the verifier | `support.mjs` (`verifyTag`) | `Native/VerifierClient.cs` |
 | Settings | `src/native/config.ts` | `Native/NativeConfig.cs` (same variable names) |
 | Database, migrations | `src/db.ts`, `src/migrate.ts` | `Infrastructure/Database.cs`, `Migrator.cs` |
+| Access tokens, JWKS & Bearer checks (`/.well-known/jwks.json`) | `src/auth.ts` | `Auth/AuthConfig.cs`, `BearerAuth.cs`, `TokenSigner.cs` |
 | Apple and Google ID token check | `src/identity.ts` | `Identity/` (see below; no route uses it yet) |
 
-**Not ported (still Node only):** the partner/business routes (`/v1/partner/*`), image uploads, the website's routes, and the
-rest of sign-in (`/v1/auth/*`: accounts, our own tokens, email and phone codes).
+**Started:** Apple and Google ID token verification (`Identity/`) plus JOEYY access-token issuance, public JWKS
+(`GET /.well-known/jwks.json`), and Bearer verification (`Auth/`) are ported. In `AUTH_MODE=dev`, running inside this
+repo reuses `services/api/.dev/signing-key.json` so dev tokens survive restarts and match tokens from Node's
+`npm run token`.
+
+**Not ported (still Node only):** the sign-in routes (`/v1/auth/*`: accounts, refresh sessions, email and phone codes),
+partner/business routes (`/v1/partner/*`), image uploads, and the website's routes (`/v1/places/*`, `/v1/stands/*`,
+`/v1/web/*`). The iPhone app does not use them from this api yet.
+
+## Sign-in settings (`AUTH_MODE`)
+
+The api checks these settings when it starts and **refuses to start** if they are wrong. Unset `AUTH_MODE` counts
+as `live`, so a missing setting never quietly turns on development mode.
+
+| `AUTH_MODE` | When to use it | Also needs |
+|---|---|---|
+| `dev` | Your Mac, tests, and the current Azure dev environment | Nothing. Not allowed when `NODE_ENV=production` |
+| `live` | A real deployment | `AUTH_ISSUER` (an `https://` address) and `AUTH_SIGNING_KEY` (a private RSA key; make one with `npm run auth:key` in `services/api`) |
+
+To run the api on your Mac, add `AUTH_MODE=dev` to your other settings, for example:
+
+```sh
+cd services/api-dotnet
+PGHOST=… PGDATABASE=… PGUSER=… AUTH_MODE=dev dotnet run --project Joeyy.Api
+```
+
+`dotnet test` already sets `AUTH_MODE=dev` for you. The same settings can also go in the `Auth` section of
+`appsettings.json` (`Auth:Mode`, `Auth:Issuer`, `Auth:SigningKey`). Never commit a real signing key.
 
 The SQL migrations stay in `services/api/db/migrations/` and are shared. Add new numbered files there; never edit old ones.
 

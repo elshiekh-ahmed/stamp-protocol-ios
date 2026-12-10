@@ -2,6 +2,7 @@
 # services/api/ and services/verifier/ builds use their own folder as context and their own .dockerignore.
 *
 !services/api-dotnet/global.json
+!services/api-dotnet/Directory.Build.props
 !services/api-dotnet/Joeyy.Api/**
 !services/api/db/migrations/*.sql
 services/api-dotnet/**/bin

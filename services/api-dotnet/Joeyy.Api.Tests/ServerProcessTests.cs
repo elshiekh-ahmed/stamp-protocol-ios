@@ -27,7 +27,12 @@ public sealed partial class ServerProcessTests
         };
         start.ArgumentList.Add(ServerDll());
         foreach (var arg in args) start.ArgumentList.Add(arg);
-        foreach (var key in start.Environment.Keys.Where(key => key.StartsWith("PG", StringComparison.Ordinal) || key.StartsWith("NATIVE_", StringComparison.Ordinal)).ToList())
+        foreach (var key in start.Environment.Keys.Where(key =>
+            key.StartsWith("PG", StringComparison.Ordinal) ||
+            key.StartsWith("NATIVE_", StringComparison.Ordinal) ||
+            key.StartsWith("AUTH_", StringComparison.Ordinal) ||
+            key.StartsWith("Auth__", StringComparison.Ordinal) ||
+            key == "NODE_ENV").ToList())
         {
             start.Environment.Remove(key);
         }
@@ -48,13 +53,40 @@ public sealed partial class ServerProcessTests
     [Fact]
     public async Task ServerRefusesToStartWithAMistypedSignInClientId()
     {
-        var env = new Dictionary<string, string?>(TestDatabase.Env) { ["HOST"] = "127.0.0.1", ["PORT"] = "0", ["GOOGLE_CLIENT_IDS"] = "mistyped" };
+        var env = new Dictionary<string, string?>(TestDatabase.Env)
+        {
+            ["HOST"] = "127.0.0.1",
+            ["PORT"] = "0",
+            ["AUTH_MODE"] = "dev",
+            ["GOOGLE_CLIENT_IDS"] = "mistyped",
+        };
         using var process = Launch(env);
         var stdout = process.StandardOutput.ReadToEndAsync();
         var stderr = await process.StandardError.ReadToEndAsync().WaitAsync(TimeSpan.FromSeconds(30));
         await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30));
         Assert.Equal(1, process.ExitCode);
         Assert.StartsWith("GOOGLE_CLIENT_IDS must be", stderr);
+        Assert.DoesNotContain("Now listening", await stdout);
+    }
+
+    [Fact]
+    public async Task ServerRefusesToStartCleanlyWhenTwoSettingsAreWrong()
+    {
+        var env = new Dictionary<string, string?>(TestDatabase.Env)
+        {
+            ["HOST"] = "127.0.0.1",
+            ["PORT"] = "0",
+            ["GOOGLE_CLIENT_IDS"] = "mistyped",
+        };
+        using var process = Launch(env);
+        var stdout = process.StandardOutput.ReadToEndAsync();
+        var stderr = await process.StandardError.ReadToEndAsync().WaitAsync(TimeSpan.FromSeconds(30));
+        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.Equal(1, process.ExitCode);
+        Assert.Contains("AUTH_MODE=live needs", stderr);
+        Assert.Contains("GOOGLE_CLIENT_IDS must be", stderr);
+        Assert.DoesNotContain("AggregateException", stderr);
+        Assert.DoesNotContain("   at ", stderr);
         Assert.DoesNotContain("Now listening", await stdout);
     }
 
@@ -80,6 +112,7 @@ public sealed partial class ServerProcessTests
         env["HOST"] = "127.0.0.1";
         env["PORT"] = "0";
         env["NODE_ENV"] = "test";
+        env["AUTH_MODE"] = "dev";
 
         using var process = Launch(env);
         var origin = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);

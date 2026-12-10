@@ -35,7 +35,21 @@ try
     // Stop the Wallet worker before the pool closes; Container Apps sends SIGTERM on every revision change.
     builder.Services.Configure<HostOptions>(options => options.ShutdownTimeout = TimeSpan.FromSeconds(25));
 
-    var app = JoeyyApp.Build(builder, pool, native, runWorker: true);
+    string? devKeyPath = null;
+    if (env.GetValueOrDefault("NODE_ENV") != "test")
+    {
+        foreach (var relative in new[] { "../api", "../../api" })
+        {
+            var nodeApi = Path.GetFullPath(Path.Combine(builder.Environment.ContentRootPath, relative));
+            if (File.Exists(Path.Combine(nodeApi, "package.json")))
+            {
+                devKeyPath = Path.Combine(nodeApi, ".dev", "signing-key.json");
+                break;
+            }
+        }
+    }
+
+    var app = JoeyyApp.Build(builder, pool, native, runWorker: true, devKeyPath: devKeyPath);
     await app.RunAsync();
     return 0;
 }
@@ -43,5 +57,12 @@ catch (Exception error) when (error is ConfigurationException or InvalidOperatio
 {
     // Messages name settings or migrations, never secret values.
     Console.Error.WriteLine(error.Message);
+    return 1;
+}
+catch (AggregateException errors) when (errors.Flatten().InnerExceptions.All(inner =>
+    inner is ConfigurationException or InvalidOperationException or OptionsValidationException))
+{
+    // ValidateOnStart wraps multiple options errors in one AggregateException.
+    foreach (var inner in errors.Flatten().InnerExceptions) Console.Error.WriteLine(inner.Message);
     return 1;
 }

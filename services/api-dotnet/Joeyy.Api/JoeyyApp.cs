@@ -1,3 +1,4 @@
+using Joeyy.Api.Auth;
 using Joeyy.Api.Identity;
 using Joeyy.Api.Infrastructure;
 using Joeyy.Api.Native;
@@ -8,7 +9,7 @@ namespace Joeyy.Api;
 /// <summary>Builds the web app. Used by Program.cs and by the tests (with an in-memory test server).</summary>
 public static class JoeyyApp
 {
-    public static WebApplication Build(WebApplicationBuilder builder, NpgsqlDataSource pool, NativeServices? native, bool runWorker = false)
+    public static WebApplication Build(WebApplicationBuilder builder, NpgsqlDataSource pool, NativeServices? native, bool runWorker = false, string? devKeyPath = null)
     {
         // Wallet and /api/v1 paths contain device identifiers and push tokens, and verifier URLs contain
         // encrypted chip data, so framework request and HTTP-client logging stay off.
@@ -25,6 +26,7 @@ public static class JoeyyApp
             builder.Services.AddSingleton(native);
             builder.Services.AddHostedService<NativeWorkerService>();
         }
+        builder.Services.AddJoeyyAuth(devKeyPath);
 
         var app = builder.Build();
 
@@ -34,6 +36,8 @@ public static class JoeyyApp
             context.Response.Headers["x-request-id"] = Guid.NewGuid().ToString();
             await next(context);
         });
+        app.UseAuthentication();
+        app.UseAuthorization();
 
         app.MapGet("/healthz", async () =>
         {
@@ -54,6 +58,7 @@ public static class JoeyyApp
             }
         });
 
+        app.MapJoeyyAuth();
         if (native is not null) app.MapNative(native);
 
         app.MapFallback(() => Json.Send(new { error = "notFound", message = "No such route." }, 404));
