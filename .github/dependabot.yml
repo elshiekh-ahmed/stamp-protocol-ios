@@ -1,0 +1,62 @@
+# Dependabot keeps the packages we build on up to date and opens a pull request when one has a known
+# security problem, so a new advisory arrives as a ready fix instead of a surprise red check on main
+# (as with GHSA-jhxf-6qff-p2jg, Dec 2026). It never merges anything: every PR is reviewed like any other.
+#
+# Two kinds of pull request:
+#   - Security fixes: opened as soon as an advisory affects us. These need "Dependabot alerts" and
+#     "Dependabot security updates" turned on in the repo's Settings > Code security (admin only).
+#   - Routine updates: once a week, minor and patch updates grouped into one PR per folder below.
+#     Major versions come as their own PRs, since they can break things.
+version: 2
+updates:
+  - package-ecosystem: nuget
+    directory: /services/api-dotnet
+    schedule: { interval: weekly, day: monday }
+    open-pull-requests-limit: 3
+    commit-message: { prefix: "deps(api-dotnet)" }
+    groups:
+      security:
+        applies-to: security-updates
+        patterns: ["*"]
+      routine:
+        applies-to: version-updates
+        update-types: [minor, patch]
+        patterns: ["*"]
+
+  - package-ecosystem: npm
+    directory: /apps/web
+    schedule: { interval: weekly, day: monday }
+    open-pull-requests-limit: 3
+    commit-message: { prefix: "deps(web)" }
+    groups:
+      security:
+        applies-to: security-updates
+        patterns: ["*"]
+      routine:
+        applies-to: version-updates
+        update-types: [minor, patch]
+        patterns: ["*"]
+
+  - package-ecosystem: npm
+    directory: /services/api
+    schedule: { interval: weekly, day: monday }
+    open-pull-requests-limit: 3
+    commit-message: { prefix: "deps(api)" }
+    groups:
+      security:
+        applies-to: security-updates
+        patterns: ["*"]
+      routine:
+        applies-to: version-updates
+        update-types: [minor, patch]
+        patterns: ["*"]
+
+  # The actions our CI workflows run (checkout, setup-dotnet, ...).
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly, day: monday }
+    open-pull-requests-limit: 2
+    commit-message: { prefix: "deps(ci)" }
+    groups:
+      actions:
+        patterns: ["*"]
