@@ -39,7 +39,8 @@ The partner MVP diagram's three flows, plus images and notifications:
 | `/v1/auth/…` | Sign-in with Google, Apple, or a one-time code by email or text (see [Sign-in](#sign-in)) |
 
 Not yet implemented: the app's customer routes (cards, rewards, groups), reader punch intake
-(`POST /v1/punches`), Apple Wallet, push notifications, and partner-side redemption (open decision 1).
+(`POST /v1/punches`), the app's push notifications, and partner-side redemption (open decision 1).
+Apple Wallet passes for the website's cards are built: see [The website](#the-website).
 
 ## The website
 
@@ -67,12 +68,22 @@ code moves the browser to the same customer the iOS app gets for that number or 
 | `POST /v1/web/sign-out` | `204`; ends this browser's session |
 | `PUT /v1/web/me/profile` | `{ displayName }` → `Identity`; `404` for an anonymous browser, `400 invalidName` |
 | `DELETE /v1/web/me` | `204`; deletes the account and everything on it (Wallet passes too, and the push tokens of phones that held only its passes), signs out every browser and the app |
+| `POST /v1/web/cards/{cardId}/wallet` | `{ platform: "apple" \| "google" }` → `{ url }`: the API path of the card's Apple Wallet pass, or `""` when Wallet isn't set up here (Google Wallet isn't built) |
+| `GET /v1/web/wallet/{serial}.pkpass` | The signed pass, for the browser whose card it is |
+| `/v1/web/passkit/v1/…` | Apple's pass web service, called by Wallet itself: register and unregister a device, list changed passes, download a pass, log. Never in request logs |
 
 Taps: the tag's counter is accepted with one `UPDATE readers … WHERE last_counter < $counter`, so a
 reloaded or shared link answers `replayed` (with `alreadyStamped: true` in the browser whose card
 that link stamped, found by the punch's event ID). The punch (reader = the stand, event ID
 `tag:<uid>:<counter>`), any rollover card, any reward, and the notifications are one transaction.
 There is no built-in limit on repeat taps; a business can publish `minMinutesBetweenStamps`.
+
+Apple Wallet is on when `WALLET_PASS_TYPE_ID` and the other `WALLET_*` settings are set (`.env.example`).
+A stamp, redemption, sign-in or business edit only marks the diner's passes (`web_wallet_dirty`) in its
+own transaction; a worker (`src/wallet/service.ts`, after each change and every 15 seconds) works out
+which passes changed, queues pushes (`web_wallet_jobs`) and sends them with no database lock held
+while Apple answers, retrying with backoff. Only one backend may run the website Wallet against a
+database.
 
 Stand links are checked by `TAG_MODE`. `sun` verifies NTAG 424 DNA SUN messages (AES-CMAC, NXP
 AN12196) with `SUN_META_READ_KEY` and `SUN_FILE_READ_KEY`; `dev` (the default outside production)

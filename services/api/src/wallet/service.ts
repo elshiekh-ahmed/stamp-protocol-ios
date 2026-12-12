@@ -169,8 +169,9 @@ export class WebWallet {
 
     /**
      * Notes that these passes may show something new. Call it in the transaction that made the
-     * change, then `kick` after it commits. Only passes a device has registered are noted: nothing
-     * pushes to the others, and a download builds the pass as it is then.
+     * change, then `kick` after it commits. Every matching pass is noted, registered or not: a
+     * registration that commits while this transaction is still open would otherwise miss the change.
+     * The worker skips passes that show nothing new and only pushes to registered devices.
      */
     async markChanged(db: pg.Pool | pg.PoolClient, change: WalletChange): Promise<void> {
         const [where, value] =
@@ -182,7 +183,7 @@ export class WebWallet {
         await db.query(
             `INSERT INTO web_wallet_dirty (serial)
              SELECT p.serial FROM web_wallet_passes p
-             WHERE ${where} AND EXISTS (SELECT 1 FROM web_wallet_registrations r WHERE r.serial = p.serial)
+             WHERE ${where}
              ON CONFLICT (serial) DO UPDATE SET since = clock_timestamp()`,
             [value],
         );
@@ -246,12 +247,12 @@ export class WebWallet {
     }
 
     /** The signed pass as it is now, for its owner's browser. */
-    async render(serial: string, customerId: string): Promise<{ bytes: Buffer; updatedAt: Date } | undefined> {
+    async render(serial: string, customerId: string): Promise<Buffer | undefined> {
         const pass = await this.find(serial);
         if (!pass || pass.customer_id !== customerId) return undefined;
         const state = await this.state(pass);
         if (!state.card) return undefined;
-        return { bytes: await this.bytes(state.card, state.changeTag), updatedAt: state.updatedAt };
+        return this.bytes(state.card, state.changeTag);
     }
 
     /**
@@ -459,8 +460,14 @@ export class WebWallet {
             }
             await db.query("INSERT INTO web_wallet_registrations (serial, device_id) VALUES ($1, $2) ON CONFLICT DO NOTHING", [serial, device]);
             if (mine) return "updated";
-            // The pass may have changed between its download and this registration; check it.
-            await this.markChanged(db, { serial });
+            // One push to the new device, as the native Wallet does: Wallet then asks what changed and
+            // fetches anything newer than the pass it holds, so a stamp it missed (made between the
+            // download and this registration, or committing alongside it) still reaches it.
+            await db.query(
+                `INSERT INTO web_wallet_jobs (device_id) VALUES ($1)
+                 ON CONFLICT (device_id) DO UPDATE SET generation = web_wallet_jobs.generation + 1, attempts = 0, next_attempt = now()`,
+                [device],
+            );
             return "created";
         });
     }
