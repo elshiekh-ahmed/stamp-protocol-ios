@@ -85,12 +85,11 @@ public sealed partial class WebSessions(NpgsqlDataSource pool, bool secureCookie
     }
 
     /// <summary>
-    /// A session for <paramref name="customerId"/>, or for a new anonymous customer when it's left out. The caller
-    /// sets the cookie after committing.
+    /// A session for a new anonymous customer. The caller sets the cookie after committing.
     /// </summary>
-    public async Task<(WebSession Session, string Token)> Create(NpgsqlConnection db, Guid? customerId = null)
+    public async Task<(WebSession Session, string Token)> Create(NpgsqlConnection db)
     {
-        var customer = customerId ?? await db.QueryFirst(
+        var customer = await db.QueryFirst(
             "INSERT INTO customers (subject) VALUES ($1) RETURNING id", row => row.GetGuid(0), $"{WebSession.AnonymousPrefix}{Guid.NewGuid()}");
         var token = Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(32));
         var id = await db.QueryFirst(

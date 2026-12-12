@@ -29,7 +29,9 @@ sign-in, profile and account routes under `/v1/web`. The iPhone app does not use
 ## The website's routes (`Web/`)
 
 `/v1/web` taps, cards, redeem windows, cover photos and Apple Wallet, ported from `services/api/src/routes/web.ts` and
-`src/wallet/`. Same answers, rows, cookie and locks as the Node API, so the website can use either on one database.
+`src/wallet/`. Same answers, rows, cookie and locks as the Node API, on the same database. The website calls one API
+address; that backend serves all `/v1/web` traffic and is the one with `WALLET_*` set (marking passes
+and reporting Wallet status only happen where Wallet runs). Don't serve live website traffic from the other.
 **Off unless `WEB_ROUTES=1`**, which needs migrations `0007_web` and `0008_web_wallet`. The other settings are the
 Node API's: `AUTH_MODE=dev`, `TAG_MODE`, `SUN_META_READ_KEY`, `SUN_FILE_READ_KEY`, `WEB_ORIGINS`, `IMAGE_STORE`,
 `AZURE_STORAGE_ACCOUNT`, `AZURE_STORAGE_CONTAINER`, `IMAGE_URL_TTL_SECONDS` (`IMAGE_STORE=local` also needs
