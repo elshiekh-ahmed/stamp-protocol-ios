@@ -20,7 +20,7 @@ import {
 } from "../signIn.ts";
 import type { TagVerifier, VerifiedTap } from "../tags.ts";
 import type { Theme } from "../validation.ts";
-import type { WebWallet } from "../wallet/service.ts";
+import { forgetUnusedDevices, type WebWallet } from "../wallet/service.ts";
 import { nextStandLabel, standCredentialHash } from "./stands.ts";
 
 // The website's diner routes (apps/web/docs/identity-and-api.md, docs/web-connect.md decision 2).
@@ -613,10 +613,10 @@ export async function webRoutes(app: FastifyInstance, options: WebOptions) {
         async function tapOnce(client: pg.PoolClient, tap: VerifiedTap) {
             const now = new Date();
             // The one statement that stops replays: the counter is accepted only if it beats the last.
-            const accepted = await client.query<{ id: string; business_id: string; status: "allocated" | "active" | "disabled"; rearm_until: Date | null }>(
+            const accepted = await client.query<{ id: string; business_id: string; status: "allocated" | "active" | "disabled" }>(
                 `UPDATE readers SET last_counter = $2, last_tap_at = $3
                  WHERE kind = 'stand' AND tag_uid = $1 AND last_counter < $2
-                 RETURNING id, business_id, status, rearm_until`,
+                 RETURNING id, business_id, status`,
                 [tap.tagUid, tap.counter, now],
             );
             const stand = accepted.rows[0];
@@ -655,15 +655,7 @@ export async function webRoutes(app: FastifyInstance, options: WebOptions) {
                 }
                 return { outcome: "tagNotActive", business: await businessJSON(client, stand.business_id) };
             }
-            if (stand.status === "disabled") {
-                // The owner is turning it back on: this tap, newer than any link read while it was off
-                // (the update above just made those old), switches it on instead of stamping.
-                if (stand.rearm_until && stand.rearm_until > now) {
-                    await client.query("UPDATE readers SET status = 'active', rearm_until = NULL WHERE id = $1", [stand.id]);
-                    return { outcome: "standLinked", business: await businessJSON(client, stand.business_id) };
-                }
-                return { outcome: "tagDisabled", business: await businessJSON(client, stand.business_id) };
-            }
+            if (stand.status === "disabled") return { outcome: "tagDisabled", business: await businessJSON(client, stand.business_id) };
 
             let session = existing;
             if (!session) {
@@ -996,15 +988,23 @@ export async function webRoutes(app: FastifyInstance, options: WebOptions) {
     app.delete("/me", async (request, reply) => {
         const session = await loadSession(pool, request);
         if (!session || isAnonymous(session)) throw notFound("No account to delete.");
-        await transaction(pool, async (client) => {
+        const devices = await transaction(pool, async (client) => {
             // The apps' sessions for this account stop working too.
             await client.query("UPDATE auth_refresh_tokens SET revoked_at = now() WHERE audience = 'customer' AND subject = $1 AND revoked_at IS NULL", [
                 session.subject,
             ]);
             // Cascades to its cards, punches, rewards, redeem windows, every browser signed in to it, and
             // its Wallet passes: a pass still on a phone stops updating (Wallet keeps showing its last state).
+            const registered = await client.query<{ device_id: string }>(
+                `SELECT DISTINCT r.device_id FROM web_wallet_registrations r JOIN web_wallet_passes p ON p.serial = r.serial
+                 WHERE p.customer_id = $1`,
+                [session.customer_id],
+            );
             await client.query("DELETE FROM customers WHERE id = $1", [session.customer_id]);
+            return registered.rows.map((row) => row.device_id);
         });
+        // The phones that held only this account's passes: their push tokens and pushes go too.
+        await forgetUnusedDevices(pool, devices);
         clearCookie(reply);
         return reply.code(204).send();
     });

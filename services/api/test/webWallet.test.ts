@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, beforeEach, describe, test } from "node:test";
+import type pg from "pg";
 import { buildApp } from "../src/app.ts";
 import { tagVerifier } from "../src/tags.ts";
 import { walletFromEnv, type PushResult, type WalletConfig } from "../src/wallet/pass.ts";
@@ -86,6 +87,35 @@ beforeEach(async () => {
 
 let counter = 100;
 const next = () => ++counter;
+
+const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
+/**
+ * A second WebWallet on the same database whose queries stop at the first one containing `pausedAt`
+ * until `resume`, to line up races. Queries matching `fails` throw instead.
+ */
+function steppedWallet(pausedAt?: string, fails?: (sql: string, params?: unknown[]) => boolean) {
+    let paused!: () => void;
+    let resume!: () => void;
+    const reached = new Promise<void>((done) => (paused = done));
+    const gate = new Promise<void>((done) => (resume = done));
+    const query = async (run: (sql: string, params?: unknown[]) => Promise<pg.QueryResult>, sql: string, params?: unknown[]) => {
+        if (fails?.(sql, params)) throw new Error("broken pass");
+        if (pausedAt && sql.includes(pausedAt)) {
+            paused();
+            await gate;
+        }
+        return run(sql, params);
+    };
+    const pool = {
+        query: (sql: string, params?: unknown[]) => query((...args) => walletCtx.pool.query(...args), sql, params),
+        connect: async () => {
+            const client = await walletCtx.pool.connect();
+            return { query: (sql: string, params?: unknown[]) => query((...args) => client.query(...args), sql, params), release: () => client.release() };
+        },
+    } as unknown as pg.Pool;
+    return { wallet: new WebWallet(pool, config, { push: (pushToken) => pushWith(pushToken), logger: quiet }), reached, resume };
+}
 
 /** Lets the worker finish everything a request started. */
 async function settle() {
@@ -271,7 +301,7 @@ describe("Apple Wallet", () => {
             const started = Date.now();
             assert.equal((await one.browser.tap(one.tagUid, next())).body.outcome, "stamped");
             assert.equal((await two.browser.tap(two.tagUid, next())).body.outcome, "stamped");
-            // And a burst of other taps, more than the pool's 10 connections, all get answers. (Sent all
+            // And a burst of other taps, more than the pool's 4 connections, all get answers. (Sent all
             // at once on one stand they can arrive out of order, making an earlier counter a replay.)
             const burst = await Promise.all(Array.from({ length: 15 }, () => new Browser(walletCtx).tap(two.tagUid, next())));
             assert.ok(burst.every((answer) => answer.status === 200 && ["stamped", "replayed"].includes(answer.body.outcome)));
@@ -373,6 +403,7 @@ describe("Apple Wallet", () => {
         for (let i = 0; i < 10; i++) assert.equal((await diner.register(`limit-${i}`, token(100 + i))).statusCode, 201);
         assert.equal((await diner.register("limit-10", token(110))).statusCode, 400);
         assert.equal((await diner.register("limit-3", token(111))).statusCode, 200, "a device already there can still update its token");
+        assert.equal((await diner.register("limit-3", "a".repeat(201))).statusCode, 400, "push tokens are at most 200 characters");
 
         const log = (body: object) => apple("POST", "/log", diner.secret, body);
         assert.equal((await log({ logs: ["something went wrong"] })).statusCode, 200);
@@ -428,5 +459,128 @@ describe("Apple Wallet", () => {
         // New downloads get the account's own pass.
         const card = (await guest.call("GET", "/v1/web/me/cards")).body.cards[0];
         assert.equal((await guest.call("POST", `/v1/web/cards/${card.card.cardId}/wallet`, { platform: "apple" })).body.url, account.url);
+    });
+    test("Wallet registering a pass while the diner taps never deadlocks", async () => {
+        const diner = await dinerWithPass("owner-deadlock");
+        assert.equal((await diner.register("deadlock-1", token(81))).statusCode, 201);
+        await settle();
+        // A second phone registers: it has locked the pass, and stops there while the diner taps.
+        const stepped = steppedWallet("FROM web_wallet_devices WHERE device_id = $1 FOR UPDATE");
+        const registering = stepped.wallet.register(diner.serial, "deadlock-2", token(82));
+        await stepped.reached;
+        const tapping = diner.browser.tap(diner.tagUid, next());
+        await Promise.race([tapping, sleep(500)]);
+        stepped.resume();
+        const [registered, tapped] = await Promise.allSettled([registering, tapping]);
+        assert.deepEqual(registered, { status: "fulfilled", value: "created" });
+        assert.equal(tapped.status === "fulfilled" && tapped.value.body.outcome, "stamped");
+    });
+
+    test("a phone removing one pass while adding another keeps its push token", async () => {
+        const first = await dinerWithPass("owner-swap-1");
+        const second = await dinerWithPass("owner-swap-2");
+        assert.equal((await first.register("swap-1", token(85))).statusCode, 201);
+        // Removing the first pass stops just before it forgets the phone, while the phone adds the second.
+        const stepped = steppedWallet("DELETE FROM web_wallet_devices");
+        const removing = stepped.wallet.unregister(first.serial, "swap-1");
+        await stepped.reached;
+        const adding = second.register("swap-1", token(85));
+        await Promise.race([adding, sleep(300)]);
+        stepped.resume();
+        await removing;
+        assert.equal((await adding).statusCode, 201);
+        assert.equal((await walletCtx.pool.query("SELECT 1 FROM web_wallet_devices WHERE device_id = 'swap-1'")).rowCount, 1);
+    });
+
+    test("the worker gets through every marked pass and every due push, past one that fails", async () => {
+        const diner = await dinerWithPass("owner-many");
+        const passes = await walletCtx.pool.query<{ serial: string }>(
+            `INSERT INTO web_wallet_passes (customer_id, business_id, auth_token, superseded)
+             SELECT customer_id, business_id, md5(random()::text) || left(md5(random()::text), 16), true FROM web_wallet_passes, generate_series(1, 150)
+             WHERE serial = $1 RETURNING serial`,
+            [diner.serial],
+        );
+        const serials = passes.rows.map((row) => row.serial);
+        await walletCtx.pool.query("INSERT INTO web_wallet_dirty (serial, since) SELECT serial, now() - interval '1 hour' FROM unnest($1::uuid[]) serial", [serials]);
+        // The oldest mark is for a pass that always fails.
+        const broken = serials[0]!;
+        await walletCtx.pool.query("UPDATE web_wallet_dirty SET since = since - interval '1 minute' WHERE serial = $1", [broken]);
+        const stepped = steppedWallet(undefined, (sql, params) => sql.includes("FROM web_wallet_passes WHERE serial = $1") && params?.[0] === broken);
+        assert.ok((await stepped.wallet.publish()) >= 149);
+        assert.deepEqual((await walletCtx.pool.query<{ serial: string }>("SELECT serial FROM web_wallet_dirty WHERE serial = ANY($1::uuid[])", [serials])).rows, [
+            { serial: broken },
+        ]);
+
+        // 60 phones waiting for a push: one flush sends them all.
+        const devices = Array.from({ length: 60 }, (_, i) => `many-${i}`);
+        await walletCtx.pool.query(
+            "INSERT INTO web_wallet_devices (device_id, push_token) SELECT device, lpad(to_hex(n), 64, 'b') FROM unnest($1::text[]) WITH ORDINALITY AS t(device, n)",
+            [devices],
+        );
+        await walletCtx.pool.query("INSERT INTO web_wallet_jobs (device_id) SELECT unnest($1::text[])", [devices]);
+        assert.ok((await wallet.flush()).sent >= 60);
+        assert.equal((await walletCtx.pool.query("SELECT 1 FROM web_wallet_jobs WHERE device_id = ANY($1::text[])", [devices])).rowCount, 0);
+    });
+
+    test("a kick just as a run finishes starts another run", async () => {
+        const kicked = new WebWallet(walletCtx.pool, config, { push: (pushToken) => pushWith(pushToken), logger: quiet });
+        let runs = 0;
+        kicked.publish = async () => {
+            runs++;
+            return 0;
+        };
+        let first = true;
+        kicked.flush = async () => {
+            // Lands after the run's last check for another round, before the run's promise settles.
+            if (first) queueMicrotask(() => queueMicrotask(() => void kicked.kick()));
+            first = false;
+            return { sent: 0, failed: 0 };
+        };
+        await kicked.kick();
+        await kicked.idle();
+        assert.equal(runs, 2);
+    });
+
+    test("deleting an account forgets the phones that held only its passes", async () => {
+        const NUMBER = "+12065550188";
+        const diner = await dinerWithPass("owner-forget");
+        ctx.clockOffsetMs += 60_000;
+        assert.equal((await diner.browser.call("POST", "/v1/web/phone/start", { phone: "(206) 555-0188" })).status, 200);
+        assert.equal((await diner.browser.call("POST", "/v1/web/phone/verify", { code: walletCtx.sms.lastCode(NUMBER) })).status, 200);
+        const other = await dinerWithPass("owner-forget-other");
+        assert.equal((await diner.register("forget-1", token(91))).statusCode, 201);
+        assert.equal((await diner.register("forget-shared", token(92))).statusCode, 201);
+        assert.equal((await other.register("forget-shared", token(92))).statusCode, 201);
+        await walletCtx.pool.query("INSERT INTO web_wallet_jobs (device_id, next_attempt) VALUES ('forget-1', now() + interval '1 hour')");
+
+        assert.equal((await diner.browser.call("DELETE", "/v1/web/me")).status, 204);
+        const left = await walletCtx.pool.query<{ device_id: string }>(
+            "SELECT device_id FROM web_wallet_devices WHERE device_id LIKE 'forget-%' UNION ALL SELECT device_id FROM web_wallet_jobs WHERE device_id = 'forget-1'",
+        );
+        assert.deepEqual(left.rows, [{ device_id: "forget-shared" }], "a phone with another diner's pass keeps its token");
+    });
+
+    test("a guest's pass on the phone that moved into an account counts as updating", async () => {
+        const NUMBER = "+12065550199";
+        const signIn = async (browser: Browser) => {
+            ctx.clockOffsetMs += 60_000;
+            assert.equal((await browser.call("POST", "/v1/web/phone/start", { phone: "(206) 555-0199" })).status, 200);
+            return browser.call("POST", "/v1/web/phone/verify", { code: walletCtx.sms.lastCode(NUMBER) });
+        };
+        // The account's pass was only downloaded; the guest's is on a phone.
+        const account = await dinerWithPass("owner-moved");
+        assert.equal((await signIn(account.browser)).status, 200);
+        const guest = new Browser(walletCtx);
+        const tapped = await guest.tap(account.tagUid, next());
+        const url = (await guest.call("POST", `/v1/web/cards/${tapped.body.state.card.cardId}/wallet`, { platform: "apple" })).body.url as string;
+        assert.equal((await downloadPass(guest, url)).statusCode, 200);
+        const serial = url.match(/([0-9a-f-]{36})/)![1]!;
+        const secret = (await walletCtx.pool.query<{ auth_token: string }>("SELECT auth_token FROM web_wallet_passes WHERE serial = $1", [serial])).rows[0]!
+            .auth_token;
+        assert.equal((await apple("POST", `/devices/moved-1/registrations/${PASS_TYPE}/${serial}`, secret, { pushToken: token(95) })).statusCode, 201);
+
+        assert.equal((await signIn(guest)).status, 200);
+        await settle();
+        assert.deepEqual((await guest.call("GET", "/v1/web/me/cards")).body.cards[0].walletPass, { outOfDate: false, autoUpdates: true });
     });
 });

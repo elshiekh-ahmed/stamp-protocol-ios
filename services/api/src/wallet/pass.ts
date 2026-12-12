@@ -184,6 +184,9 @@ export interface PushResult {
 /** Sends the empty "this pass changed" push to one device; Wallet then asks which passes changed. */
 export type PassPusher = (pushToken: string) => Promise<PushResult>;
 
+/** Apple's push tokens are hex (64 characters today); at most 200, what the database keeps. */
+export const PUSH_TOKEN = /^[0-9a-fA-F]{32,200}$/;
+
 /**
  * Pushes through Apple's production push service (Wallet always uses it), authenticated with the
  * Pass Type ID certificate. One HTTP/2 connection, reopened when it drops.
@@ -205,7 +208,7 @@ export function applePusher(config: WalletConfig): PassPusher {
     return (pushToken) =>
         new Promise((resolve) => {
             // The token goes into the request path: only ever hex, as Apple's tokens are.
-            if (!/^[0-9a-fA-F]{32,512}$/.test(pushToken)) {
+            if (!PUSH_TOKEN.test(pushToken)) {
                 resolve({ status: 400, reason: "BadDeviceToken" });
                 return;
             }

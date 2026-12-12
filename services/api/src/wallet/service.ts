@@ -4,7 +4,7 @@ import type pg from "pg";
 import { transaction } from "../db.ts";
 import { RateLimiter } from "../signIn.ts";
 import type { Theme } from "../validation.ts";
-import { applePusher, buildApplePass, type PassCard, type PassPusher, type WalletConfig } from "./pass.ts";
+import { applePusher, buildApplePass, PUSH_TOKEN, type PassCard, type PassPusher, type WalletConfig } from "./pass.ts";
 
 // Apple Wallet passes for the website's cards (migrations 0008, 0009, 0010). A diner adds one pass
 // per business; it always shows their open card there. Each pass names Apple's web service
@@ -25,14 +25,16 @@ import { applePusher, buildApplePass, type PassCard, type PassPusher, type Walle
 const backoffMs = (attempts: number) => Math.min(3_600_000, 30_000 * 2 ** Math.min(attempts, 7));
 /** A claimed push that never finished (the server stopped mid-push) is tried again after this. */
 const LEASE_SECONDS = 120;
+/** Pushes claimed at a time: each may wait 10 s for Apple, so a batch always ends within its lease. */
+const PUSH_BATCH = 10;
+/** Marked passes read at a time. */
+const PUBLISH_BATCH = 100;
 /** How many devices one pass may be registered on. Every change pushes to each of them. */
 const DEVICES_PER_PASS = 10;
 /** Recent passes kept already built and signed, so Wallet's repeat downloads don't redo the work. */
 const CACHED_PASSES = 200;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-/** Apple's push tokens are hex; this is the rule the native Wallet uses too. */
-const PUSH_TOKEN = /^[0-9a-fA-F]{32,512}$/;
 /** Printable ASCII with no path, query or fragment characters, as the native Wallet requires. */
 const DEVICE_ID = /^[\x21-\x7e]{1,128}$/;
 const deviceAllowed = (value: string) => DEVICE_ID.test(value) && !/[/\\?#]/.test(value);
@@ -45,6 +47,15 @@ interface PassRow {
     shown: string | null;
     updated_at: Date;
     change_tag: string;
+    superseded: boolean;
+}
+
+/** A push claimed for sending. */
+interface Job {
+    device_id: string;
+    generation: string;
+    attempts: number;
+    push_token: string | null;
 }
 
 /** What a pass shows now, and when that last changed. */
@@ -204,7 +215,7 @@ export class WebWallet {
         const shown = card ? snapshot(card) : null;
         if (shown === pass.shown) return { card, updatedAt: pass.updated_at, changeTag: pass.change_tag };
         const recorded = await transaction(this.pool, async (db) => {
-            const now = await db.query<PassRow>("SELECT * FROM web_wallet_passes WHERE serial = $1 FOR UPDATE", [pass.serial]);
+            const now = await db.query<PassRow>("SELECT * FROM web_wallet_passes WHERE serial = $1 FOR NO KEY UPDATE", [pass.serial]);
             const current = now.rows[0];
             // Someone else recorded it first.
             if (!current || current.shown === shown) return current && { updatedAt: current.updated_at, changeTag: current.change_tag };
@@ -239,11 +250,14 @@ export class WebWallet {
         return { bytes: await this.bytes(state.card, state.changeTag), updatedAt: state.updatedAt };
     }
 
-    /** For each business the diner has a pass for: whether Wallet keeps it updated, and whether it's behind. */
+    /**
+     * For each business the diner has a pass for: whether Wallet keeps it updated, and whether it's
+     * behind. A pass on a phone counts even when superseded (a guest's pass that moved to the account).
+     */
     async status(db: pg.Pool | pg.PoolClient, customerId: string): Promise<Map<string, { outOfDate: boolean; autoUpdates: boolean }>> {
         const passes = await db.query<PassRow & { registered: boolean }>(
             `SELECT p.*, EXISTS (SELECT 1 FROM web_wallet_registrations r WHERE r.serial = p.serial) AS registered
-             FROM web_wallet_passes p WHERE p.customer_id = $1 AND NOT p.superseded`,
+             FROM web_wallet_passes p WHERE p.customer_id = $1`,
             [customerId],
         );
         const status = new Map<string, { outOfDate: boolean; autoUpdates: boolean }>();
@@ -253,7 +267,7 @@ export class WebWallet {
                 continue;
             }
             // Never downloaded: the diner didn't add it, so the page still offers Add to Wallet.
-            if (pass.shown === null) continue;
+            if (pass.superseded || pass.shown === null || status.has(pass.business_id)) continue;
             const card = await this.card(db, pass);
             status.set(pass.business_id, { outOfDate: !card || snapshot(card) !== pass.shown, autoUpdates: false });
         }
@@ -262,32 +276,26 @@ export class WebWallet {
 
     /**
      * Works out what each marked pass shows now; the changed ones get a new tag and pushes queued.
-     * Each pass is its own short transaction. A pass marked again while this ran stays marked.
+     * Goes through every mark once, oldest first, each pass in its own short transaction. A pass that
+     * fails is logged and stays marked for the next run, without holding up the others. A pass marked
+     * again while this ran stays marked.
      */
     async publish(): Promise<number> {
         let changed = 0;
+        let after = { since: "-infinity", serial: "00000000-0000-0000-0000-000000000000" };
         try {
-            const marked = await this.pool.query<{ serial: string; since: string }>(
-                "SELECT serial, since::text FROM web_wallet_dirty ORDER BY since LIMIT 100",
-            );
-            for (const { serial, since } of marked.rows) {
-                await transaction(this.pool, async (db) => {
-                    // Lock order everywhere is the pass, then its mark, then the shared change-tag lock
-                    // (registration and sign-in take the first two the same way), so nothing deadlocks.
-                    const found = await db.query<PassRow>("SELECT * FROM web_wallet_passes WHERE serial = $1 FOR UPDATE", [serial]);
-                    // Only a mark this run saw: one made again meanwhile has a newer `since` and stays.
-                    const cleared = await db.query("DELETE FROM web_wallet_dirty WHERE serial = $1 AND since = $2::timestamptz", [serial, since]);
-                    if (!cleared.rowCount) return;
-                    const pass = found.rows[0];
-                    if (pass) {
-                        const card = await this.card(db, pass);
-                        const shown = card ? snapshot(card) : null;
-                        if (shown !== pass.shown) {
-                            await this.changed(db, serial, shown);
-                            changed++;
-                        }
-                    }
-                });
+            for (;;) {
+                const marked = await this.pool.query<{ serial: string; since: string }>(
+                    `SELECT serial, since::text FROM web_wallet_dirty WHERE (since, serial) > ($1::timestamptz, $2::uuid)
+                     ORDER BY since, serial LIMIT $3`,
+                    [after.since, after.serial, PUBLISH_BATCH],
+                );
+                for (const { serial, since } of marked.rows) {
+                    const outcome = await this.publishOne(serial, since).catch((error: unknown) => this.logger.error({ err: error, serial }, "wallet publish failed"));
+                    if (outcome) changed++;
+                }
+                if (marked.rows.length < PUBLISH_BATCH) break;
+                after = marked.rows.at(-1)!;
             }
         } catch (error) {
             this.logger.error({ err: error }, "wallet publish failed");
@@ -295,61 +303,91 @@ export class WebWallet {
         return changed;
     }
 
+    /** One marked pass. True when it shows something new. */
+    private publishOne(serial: string, since: string): Promise<boolean> {
+        return transaction(this.pool, async (db) => {
+            // Lock order is the pass, then its mark, then the shared change-tag lock. The pass lock is
+            // FOR NO KEY UPDATE (as in register and state): a tap marking the pass takes FOR KEY SHARE
+            // on it (the mark's foreign key) while holding its mark, so it must never wait on this.
+            const found = await db.query<PassRow>("SELECT * FROM web_wallet_passes WHERE serial = $1 FOR NO KEY UPDATE", [serial]);
+            // Only a mark this run saw: one made again meanwhile has a newer `since` and stays.
+            const cleared = await db.query("DELETE FROM web_wallet_dirty WHERE serial = $1 AND since = $2::timestamptz", [serial, since]);
+            const pass = found.rows[0];
+            if (!cleared.rowCount || !pass) return false;
+            const card = await this.card(db, pass);
+            const shown = card ? snapshot(card) : null;
+            if (shown === pass.shown) return false;
+            await this.changed(db, serial, shown);
+            return true;
+        });
+    }
+
     /**
-     * Sends the pushes that are due. Each is claimed for a couple of minutes in a short transaction,
-     * then sent with no lock held, then finished by its generation: a newer change that arrived
-     * meanwhile keeps its job, due now. A failed push waits and is tried again; one Apple says is
-     * for a removed pass drops that device. Never throws: the worker calls it again.
+     * Sends the pushes that are due, a few at a time until none are left. Each is claimed for a
+     * couple of minutes in a short transaction, then sent with no lock held, then finished by its
+     * generation: a newer change that arrived meanwhile keeps its job, due now. A failed push waits
+     * and is tried again; one Apple says is for a removed pass drops that device. A push that throws
+     * is logged and stays claimed until its lease ends. Never throws: the worker calls it again.
      */
     async flush(): Promise<{ sent: number; failed: number }> {
         let sent = 0;
         let failed = 0;
         try {
             this.checkCertificate();
-            const claimed = await this.pool.query<{ device_id: string; generation: string; attempts: number; push_token: string | null }>(
-                `UPDATE web_wallet_jobs j SET next_attempt = now() + make_interval(secs => $1)
-                 FROM (SELECT device_id FROM web_wallet_jobs WHERE next_attempt <= now() ORDER BY next_attempt LIMIT 50 FOR UPDATE SKIP LOCKED) due
-                 WHERE j.device_id = due.device_id
-                 RETURNING j.device_id, j.generation::text, j.attempts,
-                           (SELECT d.push_token FROM web_wallet_devices d WHERE d.device_id = j.device_id) AS push_token`,
-                [LEASE_SECONDS],
-            );
-            for (const job of claimed.rows) {
-                const result = job.push_token ? await this.push(job.push_token).catch(() => ({ status: 0, reason: "unreachable" })) : { status: 410 };
-                const finish = (sql: string, extra: unknown[] = []) => this.pool.query(sql, [job.device_id, job.generation, ...extra]);
-                if (result.status === 200) {
-                    await finish("DELETE FROM web_wallet_jobs WHERE device_id = $1 AND generation = $2");
-                    sent++;
-                } else if (result.status === 410 || (result.status === 400 && "reason" in result && result.reason === "BadDeviceToken")) {
-                    // The pass is gone from that device, unless it registered again with a new token meanwhile.
-                    await transaction(this.pool, async (db) => {
-                        const gone = await db.query("DELETE FROM web_wallet_devices WHERE device_id = $1 AND push_token IS NOT DISTINCT FROM $2", [
-                            job.device_id,
-                            job.push_token,
-                        ]);
-                        if (gone.rowCount || !job.push_token) {
-                            await db.query("DELETE FROM web_wallet_registrations WHERE device_id = $1", [job.device_id]);
-                            await db.query("DELETE FROM web_wallet_jobs WHERE device_id = $1 AND generation = $2", [job.device_id, job.generation]);
-                        } else {
-                            await db.query("UPDATE web_wallet_jobs SET next_attempt = now() WHERE device_id = $1 AND generation = $2", [
-                                job.device_id,
-                                job.generation,
-                            ]);
-                        }
-                    });
-                } else {
-                    failed++;
-                    this.logger.warn({ status: result.status, reason: "reason" in result ? result.reason : undefined }, "wallet push failed, retrying later");
-                    await finish(
-                        "UPDATE web_wallet_jobs SET attempts = attempts + 1, next_attempt = now() + make_interval(secs => $3) WHERE device_id = $1 AND generation = $2",
-                        [backoffMs(job.attempts) / 1000],
-                    );
+            for (;;) {
+                const claimed = await this.pool.query<Job>(
+                    `UPDATE web_wallet_jobs j SET next_attempt = now() + make_interval(secs => $1)
+                     FROM (SELECT device_id FROM web_wallet_jobs WHERE next_attempt <= now() ORDER BY next_attempt LIMIT $2 FOR UPDATE SKIP LOCKED) due
+                     WHERE j.device_id = due.device_id
+                     RETURNING j.device_id, j.generation::text, j.attempts,
+                               (SELECT d.push_token FROM web_wallet_devices d WHERE d.device_id = j.device_id) AS push_token`,
+                    [LEASE_SECONDS, PUSH_BATCH],
+                );
+                for (const job of claimed.rows) {
+                    const outcome = await this.pushOne(job).catch((error: unknown) => this.logger.error({ err: error }, "wallet push failed"));
+                    if (outcome === "sent") sent++;
+                    if (outcome === "failed") failed++;
                 }
+                if (claimed.rows.length < PUSH_BATCH) break;
             }
         } catch (error) {
             this.logger.error({ err: error }, "wallet flush failed");
         }
         return { sent, failed };
+    }
+
+    private async pushOne(job: Job): Promise<"sent" | "failed" | "gone"> {
+        const result = job.push_token ? await this.push(job.push_token).catch(() => ({ status: 0, reason: "unreachable" })) : { status: 410 };
+        const finish = (sql: string, extra: unknown[] = []) => this.pool.query(sql, [job.device_id, job.generation, ...extra]);
+        if (result.status === 200) {
+            await finish("DELETE FROM web_wallet_jobs WHERE device_id = $1 AND generation = $2");
+            return "sent";
+        }
+        if (result.status === 410 || (result.status === 400 && "reason" in result && result.reason === "BadDeviceToken")) {
+            // The pass is gone from that device, unless it registered again with a new token meanwhile.
+            await transaction(this.pool, async (db) => {
+                const gone = await db.query("DELETE FROM web_wallet_devices WHERE device_id = $1 AND push_token IS NOT DISTINCT FROM $2", [
+                    job.device_id,
+                    job.push_token,
+                ]);
+                if (gone.rowCount || !job.push_token) {
+                    await db.query("DELETE FROM web_wallet_registrations WHERE device_id = $1", [job.device_id]);
+                    await db.query("DELETE FROM web_wallet_jobs WHERE device_id = $1 AND generation = $2", [job.device_id, job.generation]);
+                } else {
+                    await db.query("UPDATE web_wallet_jobs SET next_attempt = now() WHERE device_id = $1 AND generation = $2", [
+                        job.device_id,
+                        job.generation,
+                    ]);
+                }
+            });
+            return "gone";
+        }
+        this.logger.warn({ status: result.status, reason: "reason" in result ? result.reason : undefined }, "wallet push failed, retrying later");
+        await finish(
+            "UPDATE web_wallet_jobs SET attempts = attempts + 1, next_attempt = now() + make_interval(secs => $3) WHERE device_id = $1 AND generation = $2",
+            [backoffMs(job.attempts) / 1000],
+        );
+        return "failed";
     }
 
     /** An expired certificate makes every push fail; say so plainly, at most hourly. */
@@ -370,14 +408,17 @@ export class WebWallet {
             return this.running;
         }
         this.running = (async () => {
-            do {
-                this.again = false;
-                await this.publish();
-                await this.flush();
-            } while (this.again);
-        })().finally(() => {
-            this.running = undefined;
-        });
+            try {
+                do {
+                    this.again = false;
+                    await this.publish();
+                    await this.flush();
+                } while (this.again);
+            } finally {
+                // Cleared right after the last check of `again`, so any kick from here on starts a new run.
+                this.running = undefined;
+            }
+        })();
         return this.running;
     }
 
@@ -404,7 +445,8 @@ export class WebWallet {
     /** Keeps a device's push token, and the device's registration for this pass. True when it's new. */
     async register(serial: string, device: string, pushToken: string): Promise<"created" | "updated" | "full"> {
         return transaction(this.pool, async (db) => {
-            await db.query("SELECT 1 FROM web_wallet_passes WHERE serial = $1 FOR UPDATE", [serial]);
+            // FOR NO KEY UPDATE: see publishOne.
+            await db.query("SELECT 1 FROM web_wallet_passes WHERE serial = $1 FOR NO KEY UPDATE", [serial]);
             const devices = await db.query<{ n: number; mine: boolean }>(
                 "SELECT COUNT(*)::int AS n, bool_or(device_id = $2) AS mine FROM web_wallet_registrations WHERE serial = $1",
                 [serial, device],
@@ -435,14 +477,30 @@ export class WebWallet {
 
     async unregister(serial: string, device: string): Promise<void> {
         await transaction(this.pool, async (db) => {
+            // The device first, as registering takes it, so a registration made meanwhile is seen.
+            await db.query("SELECT 1 FROM web_wallet_devices WHERE device_id = $1 FOR UPDATE", [device]);
             await db.query("DELETE FROM web_wallet_registrations WHERE serial = $1 AND device_id = $2", [serial, device]);
-            const left = await db.query("SELECT 1 FROM web_wallet_registrations WHERE device_id = $1 LIMIT 1", [device]);
-            if (!left.rowCount) {
-                await db.query("DELETE FROM web_wallet_jobs WHERE device_id = $1", [device]);
-                await db.query("DELETE FROM web_wallet_devices WHERE device_id = $1", [device]);
-            }
+            await dropIfUnused(db, device);
         });
     }
+}
+
+/** After passes were deleted: forgets those of their devices that hold no passes anymore (push tokens and pushes). */
+export async function forgetUnusedDevices(pool: pg.Pool, devices: string[]): Promise<void> {
+    for (const device of devices) {
+        await transaction(pool, async (db) => {
+            await db.query("SELECT 1 FROM web_wallet_devices WHERE device_id = $1 FOR UPDATE", [device]);
+            await dropIfUnused(db, device);
+        });
+    }
+}
+
+/** With the device's row locked: removes it and its push when no registration is left. */
+async function dropIfUnused(db: pg.PoolClient, device: string) {
+    const left = await db.query("SELECT 1 FROM web_wallet_registrations WHERE device_id = $1 LIMIT 1", [device]);
+    if (left.rowCount) return;
+    await db.query("DELETE FROM web_wallet_jobs WHERE device_id = $1", [device]);
+    await db.query("DELETE FROM web_wallet_devices WHERE device_id = $1", [device]);
 }
 
 /** Apple's pass web service, under /v1/web/passkit. Wallet calls these itself; the website never does. */

@@ -10,6 +10,7 @@ shared from its Share menu).
 
 | Version | Date | What changed | Why |
 | --- | --- | --- | --- |
+| [v4.8](#v48-a-turned-off-stand-stays-off) | 2026-12-12 | Turn back on is gone (v4.6 and v4.7 removed). A turned-off stand stays off for good; the turn-off sheet says so and to ask JOEYY for a replacement | Simpler and safer: any way back on can be set off with a link read while the stand was missing, and each fix added more machinery |
 | [v4.7](#v47-a-stand-comes-back-with-a-tap) | 2026-12-12 | Turn back on no longer switches a stand on straight away: the row says "Hold your phone on it to turn it back on" with Cancel, and the stand works again after a tap on it within 2 minutes. Keyboard focus stays on the stand's button through every change | Code review: someone holding a lost stand could read links without sending them, and they would all stamp once it was turned back on |
 | [v4.6](#v46-turn-a-stand-back-on) | 2026-12-01 | A turned-off stand has Turn back on on the Stands page; it stamps again straight away. Turning off still asks first, and now says you can undo it | Yemi: turning off was for good, with no way back for a stand that turns up again |
 | [v4.5](#v45-the-stamp-stage) | 2026-11-22 | A tap opens on a stage: the page steps back, the real card comes in zoomed on its empty slot and the stamp strikes big; the camera pulls back to the whole card with "Stamp 4 of 8" under it; the card glides into its place as the page fades in. A tap skips ahead | Feedback: on the card alone it was easy to miss; a first-time diner who just tapped expects something that grabs them |
@@ -43,6 +44,22 @@ shared from its Share menu).
 | [v1](#v1-paper-card) | 2026-11-11 | First build: punch card matching the iOS app, every tap and error state, redeem and staff screens | First version |
 
 ---
+
+## v4.8: a turned-off stand stays off
+
+**Why:** turning a stand back on was never safe to keep simple. Someone holding a lost stand can
+read links with any NFC app and keep them; v4.6 let those links stamp once the stand was back on,
+and v4.7's fix (a 2-minute window waiting for the owner's tap) added a new column, a waiting state,
+Cancel and polling to patch it. A lost stand costs little to replace, so the feature isn't worth
+that machinery or the risk.
+
+**What changed:** `POST /v1/partner/stands/{standId}/turn-on` and everything behind it (the
+waiting row, Cancel, the 2-second check, `turningOnUntil`) are removed. Turn off still asks first,
+and its sheet now says a turned-off stand can't be turned back on and to ask JOEYY for a
+replacement. The Stands page is back to v4.5's: a turned-off stand reads "Turned off" with no button.
+v4.6 and v4.7 below are kept as history.
+
+(screenshots to follow)
 
 ## v4.7: a stand comes back with a tap
 

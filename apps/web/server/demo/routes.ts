@@ -31,11 +31,11 @@ const on = (method: string, pattern: RegExp, handler: Handler, slow = true) => r
 
 // ---------- The backend contract ----------
 
-// A resent tap with the same request ID and link gets its first answer, as on the real server: only
-// in the browser it was for (anyone else hears "replayed"), an ID can't be reused for another link,
-// and old IDs are forgotten.
+// A resent tap with the same request ID and link gets its first answer, as on the real server: an
+// answer that shows a card only in the browser it was for (anyone else hears "replayed"), any other
+// answer to anyone; an ID can't be reused for another link, and old IDs are forgotten.
 const TAP_ANSWERS_KEPT = 500;
-const tapAnswers = new Map<string, { link: string; customerId: string; answer: unknown }>();
+const tapAnswers = new Map<string, { link: string; customerId?: string; answer: unknown }>();
 on('POST', /^\/v1\/web\/taps$/, ({ device, body }) => {
   const link = JSON.stringify([body.picc ?? '', body.cmac ?? '', body.enc || null]);
   const requestId = typeof body.requestId === 'string' ? body.requestId : '';
@@ -47,11 +47,11 @@ on('POST', /^\/v1\/web\/taps$/, ({ device, body }) => {
     if (first.link !== link) {
       return new Answer(409, { error: 'requestIdReused', code: 'requestIdReused', message: 'This request ID was already used for another tap.' });
     }
-    return first.customerId === device.customerId ? first.answer : { outcome: 'replayed' };
+    return !first.customerId || first.customerId === device.customerId ? first.answer : { outcome: 'replayed' };
   }
   const answer = service.tap(device, String(body.picc ?? ''), String(body.cmac ?? ''));
   if (requestId) {
-    tapAnswers.set(requestId, { link, customerId: device.customerId, answer });
+    tapAnswers.set(requestId, { link, customerId: 'state' in answer ? device.customerId : undefined, answer });
     if (tapAnswers.size > TAP_ANSWERS_KEPT) tapAnswers.delete(tapAnswers.keys().next().value!);
   }
   return answer;
@@ -87,8 +87,7 @@ owner('POST', /^\/v1\/partner\/program\/versions$/, (who, { body }) => partner.p
 owner('GET', /^\/v1\/partner\/stands$/, (who) => partner.stands(who), false);
 owner('POST', /^\/v1\/partner\/stands\/pairing$/, (who) => partner.startPairing(who));
 owner('DELETE', /^\/v1\/partner\/stands\/pairing$/, (who) => partner.cancelPairing(who));
-owner('POST', /^\/v1\/partner\/stands\/([^/]+)\/turn-off$/, (who, { params }) => partner.setStand(who, params[0], 'disabled'));
-owner('POST', /^\/v1\/partner\/stands\/([^/]+)\/turn-on$/, (who, { params }) => partner.setStand(who, params[0], 'active'));
+owner('POST', /^\/v1\/partner\/stands\/([^/]+)\/turn-off$/, (who, { params }) => partner.turnOffStand(who, params[0]));
 owner('GET', /^\/v1\/partner\/dashboard$/, (who, { query }) => partner.dashboard(who, query), false);
 owner('GET', /^\/v1\/partner\/activity$/, (who, { query }) => partner.activity(who, query), false);
 // The shared API's development route for the "Preview: touch the stand" button.
