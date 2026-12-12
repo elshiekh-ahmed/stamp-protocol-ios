@@ -51,6 +51,20 @@ updates:
         update-types: [minor, patch]
         patterns: ["*"]
 
+  - package-ecosystem: pip
+    directory: /services/verifier
+    schedule: { interval: weekly, day: monday }
+    open-pull-requests-limit: 3
+    commit-message: { prefix: "deps(verifier)" }
+    groups:
+      security:
+        applies-to: security-updates
+        patterns: ["*"]
+      routine:
+        applies-to: version-updates
+        update-types: [minor, patch]
+        patterns: ["*"]
+
   # The actions our CI workflows run (checkout, setup-dotnet, ...).
   - package-ecosystem: github-actions
     directory: /
