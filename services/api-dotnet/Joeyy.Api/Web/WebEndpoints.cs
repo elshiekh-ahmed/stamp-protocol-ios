@@ -1,5 +1,4 @@
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Joeyy.Api.Infrastructure;
 using Npgsql;
@@ -99,22 +98,15 @@ public static partial class WebEndpoints
         web.MapPost("/taps", async (HttpContext context) =>
         {
             var body = await ObjectBody(context.Request);
-            // Optional: a random ID the page makes once per tap link, so resending after a lost answer gets that
-            // answer back instead of "already used".
-            Guid? requestId = null;
-            if (body.TryGetProperty("requestId", out var id))
-            {
-                requestId = Uuid(Text(id)) ?? throw WebError.Invalid("invalidRequestId", "requestId must be a UUID.");
-            }
             var (picc, cmac, enc) = (Text(body, "picc"), Text(body, "cmac"), Text(body, "enc"));
             var tap = body.TryGetProperty("enc", out _) && enc is null ? null : services.Tags.Verify(picc, cmac, enc);
             if (tap is null) return WebJson.Send(new WebTapResult("invalidTag"));
-            var (json, token) = await taps.Tap(tap, WebTaps.LinkHash(picc!, cmac!, enc), requestId, await sessions.Load(context.Request));
+            var (answer, token, stamped) = await taps.Tap(tap, await sessions.Load(context.Request));
             if (token is not null) sessions.SetCookie(context.Response, token);
-            // Not awaited: Apple's answer mustn't slow the diner's.
-            _ = wallet?.Flush();
-            var answer = JsonNode.Parse(json)!;
-            await covers.Sign(answer["state"]?["program"]?["theme"] as JsonObject);
+            // Not awaited: the worker works out the pushes, and Apple's answer mustn't slow the diner's.
+            if (stamped is not null) _ = wallet?.Kick();
+            // Signed after the stamp is saved, so a storage problem never costs a stamp.
+            await covers.Sign(answer.State?.Program.Theme);
             return WebJson.Send(answer);
         });
 
@@ -125,7 +117,7 @@ public static partial class WebEndpoints
             var cards = await pool.With(null, async db =>
             {
                 var states = await WebCards.Ordered(db, session.CustomerId);
-                if (wallet is not null) await wallet.AddStatus(db, session.CustomerId, states);
+                if (wallet is not null) await wallet.Status(db, session.CustomerId, states);
                 return states;
             });
             await covers.Sign(cards);
@@ -139,7 +131,7 @@ public static partial class WebEndpoints
                 var state = await pool.With(null, async db =>
                 {
                     var found = await WebCards.State(db, session.CustomerId, id);
-                    if (wallet is not null && found is not null) await wallet.AddStatus(db, session.CustomerId, [found]);
+                    if (wallet is not null && found is not null) await wallet.Status(db, session.CustomerId, [found]);
                     return found;
                 });
                 if (state is not null)
@@ -181,7 +173,7 @@ public static partial class WebEndpoints
         web.MapGet("/wallet/{file}", async (HttpContext context, string file) =>
         {
             var serial = wallet is not null && file.EndsWith(".pkpass", StringComparison.OrdinalIgnoreCase) ? Uuid(file[..^7]) : null;
-            var bytes = serial is { } id && await sessions.Load(context.Request) is { } session ? await wallet!.Download(id, session.CustomerId) : null;
+            var bytes = serial is { } id && await sessions.Load(context.Request) is { } session ? await wallet!.Render(id, session.CustomerId) : null;
             if (bytes is null) throw WebError.NotFound("No Wallet card here.");
             context.Response.Headers.ContentDisposition = "attachment; filename=\"joeyy.pkpass\"";
             return Results.Bytes(bytes, WebWallet.MediaType);

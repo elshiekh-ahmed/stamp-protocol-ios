@@ -88,7 +88,7 @@ public static class WebCards
     /// <summary>
     /// The customer's newest card at each business (or only <paramref name="businessId"/>), with its version's
     /// rules and look. A cover is theme.coverKey until <see cref="CoverLinks"/> signs it, and
-    /// <see cref="WebWallet.AddStatus"/> fills in WalletPass.
+    /// <see cref="WebWallet.Status"/> fills in WalletPass.
     /// </summary>
     public static async Task<List<WebCardState>> States(NpgsqlConnection db, Guid customerId, Guid? businessId = null)
     {

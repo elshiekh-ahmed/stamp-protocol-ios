@@ -51,12 +51,6 @@ public sealed class StandTagsTests
         Assert.Null(new StandTags(false, FactoryKeys).Verify("dev-abc.42", "dev", null));
     }
 
-    /// <summary>The hash services/api/src/routes/web.ts stores: SHA-256 of JSON.stringify([picc, cmac, enc ?? null]).</summary>
-    [Fact]
-    public void LinkHashIsTheNodeApis() => Assert.Equal(
-        System.Security.Cryptography.SHA256.HashData("""["dev-a.1","a+b&c",null]"""u8),
-        WebTaps.LinkHash("dev-a.1", "a+b&c", null));
-
     [Fact]
     public void Settings()
     {
