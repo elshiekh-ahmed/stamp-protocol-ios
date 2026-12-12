@@ -69,10 +69,11 @@ let stopping: Promise<void> | undefined;
 const shutdown = () => {
     stopping ??= (async () => {
         clearInterval(pruneAuth);
+        // Requests finish first: one may still start Wallet work, which the worker's stop waits for.
+        await app.close();
         await schedule?.stop();
         await nativeSchedule?.stop();
         await walletSchedule?.stop();
-        await app.close();
         await pool.end();
     })();
     return stopping;

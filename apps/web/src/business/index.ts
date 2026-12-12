@@ -673,22 +673,15 @@ function ago(iso: string) {
   return relative.format(Math.round(hours / 24), 'day');
 }
 
-/** True while a turned-off stand waits for the tap that turns it back on. */
-const waitingForTap = (stand: Stand) => stand.status === 'disabled' && stand.turningOnUntil !== null && Date.parse(stand.turningOnUntil) > Date.now();
-
-function standRow(stand: Stand, actions: { turnOff: (stand: Stand) => void; turnOn: (stand: Stand, button: HTMLButtonElement) => void; cancel: (stand: Stand, button: HTMLButtonElement) => void }) {
+function standRow(stand: Stand, onTurnOff: (stand: Stand) => void) {
   const on = stand.status === 'active';
-  const waiting = waitingForTap(stand);
-  const button = el('button', { class: 'button button-quiet stand-switch', type: 'button' }, on ? 'Turn off' : waiting ? 'Cancel' : 'Turn back on');
-  button.addEventListener('click', () => (on ? actions.turnOff(stand) : waiting ? actions.cancel(stand, button) : actions.turnOn(stand, button)));
-  const meta = on
-    ? (stand.lastTapAt ? `Working. Last tap ${ago(stand.lastTapAt)}` : 'Working. No taps yet')
-    : waiting ? 'Hold your phone on it to turn it back on' : 'Turned off';
-  return el('li', { class: `stand-row${on ? '' : ' is-off'}`, 'data-stand': stand.standId },
+  return el('li', { class: `stand-row${on ? '' : ' is-off'}` },
     el('div', { class: 'stand-text' },
       el('span', { class: 'stand-name' }, stand.label),
-      el('span', { class: 'stand-meta' }, el('span', { class: 'stand-dot', 'aria-hidden': 'true' }), meta)),
-    button);
+      el('span', { class: 'stand-meta' },
+        el('span', { class: 'stand-dot', 'aria-hidden': 'true' }),
+        on ? (stand.lastTapAt ? `Working. Last tap ${ago(stand.lastTapAt)}` : 'Working. No taps yet') : 'Turned off')),
+    on ? el('button', { class: 'button button-quiet stand-off', type: 'button', onclick: () => onTurnOff(stand) }, 'Turn off') : null);
 }
 
 export async function standsScreen() {
@@ -700,56 +693,8 @@ export async function standsScreen() {
   }
   const list = el('ul', { class: 'stand-list' });
   const linkerSlot = el('div', {});
-  let timer = 0;
-  // Redraws the list, keeping keyboard focus on the same stand's button. `focusOn` names it when the
-  // button was busy (disabled buttons lose focus) or a sheet had it.
-  const draw = (fresh: Stands, focusOn?: string) => {
-    const focused = focusOn ?? (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('[data-stand]')?.dataset.stand;
-    list.replaceChildren(...fresh.stands.map((stand) => standRow(stand, { turnOff, turnOn, cancel })));
-    if (focused) list.querySelector<HTMLButtonElement>(`[data-stand="${focused}"] button`)?.focus();
-    watch(fresh);
-  };
-  // While a stand waits for its tap, check every 2 seconds, like linking does.
-  const watch = (fresh: Stands) => {
-    window.clearTimeout(timer);
-    const waiting = fresh.stands.filter(waitingForTap);
-    if (!waiting.length) return;
-    timer = window.setTimeout(async () => {
-      if (!list.isConnected) return;
-      const next = await partnerApi().stands().catch(() => fresh);
-      for (const stand of waiting) {
-        const now = next.stands.find((item) => item.standId === stand.standId);
-        if (now?.status === 'active') {
-          haptic([12, 50, 18]);
-          toast(`${stand.label} is back on`);
-        } else if (now && !waitingForTap(now)) {
-          announce(`${stand.label} is still off. The 2 minutes ran out.`);
-        }
-      }
-      draw(next);
-    }, 2000);
-  };
-  // Turning back on needs a tap on the stand itself (a link someone read while it was missing
-  // won't do), so there's no confirm sheet: the tap is the confirmation.
-  const turnOn = async (stand: Stand, button: HTMLButtonElement) => {
-    const restore = busy(button, 'Opening…');
-    try {
-      draw(await partnerApi().turnOnStand(stand.standId), stand.standId);
-      announce(`Hold your phone on ${stand.label.toLowerCase()} within 2 minutes to turn it back on.`);
-    } catch (problem) {
-      restore();
-      notice('Couldn’t turn it on', problemText(problem, 'Check your connection and try again.'));
-    }
-  };
-  // It's still off; this just stops waiting for the tap.
-  const cancel = async (stand: Stand, button: HTMLButtonElement) => {
-    const restore = busy(button, 'Cancelling…');
-    try {
-      draw(await partnerApi().turnOffStand(stand.standId), stand.standId);
-    } catch (problem) {
-      restore();
-      notice('Couldn’t cancel', problemText(problem, 'Check your connection and try again.'));
-    }
+  const draw = (fresh: Stands) => {
+    list.replaceChildren(...fresh.stands.map((stand) => standRow(stand, turnOff)));
   };
   const turnOff = (stand: Stand) => openSheet((close) => {
     const confirm = el('button', { class: 'button button-danger', type: 'button' }, 'Turn off stand');
@@ -766,13 +711,10 @@ export async function standsScreen() {
     });
     return el('div', { class: 'sheet-body' },
       el('h2', { class: 'sheet-title' }, `Turn off ${stand.label.toLowerCase()}?`),
-      el('p', { class: 'sheet-text' }, 'Taps on it will stop adding stamps. Do this if a stand is lost, stolen or broken. Diners keep every stamp they have, and you can turn it back on here.'),
+      el('p', { class: 'sheet-text' }, 'Taps on it will stop adding stamps. Do this if a stand is lost, stolen or broken. Diners keep every stamp they have. A turned-off stand can’t be turned back on: ask JOEYY for a replacement.'),
       confirm,
       el('button', { class: 'button button-quiet', type: 'button', onclick: close, autofocus: true }, 'Keep it on'));
-  }, 'Turn off stand', () => {
-    // The sheet hands focus back to the button that opened it, which a redraw may have replaced.
-    list.querySelector<HTMLButtonElement>(`[data-stand="${stand.standId}"] button`)?.focus();
-  });
+  }, 'Turn off stand');
   draw(account);
 
   const addButton = el('button', { class: 'button button-secondary', type: 'button' }, 'Link another stand');
