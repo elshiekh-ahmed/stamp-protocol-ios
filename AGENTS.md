@@ -25,7 +25,7 @@ The owner (Yesake, GitHub `Yesaket`) is not deeply technical. Explain things in 
 - `services/api-dotnet/`: the **ASP.NET Core (.NET 10) NFC/Wallet api**. This is what `infra/deploy.sh` deploys as `joeyy-api` (image `joeyy-api-dotnet`).
   - Same routes, responses, env vars and SQL as the Node `src/native`; 31 xUnit tests; it was checked against Node with a 47-request side-by-side comparison.
   - Not ported (Node only): sign-in, partner routes, images. See `services/api-dotnet/README.md`.
-  - `Web/` has the website's taps, cards, redeem windows and Wallet passes, off unless `WEB_ROUTES=1` (needs migrations 0007 and 0008). The website still runs on the Node API. Only one backend may run the website's Wallet against a database (`WALLET_*` set on one only).
+  - `Web/` has the website's taps, cards, redeem windows and Wallet passes, off unless `WEB_ROUTES=1` (needs migrations 0007 and 0008). The website still runs on the Node API. Only one backend may run the website's Wallet against a database (`WALLET_*` set on one only), and it must be the one serving all `/v1/web` traffic.
   - Build context is the repo root (`-f services/api-dotnet/Dockerfile .`).
   - Local .NET 10 SDK is in `~/.dotnet` (set `DOTNET_ROOT=$HOME/.dotnet PATH=$HOME/.dotnet:$PATH`). Test Postgres: Docker `joeyy-dotnet-pg` on 127.0.0.1:55432.
 - `services/verifier/`: the "verifier" sidecar container.

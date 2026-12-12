@@ -11,6 +11,9 @@ public sealed class WebRedeem(NpgsqlDataSource pool, TimeProvider clock)
     /// <summary>Null when the reward isn't this customer's, or is already used.</summary>
     public Task<WebRedeemIntent?> Open(Guid customerId, Guid rewardId) => pool.Transaction(async db =>
     {
+        // The customer row first, as taps take it: a tap redeeming this window then waits its turn
+        // instead of locking the window and the reward in the opposite order (a deadlock).
+        await db.Execute("SELECT 1 FROM customers WHERE id = $1 FOR UPDATE", customerId);
         var business = await db.QueryFirst(
             "SELECT business_id FROM rewards WHERE id = $1 AND customer_id = $2 AND redeemed_at IS NULL FOR UPDATE", row => (Guid?)row.GetGuid(0), rewardId, customerId);
         if (business is not { } businessId) return null;
