@@ -122,26 +122,6 @@ public static partial class NativeEndpoints
             return Results.Bytes(pass.Bytes!, PassMediaType);
         });
 
-        // Safari cannot send an Authorization header, so "Add to Apple Wallet" on the website is two steps: the page asks
-        // here (signed in as the card's owner) for a short-lived link, then opens the link, which needs no header.
-        api.MapPost("/cards/{id}/pass-link", async (HttpContext context, string id) =>
-        {
-            var raw = await Json.ReadBody(context.Request);
-            var customer = await store.Authenticate(Authorization(context.Request));
-            if (raw is not null) throw new HttpError(400, "Do not send a body to create a Wallet link.");
-            var card = await store.Card(NativeStore.NormalizeUuid(id), customer.Id);
-            (string ticket, DateTimeOffset expires) link;
-            try { link = await wallet.CreateDownloadTicket(card.Id); }
-            catch { throw new HttpError(503, "Wallet pass is not ready. Retry the request."); }
-            return Json.Send(new { path = $"/api/v1/pass-download/{link.ticket}", expiresAt = link.expires.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture) });
-        });
-
-        api.MapGet("/pass-download/{ticket}", async (HttpContext context, string ticket) =>
-        {
-            var pass = await wallet.RedeemDownloadTicket(ticket);
-            return Results.Bytes(pass.Bytes!, PassMediaType);
-        });
-
         api.MapPost("/taps", async (HttpContext context) =>
         {
             var raw = await Json.ReadBody(context.Request);

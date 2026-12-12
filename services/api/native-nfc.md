@@ -101,8 +101,6 @@ salted scrypt with hashed bearer sessions and the existing 30-day expiry.
 | `GET /cards` | `{cards:[...]}` for only the signed-in customer |
 | `POST /taps` | `{url,requestId}` → `{eventId,card,duplicate}` |
 | `GET /cards/:id/pass` | Owner-authorized signed `.pkpass` |
-| `POST /cards/:id/pass-link` | Owner-authorized, no body. `{path, expiresAt}`: a 10-minute link for Safari's Add to Wallet (Safari cannot send an Authorization header). ASP.NET service only. |
-| `GET /pass-download/:ticket` | No header. The link above: `serial.expiry.HMAC-SHA256` keyed with that pass's own token. Any bad part is the same 401. Returns the `.pkpass`. ASP.NET service only. |
 
 `GET /api/v1/healthz` is **404 in partner-only mode**. Enabled/configured native service
 returns 200 with `status:"ok"`, `factoryKeyTest`, `publicBaseURL` and `prototypeMode` after checking the
