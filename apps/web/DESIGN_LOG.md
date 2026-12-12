@@ -45,12 +45,18 @@ shared from its Share menu).
 
 ## v4.8: turned off for good, and a resent tap
 
+**Why:** code review of the website PR. A way to turn a lost stand back on let someone who had held
+it use links they read meanwhile, and every fix added more machinery, so a lost stand is replaced
+instead. A resent tap was recognised with a stored answer per request; the stamp's own record
+already says whose it is, so the page uses that.
+
 **What changed:** the turn-off sheet now ends "A turned-off stand can’t be turned back on: ask JOEYY
 for a replacement." When a diner's tap answer is lost (or they reload the tap page), the same link
 comes back as `replayed` with `alreadyStamped`, and the page shows their card headed "Stamp’s on
 your card" rather than "This link was already used".
 
-(screenshots to follow)
+![Turning off is for good](docs/iterations/v4.8-turn-off-for-good.jpg)
+![A resent tap: the stamp is on the card](docs/iterations/v4.8-stamp-on-your-card.jpg)
 
 ## v4.5: the stamp stage
 
