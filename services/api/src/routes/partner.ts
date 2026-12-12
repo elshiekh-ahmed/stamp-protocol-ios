@@ -14,6 +14,7 @@ import {
 } from "../images.ts";
 import { parseBusiness, parseInstant, parseProgram, sameProgram, unknownImage, type Theme } from "../validation.ts";
 import { standsRoutes } from "./stands.ts";
+import type { WebWallet } from "../wallet/service.ts";
 
 declare module "fastify" {
     interface FastifyRequest {
@@ -129,7 +130,10 @@ function decodeCursor(cursor: string): { micros: string; id: string } {
     return { micros: match[1], id: match[2] };
 }
 
-export async function partnerRoutes(app: FastifyInstance, options: { pool: pg.Pool; auth: AuthConfig; images: ImageStore }) {
+export async function partnerRoutes(
+    app: FastifyInstance,
+    options: { pool: pg.Pool; auth: AuthConfig; images: ImageStore; /** Website Wallet passes, told when the card or place changes. */ wallet?: WebWallet },
+) {
     const { pool, auth, images } = options;
 
     app.addHook("onRequest", async (request) => {
@@ -163,8 +167,11 @@ export async function partnerRoutes(app: FastifyInstance, options: { pool: pg.Po
                 await client.query("UPDATE businesses SET logo_key = $1 WHERE id = $2", [input.logoKey, row.id]);
                 row.logo_key = input.logoKey;
             }
+            // A new name or place shows on diners' Wallet passes.
+            if (!row.created) await options.wallet?.markChanged(client, { businessId: row.id });
             return { row, created: row.created };
         }).catch(imageForeignKey);
+        void options.wallet?.kick();
         return reply.code(created ? 201 : 200).send(await businessJSON(images, row));
     });
 
@@ -303,8 +310,11 @@ export async function partnerRoutes(app: FastifyInstance, options: { pool: pg.Po
                  WHERE business_id = $2 AND status = 'active' AND punches = 0`,
                 [row.id, business.id],
             );
+            // Moved cards show the new reward and look on diners' Wallet passes.
+            await options.wallet?.markChanged(client, { businessId: business.id });
             return row;
         }).catch(imageForeignKey);
+        void options.wallet?.kick();
         return reply.code(201).send(await versionJSON(images, version));
     });
 

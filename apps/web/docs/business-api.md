@@ -57,5 +57,5 @@ page together.
 ## Not built yet
 
 - Logo and cover uploads (`POST /v1/partner/images`) and notifications on the web.
-- Kit claim codes, staff accounts, opening hours, more than one location, renaming a stand and
-  turning one back on.
+- Kit claim codes, staff accounts, opening hours, more than one location, renaming a stand. A turned-off stand
+  stays off for good: JOEYY sends a replacement.

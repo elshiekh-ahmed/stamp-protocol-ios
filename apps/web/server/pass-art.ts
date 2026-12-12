@@ -5,6 +5,7 @@ import { INKS, rotationOf, seedOf, stampLabel } from '../src/ui/stamp-style';
 // Wallet pass artwork, drawn as SVG and rendered to PNG. It uses the same stamp shapes,
 // angles, ink colours and fonts as the web passport page (src/ui/passport.ts), so the pass
 // in Wallet looks like the page the diner just saw.
+// services/api/src/wallet/art.ts is a copy for the real API's passes: change both together.
 
 const require = createRequire(import.meta.url);
 const FONT_FILES = [

@@ -66,8 +66,9 @@ export interface CardState {
   /**
    * This diner added this card to their Wallet. A pass registered for updates changes by itself
    * after every stamp and redemption (Wallet's web service plus a push), so outOfDate stays false.
-   * It's true only for a pass that never registered (no HTTPS, or HTTP services not allowed on
-   * the phone), and the page then offers Update Wallet card.
+   * The real API reports only registered passes. The demo also reports a pass that never registered
+   * (no HTTPS, or HTTP services not allowed on the phone): outOfDate is then true once the card has
+   * moved on, and the page offers Update Wallet card.
    */
   walletPass?: {
     outOfDate: boolean;
@@ -158,7 +159,8 @@ export type TapResult =
   | { outcome: 'completed'; state: CardState; reward: Reward; identity: Identity }
   | { outcome: 'cooldown'; state: CardState; nextStampAt: string; identity: Identity }
   | { outcome: 'redeemed'; state: CardState; redemption: Redemption; identity: Identity }
-  | { outcome: 'replayed'; state?: CardState }
+  // `alreadyStamped`: this link's stamp is on this browser's card (a resend after a lost answer).
+  | { outcome: 'replayed'; state?: CardState; alreadyStamped?: boolean }
   | { outcome: 'invalidTag' }
   | { outcome: 'tagNotActive'; business?: Business }
   | { outcome: 'tagDisabled'; business?: Business }
@@ -185,7 +187,8 @@ export class ApiError extends Error {
 }
 
 export interface StampApi {
-  tap(picc: string, cmac: string): Promise<TapResult>;
+  /** `enc` is the stand's encrypted data when it mirrors some. */
+  tap(picc: string, cmac: string, enc?: string): Promise<TapResult>;
   myCards(): Promise<{ identity: Identity; cards: CardState[] }>;
   card(businessId: string): Promise<CardState>;
   startRedeem(rewardId: string): Promise<RedeemIntent>;

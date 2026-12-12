@@ -7,6 +7,8 @@ import { nativeConfigFromEnv } from "./native/config.ts";
 import { assertNativeReady, createNativeServices, scheduleNativeWorker } from "./native/index.ts";
 import { pruneAuthRecords } from "./signIn.ts";
 import { tagsFromEnv } from "./tags.ts";
+import { walletFromEnv } from "./wallet/pass.ts";
+import { scheduleWalletWorker, WebWallet } from "./wallet/service.ts";
 
 // Validate the opt-in configuration before creating a pool or opening the listener.
 const nativeConfig = await nativeConfigFromEnv();
@@ -15,6 +17,8 @@ const images = imagesFromEnv();
 const cleanup = imageCleanupFromEnv(process.env, images);
 const auth = await authFromEnv();
 const tags = tagsFromEnv();
+const walletConfig = walletFromEnv();
+const wallet = walletConfig ? new WebWallet(pool, walletConfig) : undefined;
 const trustProxy = process.env.TRUST_PROXY;
 if (nativeConfig) await assertNativeReady(pool);
 const native = nativeConfig ? createNativeServices(pool, nativeConfig) : undefined;
@@ -32,6 +36,7 @@ const app = buildApp({
     secureCookie: auth.mode !== "dev",
     devRoutes: auth.mode === "dev",
     native,
+    wallet,
     logger: {
         level: process.env.LOG_LEVEL ?? "info",
         // Never log tokens (spec section 10).
@@ -43,6 +48,7 @@ app.log.info(
     "sign-in",
 );
 app.log.info({ tags: tags.mode, devRoutes: auth.mode === "dev" }, "stand taps");
+app.log.info({ appleWallet: walletConfig ? walletConfig.passTypeIdentifier : "off" }, "wallet");
 
 // Deletes expired refresh tokens and old phone-code rows, hourly.
 const pruneAuth = setInterval(() => {
@@ -53,15 +59,19 @@ pruneAuth.unref();
 // Deletes images nothing uses anymore, hourly (spec section 3.2).
 const schedule = cleanup ? scheduleImageCleanup(pool, images, { ...cleanup, log: app.log }) : undefined;
 const nativeSchedule = native ? scheduleNativeWorker(native, app.log) : undefined;
+// Works out which Wallet passes changed, sends their pushes, and retries the ones Apple didn't accept.
+const walletSchedule = wallet ? scheduleWalletWorker(wallet) : undefined;
 app.log.info({ images: images.label, cleanup: cleanup ? "hourly" : "off" }, "image storage");
 
 let stopping: Promise<void> | undefined;
 const shutdown = () => {
     stopping ??= (async () => {
         clearInterval(pruneAuth);
+        // Requests finish first: one may still start Wallet work, which the worker's stop waits for.
+        await app.close();
         await schedule?.stop();
         await nativeSchedule?.stop();
-        await app.close();
+        await walletSchedule?.stop();
         await pool.end();
     })();
     return stopping;

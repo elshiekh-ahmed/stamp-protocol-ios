@@ -46,11 +46,12 @@ export async function tapScreen(api: StampApi, query: URLSearchParams) {
   // Stands programmed for the app's verifier write picc_data; the page's own links write picc.
   const picc = query.get('picc') ?? query.get('picc_data') ?? '';
   const cmac = query.get('cmac') ?? '';
+  const enc = query.get('enc') ?? undefined;
   verifying();
 
   let result: TapResult;
   try {
-    result = picc && cmac ? await api.tap(picc, cmac) : { outcome: 'invalidTag' };
+    result = picc && cmac ? await api.tap(picc, cmac, enc) : { outcome: 'invalidTag' };
   } catch (error) {
     // The stand's link wasn't used up because the server never saw it, so retrying it is safe.
     messagePage({
@@ -147,11 +148,9 @@ export async function tapScreen(api: StampApi, query: URLSearchParams) {
     case 'replayed':
       if (result.state) {
         const identity = await api.myCards().then((mine) => mine.identity).catch((): Identity => ({ kind: 'anonymous' }));
-        cardPage(api, result.state, {
-          identity,
-          headline: 'This link was already used',
-          subline: 'Each tap works once. Tap the stand again to collect a stamp.',
-        });
+        cardPage(api, result.state, result.alreadyStamped
+          ? { identity, headline: 'Stamp’s on your card', subline: 'This tap already added it. Tap the stand again next visit.' }
+          : { identity, headline: 'This link was already used', subline: 'Each tap works once. Tap the stand again to collect a stamp.' });
       } else {
         messagePage({
           api,

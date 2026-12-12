@@ -14,7 +14,9 @@ import { createCipheriv, createDecipheriv, timingSafeEqual } from "node:crypto";
 //      bytes) and SDMReadCtr (3 bytes, little-endian).
 //   2. SV2 = 3C C3 00 01 00 80 || UID || SDMReadCtr, and K_SesSDMFileReadMAC = CMAC(K_SDMFileRead, SV2).
 //   3. The tag's MAC is CMAC(K_SesSDMFileReadMAC, MAC input) truncated to its odd-indexed bytes
-//      (S1, S3, ... S15). With the cmac parameter straight after picc, the MAC input is empty.
+//      (S1, S3, ... S15). With the cmac parameter straight after picc, the MAC input is empty. A
+//      chip that also mirrors encrypted file data (`enc`, as the NFC Developer app writes it)
+//      signs that text as it appears in the link, followed by "&cmac=".
 //
 // Keys come from the environment and are the same for every stand for now. Per-tag keys (AN10922
 // diversification from the UID) are a phase 2 change inside `fileReadKey`.
@@ -30,7 +32,7 @@ export interface VerifiedTap {
 export interface TagVerifier {
     readonly mode: TagMode;
     /** The tag and counter a tap link proves, or undefined when it proves nothing. */
-    verify(picc: unknown, cmac: unknown): VerifiedTap | undefined;
+    verify(picc: unknown, cmac: unknown, enc?: unknown): VerifiedTap | undefined;
 }
 
 export interface SunKeys {
@@ -78,8 +80,9 @@ export function aesCmac(key: Buffer, message: Buffer): Buffer {
 }
 
 /** Verifies an NTAG 424 DNA SUN message (AN12196). Hex in, any case. */
-export function verifySun(keys: SunKeys, piccHex: string, cmacHex: string): VerifiedTap | undefined {
+export function verifySun(keys: SunKeys, piccHex: string, cmacHex: string, encHex?: string): VerifiedTap | undefined {
     if (!/^[0-9a-f]{32}$/i.test(piccHex) || !/^[0-9a-f]{16}$/i.test(cmacHex)) return undefined;
+    if (encHex !== undefined && !/^(?:[0-9a-f]{32}){1,8}$/i.test(encHex)) return undefined;
     const decipher = createDecipheriv("aes-128-cbc", keys.metaRead, ZERO_IV);
     decipher.setAutoPadding(false);
     const picc = Buffer.concat([decipher.update(Buffer.from(piccHex, "hex")), decipher.final()]);
@@ -89,7 +92,7 @@ export function verifySun(keys: SunKeys, piccHex: string, cmacHex: string): Veri
     const counterBytes = picc.subarray(8, 11);
     const sv2 = Buffer.concat([Buffer.from("3cc300010080", "hex"), uid, counterBytes]);
     const sessionKey = aesCmac(keys.fileRead, sv2);
-    const full = aesCmac(sessionKey, Buffer.alloc(0));
+    const full = aesCmac(sessionKey, encHex === undefined ? Buffer.alloc(0) : Buffer.from(`${encHex}&cmac=`, "ascii"));
     const expected = Buffer.from([1, 3, 5, 7, 9, 11, 13, 15].map((i) => full[i]!));
     if (!timingSafeEqual(expected, Buffer.from(cmacHex, "hex"))) return undefined;
     return { tagUid: uid.toString("hex").toUpperCase(), counter: counterBytes.readUIntLE(0, 3) };
@@ -101,14 +104,15 @@ const DEV_PICC = /^([A-Za-z0-9-]{1,64})\.(\d{1,15})$/;
 export function tagVerifier(mode: TagMode, keys?: SunKeys): TagVerifier {
     return {
         mode,
-        verify(picc, cmac) {
+        verify(picc, cmac, enc) {
             if (typeof picc !== "string" || typeof cmac !== "string" || !cmac) return undefined;
+            if (enc !== undefined && typeof enc !== "string") return undefined;
             if (mode === "dev") {
                 const match = picc.match(DEV_PICC);
                 if (match) return { tagUid: match[1]!, counter: Number(match[2]) };
             }
             // Dev mode also accepts real stands when keys are set, so hardware can be tried locally.
-            return keys ? verifySun(keys, picc, cmac) : undefined;
+            return keys ? verifySun(keys, picc, cmac, enc || undefined) : undefined;
         },
     };
 }

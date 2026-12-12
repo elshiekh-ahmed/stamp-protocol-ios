@@ -119,9 +119,15 @@ export function tap(device: Device, picc: string, cmac: string): TapResult {
   if (!tag || !cmac) return { outcome: 'invalidTag' };
 
   const counter = counterText ? Number(counterText) : Date.now();
+  const eventId = `tag:${tagKey}:${counter}`;
   if (!Number.isFinite(counter) || counter <= (state.tagCounters[tagKey] ?? -1)) {
     const known = customer.cards.some((card) => card.businessId === tag.businessId);
-    return { outcome: 'replayed', state: known ? cardState(customer, tag.businessId) : undefined };
+    if (!known) return { outcome: 'replayed' };
+    // The same link again from the browser it stamped: that stamp is theirs.
+    const mine = customer.visits.some((visit) => visit.eventId === eventId);
+    return mine
+      ? { outcome: 'replayed', state: cardState(customer, tag.businessId), alreadyStamped: true }
+      : { outcome: 'replayed', state: cardState(customer, tag.businessId) };
   }
   state.tagCounters[tagKey] = counter;
   persist();
@@ -172,7 +178,7 @@ export function tap(device: Device, picc: string, cmac: string): TapResult {
   }
   card.punches += 1;
   card.lastPunchAt = now;
-  customer.visits.push({ businessId: tag.businessId, at: new Date(now).toISOString() });
+  customer.visits.push({ businessId: tag.businessId, at: new Date(now).toISOString(), eventId });
 
   if (card.punches >= card.requiredPunches) {
     card.punches = card.requiredPunches;
