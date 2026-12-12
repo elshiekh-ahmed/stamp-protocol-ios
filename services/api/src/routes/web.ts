@@ -759,7 +759,7 @@ export async function webRoutes(app: FastifyInstance, options: WebOptions) {
         return reply
             .header("content-type", "application/vnd.apple.pkpass")
             .header("content-disposition", `attachment; filename="joeyy.pkpass"`)
-            .send(pass.bytes);
+            .send(pass);
     });
 
     // Redeem windows -----------------------------------------------------------------------

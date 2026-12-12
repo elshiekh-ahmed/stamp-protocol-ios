@@ -213,7 +213,8 @@ describe("Apple Wallet", () => {
         assert.equal((await apple("POST", registration, secret, { pushToken: token(1) })).statusCode, 200);
         assert.deepEqual((await browser.call("GET", "/v1/web/me/cards")).body.cards[0].walletPass, { outOfDate: false, autoUpdates: true });
         await settle();
-        assert.equal(pushes.length, 0, "registering a current pass pushes nothing");
+        assert.deepEqual(pushes, [token(1)], "a new registration gets one push, so Wallet checks for anything newer");
+        pushes.length = 0;
 
         const list = await apple("GET", `/devices/device-1/registrations/${PASS_TYPE}`, secret);
         assert.equal(list.statusCode, 200);
@@ -361,7 +362,40 @@ describe("Apple Wallet", () => {
         pushes.length = 0;
         assert.equal((await diner.register("catchup-1", token(41))).statusCode, 201);
         await settle();
-        assert.deepEqual(pushes, [token(41)], "the new registration gets the change it missed");
+        assert.deepEqual(pushes, [token(41)], "the new registration gets a push");
+        // Wallet then lists the device's passes and downloads this one: it has the missed stamp.
+        assert.deepEqual((await apple("GET", `/devices/catchup-1/registrations/${PASS_TYPE}`, diner.secret)).json().serialNumbers, [diner.serial]);
+        assert.equal((await apple("GET", `/passes/${PASS_TYPE}/${diner.serial}`, diner.secret)).statusCode, 200);
+        const shown = (await walletCtx.pool.query<{ shown: string }>("SELECT shown FROM web_wallet_passes WHERE serial = $1", [diner.serial])).rows[0]!;
+        assert.equal(JSON.parse(shown.shown).punches, 2);
+    });
+
+    test("a stamp that commits while Wallet registers the pass still reaches the phone", async () => {
+        const diner = await dinerWithPass("owner-race");
+        const { customer_id: customerId } = (await walletCtx.pool.query<{ customer_id: string }>("SELECT customer_id FROM web_wallet_passes WHERE serial = $1", [
+            diner.serial,
+        ])).rows[0]!;
+        // A tap's transaction: the stamp is written and the pass marked, but not committed yet.
+        const tap = await walletCtx.pool.connect();
+        try {
+            await tap.query("BEGIN");
+            await tap.query("UPDATE cards SET punches = punches + 1 WHERE customer_id = $1", [customerId]);
+            await wallet.markChanged(tap, { customerIds: [customerId] });
+            // Meanwhile Wallet registers the pass, and the worker runs.
+            const registered = diner.register("race-1", token(45));
+            await new Promise((done) => setTimeout(done, 100));
+            pushes.length = 0;
+            await tap.query("COMMIT");
+            assert.equal((await registered).statusCode, 201);
+        } finally {
+            tap.release();
+        }
+        await settle();
+        await settle();
+        // The stamp's change was published after it committed, so the pass shows it.
+        const shown = (await walletCtx.pool.query<{ shown: string }>("SELECT shown FROM web_wallet_passes WHERE serial = $1", [diner.serial])).rows[0]!;
+        assert.equal(JSON.parse(shown.shown).punches, 2);
+        assert.ok(pushes.includes(token(45)));
     });
 
     test("a device's newest push token is used, and a dead token removes the device", async () => {
