@@ -11,7 +11,19 @@ need to open the app first and press **Scan**.
 
 iOS always asks for that one tap on the notification. Apple does not allow a silent launch.
 
-Without the app installed, the same tap opens `try.thejoeyy.site` in Safari instead (the website).
+Without the app installed, the same tap opens `try.thejoeyy.site/tagtt` in Safari, which adds the stamp too:
+
+1. The page sends the tap to the NFC backend through this site's `/nfc/` address (a rule in
+   `apps/web/deploy/nginx.conf` passes it on to `joeyy-api`). Code: `apps/web/src/screens/nfc-tap.ts`, `apps/web/src/nfc/client.ts`.
+2. The backend verifies the chip and adds the stamp to a **guest card kept in this browser** (a secret token in local storage,
+   the same kind of guest session the app uses).
+3. The page shows the card and an **Add to Apple Wallet** button. Safari cannot send the guest token with a plain link, so the
+   button first asks the backend for a short-lived link (`POST /api/v1/cards/{id}/pass-link`, good for 10 minutes), then opens it
+   (`GET /api/v1/pass-download/{ticket}`). Wallet then updates the card by itself after later taps, as for the app.
+4. A reload shows the saved card at `/card`; a link used twice shows "This tap was already used".
+
+Only stands whose link carries `picc_data` (the ones programmed for the app's verifier) use this path. Links with `picc` still go to the
+website's own tap page, which only works with stands registered there.
 
 ## How it works: three pieces that must all be in place
 
@@ -74,6 +86,8 @@ can take a while to reach phones. Deleting and reinstalling the app makes iOS fe
   The two should eventually use one address.
 - **The chip programmer's trial version** adds a `_____TRIAL_VERSION______NOT_FOR_PRODUCTION_____` parameter to the link.
   The server ignores it. Use the full version of the programmer before real cafes.
+- **A guest card in the browser is separate from a guest card in the app.** Until real sign-in links taps to accounts, a person who
+  taps first in Safari and later in the app has two cards. Clearing the browser's site data loses the web card (its Wallet pass keeps working).
 - **The in-app Scan button still works**, and is the only option on iPhones older than the XS.
 - A link that opens the app while another tap is still pending, or before sign-in, is kept and used as soon as the
   screen is free. Nothing is lost.

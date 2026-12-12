@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -74,6 +75,44 @@ public sealed partial class NativeWallet(NativeStore store, WalletOptions option
                 """, card.Id);
             return current;
         });
+
+    /// <summary>How long a "Add to Wallet" link from Safari works. Safari cannot send an Authorization header, so the
+    /// signed-in call creates this link and the download itself needs no header.</summary>
+    public static readonly TimeSpan DownloadLinkLifetime = TimeSpan.FromMinutes(10);
+
+    private static string DownloadSignature(string passToken, Guid serial, long expires) =>
+        Convert.ToHexString(HMACSHA256.HashData(Encoding.UTF8.GetBytes(passToken),
+            Encoding.UTF8.GetBytes($"pkpass-download|{serial:N}|{expires}"))).ToLowerInvariant();
+
+    /// <summary>A link for one card's pass: serial, expiry and an HMAC keyed with that pass's own secret token, so nothing
+    /// new is stored and a link for one card can never fetch another. The caller has already proven the card is theirs.</summary>
+    public async Task<(string Ticket, DateTimeOffset Expires)> CreateDownloadTicket(Guid serial)
+    {
+        var pass = await Publish(serial);
+        var expires = clock.GetUtcNow().Add(DownloadLinkLifetime);
+        var seconds = expires.ToUnixTimeSeconds();
+        return ($"{serial:N}.{seconds}.{DownloadSignature(pass.Token, serial, seconds)}", expires);
+    }
+
+    /// <summary>Checks a link made by <see cref="CreateDownloadTicket"/> and returns the current pass. Every failure is the
+    /// same 401, so a caller learns nothing about which part was wrong.</summary>
+    public async Task<PassRow> RedeemDownloadTicket(string ticket)
+    {
+        var invalid = new HttpError(401, "This Wallet link is invalid or has expired.");
+        var parts = ticket.Split('.');
+        if (parts.Length != 3 || parts[0].Length != 32 || !Guid.TryParseExact(parts[0], "N", out var serial) ||
+            !long.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out var expires) || expires < clock.GetUtcNow().ToUnixTimeSeconds())
+        {
+            throw invalid;
+        }
+        await using var db = await Store.Pool.OpenConnectionAsync();
+        var pass = await db.QueryFirst("SELECT * FROM native_wallet_passes WHERE serial=$1", PassRow.Read, serial);
+        var supplied = Encoding.UTF8.GetBytes(parts[2]);
+        var expected = Encoding.UTF8.GetBytes(DownloadSignature(pass?.Token ?? "", serial, expires));
+        if (pass is null || supplied.Length != expected.Length || !CryptographicOperations.FixedTimeEquals(supplied, expected)) throw invalid;
+        try { return await Publish(serial); }
+        catch { throw new HttpError(503, "Wallet pass is not ready. Retry the request."); }
+    }
 
     public async Task<PassRow> Authorize(string? header, string type, string rawSerial)
     {

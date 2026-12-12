@@ -138,6 +138,70 @@ public sealed class NativeApiTests(NativeFixture f) : IClassFixture<NativeFixtur
     }
 
     [Fact]
+    public async Task SafariCanAddTheCardToWalletWithAShortLivedLinkOnlyItsOwnerCanCreate()
+    {
+        var uid = await f.NewTag();
+        var owner = await f.Account("wallet-link-owner");
+        var other = await f.Account("wallet-link-other");
+        var cardId = (await f.PostTap(owner, NativeFixture.Tap(1, uid))).Json.GetProperty("card").GetProperty("id").GetString()!;
+        var linkPath = $"/api/v1/cards/{cardId}/pass-link";
+
+        Assert.Equal(401, (await f.App.Post(linkPath)).Code);
+        Assert.Equal(404, (await f.App.Post(linkPath, other)).Code);
+        Assert.Equal(400, (await f.App.Post(linkPath, owner, new { })).Code);
+        Assert.Equal(400, (await f.App.Post("/api/v1/cards/not-a-uuid/pass-link", owner)).Code);
+
+        var link = await f.App.Post(linkPath, owner);
+        Assert.Equal(200, link.Code);
+        Assert.Equal(["expiresAt", "path"], JsonAssert.Keys(link.Json));
+        var path = link.Json.GetProperty("path").GetString()!;
+        Assert.StartsWith("/api/v1/pass-download/", path);
+        Assert.Matches(@"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$", link.Json.GetProperty("expiresAt").GetString());
+
+        // The download carries no Authorization header, because Safari cannot send one.
+        var download = await f.App.Get(path);
+        Assert.Equal(200, download.Code);
+        Assert.Equal("application/vnd.apple.pkpass", download.Header("Content-Type"));
+        Assert.Equal("no-store", download.Header("Cache-Control"));
+        Assert.StartsWith($"signed-fixture:{cardId}", download.Body);
+
+        var ticket = path[(path.LastIndexOf('/') + 1)..];
+        var parts = ticket.Split('.');
+        foreach (var bad in new[]
+        {
+            $"{parts[0]}.{parts[1]}.{new string('0', parts[2].Length)}",          // wrong signature
+            $"{parts[0]}.{long.Parse(parts[1]) + 60}.{parts[2]}",                  // lifetime stretched
+            $"{Guid.NewGuid():N}.{parts[1]}.{parts[2]}",                           // another card
+            "garbage", $"{parts[0]}.{parts[1]}", $"{parts[0]}.-1.{parts[2]}", $"{parts[0]}.x.{parts[2]}",
+        })
+        {
+            Assert.Equal(401, (await f.App.Get($"/api/v1/pass-download/{bad}")).Code);
+        }
+    }
+
+    [Fact]
+    public async Task AWalletLinkStopsWorkingAfterTenMinutes()
+    {
+        var uid = await f.NewTag();
+        var customer = await f.Account("wallet-link-expiry");
+        var serial = Guid.Parse((await f.PostTap(customer, NativeFixture.Tap(1, uid))).Json.GetProperty("card").GetProperty("id").GetString()!);
+        var clock = new MovableClock(DateTimeOffset.UtcNow);
+        var wallet = new NativeWallet(f.Services.Store, new WalletOptions("https://native.example.test", NativeFixture.PassType, f.Render, _ => Task.FromResult(false)), clock);
+        var (ticket, expires) = await wallet.CreateDownloadTicket(serial);
+        Assert.InRange((expires - clock.GetUtcNow()).TotalSeconds, NativeWallet.DownloadLinkLifetime.TotalSeconds - 1, NativeWallet.DownloadLinkLifetime.TotalSeconds);
+        Assert.Equal(serial, (await wallet.RedeemDownloadTicket(ticket)).Serial);
+        clock.Advance(NativeWallet.DownloadLinkLifetime + TimeSpan.FromSeconds(2));
+        Assert.Equal(401, (await Assert.ThrowsAsync<HttpError>(() => wallet.RedeemDownloadTicket(ticket))).Status);
+    }
+
+    private sealed class MovableClock(DateTimeOffset start) : TimeProvider
+    {
+        private DateTimeOffset now = start;
+        public override DateTimeOffset GetUtcNow() => now;
+        public void Advance(TimeSpan by) => now += by;
+    }
+
+    [Fact]
     public async Task AccountsErrorsExpiryLogoutIsolationUuidsReplayRolloverAndRewards()
     {
         var uid = await f.NewTag();
