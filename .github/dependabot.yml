@@ -7,13 +7,20 @@
 #     "Dependabot security updates" turned on in the repo's Settings > Code security (admin only).
 #   - Routine updates: once a week, minor and patch updates grouped into one PR per folder below.
 #     Major versions come as their own PRs, since they can break things.
+#
+# ON HOLD (Dec 2026): open-pull-requests-limit is 0 everywhere, so no routine update PRs are opened.
+# To resume, set the limits back (3 per folder, 2 for actions). Major versions are ignored either way:
+# upgrading to a new major is a team decision, not a bot PR.
 version: 2
 updates:
   - package-ecosystem: nuget
     directory: /services/api-dotnet
     schedule: { interval: weekly, day: monday }
-    open-pull-requests-limit: 3
+    open-pull-requests-limit: 0  # on hold
     commit-message: { prefix: "deps(api-dotnet)" }
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     groups:
       security:
         applies-to: security-updates
@@ -26,8 +33,11 @@ updates:
   - package-ecosystem: npm
     directory: /apps/web
     schedule: { interval: weekly, day: monday }
-    open-pull-requests-limit: 3
+    open-pull-requests-limit: 0  # on hold
     commit-message: { prefix: "deps(web)" }
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     groups:
       security:
         applies-to: security-updates
@@ -40,8 +50,11 @@ updates:
   - package-ecosystem: npm
     directory: /services/api
     schedule: { interval: weekly, day: monday }
-    open-pull-requests-limit: 3
+    open-pull-requests-limit: 0  # on hold
     commit-message: { prefix: "deps(api)" }
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     groups:
       security:
         applies-to: security-updates
@@ -54,8 +67,11 @@ updates:
   - package-ecosystem: pip
     directory: /services/verifier
     schedule: { interval: weekly, day: monday }
-    open-pull-requests-limit: 3
+    open-pull-requests-limit: 0  # on hold
     commit-message: { prefix: "deps(verifier)" }
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     groups:
       security:
         applies-to: security-updates
@@ -69,8 +85,11 @@ updates:
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly, day: monday }
-    open-pull-requests-limit: 2
+    open-pull-requests-limit: 0  # on hold
     commit-message: { prefix: "deps(ci)" }
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     groups:
       actions:
         patterns: ["*"]
