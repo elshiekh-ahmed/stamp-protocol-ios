@@ -14,35 +14,92 @@ don't notice which one is running.
 | Chip check via the verifier | `support.mjs` (`verifyTag`) | `Native/VerifierClient.cs` |
 | Settings | `src/native/config.ts` | `Native/NativeConfig.cs` (same variable names) |
 | Database, migrations | `src/db.ts`, `src/migrate.ts` | `Infrastructure/Database.cs`, `Migrator.cs` |
+| Access tokens, JWKS & Bearer checks (`/.well-known/jwks.json`) | `src/auth.ts` | `Auth/AuthConfig.cs`, `BearerAuth.cs`, `TokenSigner.cs` |
+| Apple and Google ID token check | `src/identity.ts` | `Identity/` (see below; no route uses it yet) |
 
-**Not ported (still Node only):** the partner/business routes (`/v1/partner/*`), image uploads and OIDC sign-in.
-The iPhone app does not use them yet.
+**Started:** Apple and Google ID token verification (`Identity/`) plus JOEYY access-token issuance, public JWKS
+(`GET /.well-known/jwks.json`), and Bearer verification (`Auth/`) are ported. In `AUTH_MODE=dev`, running inside this
+repo reuses `services/api/.dev/signing-key.json` so dev tokens survive restarts and match tokens from Node's
+`npm run token`.
+
+**Not ported (still Node only):** the sign-in routes (`/v1/auth/*`: accounts, refresh sessions, email and phone codes),
+partner/business routes (`/v1/partner/*`), image uploads, the website's `/v1/places/*` and `/v1/stands/*`, and its
+sign-in, profile and account routes under `/v1/web`. The iPhone app does not use them from this api yet.
 
 ## The website's routes (`Web/`)
 
-`/v1/web` taps, cards, redeem windows and Apple Wallet, ported from `services/api/src/routes/web.ts`, `cards.ts`,
-`tags.ts` and `wallet/`.
-**Off unless `WEB_ROUTES=1`**, which needs migrations `0007_web` to `0009_web_reliability`. The other settings are the
-Node API's: `AUTH_MODE=dev`, `TAG_MODE`, `SUN_META_READ_KEY`, `SUN_FILE_READ_KEY`, `WEB_ORIGINS`, `IMAGE_STORE`, `AZURE_STORAGE_ACCOUNT`, `AZURE_STORAGE_CONTAINER`,
-`IMAGE_URL_TTL_SECONDS`. `IMAGE_STORE=local` also needs `IMAGE_DIRECTORY` (for example `services/api/.dev/images`).
+`/v1/web` taps, cards, redeem windows, cover photos and Apple Wallet, ported from `services/api/src/routes/web.ts` and
+`src/wallet/`. Same answers, rows, cookie and locks as the Node API, so the website can use either on one database.
+**Off unless `WEB_ROUTES=1`**, which needs migrations `0007_web` and `0008_web_wallet`. The other settings are the
+Node API's: `AUTH_MODE=dev`, `TAG_MODE`, `SUN_META_READ_KEY`, `SUN_FILE_READ_KEY`, `WEB_ORIGINS`, `IMAGE_STORE`,
+`AZURE_STORAGE_ACCOUNT`, `AZURE_STORAGE_CONTAINER`, `IMAGE_URL_TTL_SECONDS` (`IMAGE_STORE=local` also needs
+`IMAGE_DIRECTORY`).
 
-Cover photos are links signed after the tap is saved, so a storage problem sends a card without its photo and never
-loses a stamp. Saved tap answers hold the photo's key, not a link.
+- A link opened again (a lost answer, a reload) adds nothing: the stand's counter must go up. If this browser's stamp
+  came from that link (`punches.event_id` is `tag:<uid>:<counter>`), the answer is `replayed` with `alreadyStamped: true`.
+- Cover photos are signed after the tap is saved, so a storage problem sends a card without its photo and never
+  loses a stamp.
+- Apple Wallet is on when `WALLET_PASS_TYPE_ID` is set, with the Node API's other `WALLET_*` settings and
+  `PUBLIC_BASE_URL`. A stamp or sign-in marks the diner's passes (`web_wallet_dirty`) in its own transaction; a worker
+  (after each tap and every 15 seconds) works out which passes changed, queues one push per device and sends them
+  with no database lock held. Business edits are Node-only partner routes, which mark passes only where the Node
+  API runs the Wallet; with the Wallet here, an edit reaches phones with the diner's next stamp. `Passes/` signs both this pass and the iOS one, and `Native/ApplePush.cs`
+  sends both kinds of push, each with its own Apple certificate.
+- **Only one backend may run the website's Wallet against a database:** set `WALLET_*` on one of them only.
+- `WebSignIn.Complete` puts a browser on an account and merges its guest stamps and passes. No route calls it yet:
+  the email `verify` route should check the code, call it in the same transaction with the account's subject, then
+  call `WebWallet.Kick`. The subject must come from the Node API's `SIGN_IN_HASH_PEPPER`, or people get new, empty
+  accounts.
 
-Both APIs use the same rows, cookie and locks, so a diner can move between them on one database.
+## Sign-in settings (`AUTH_MODE`)
 
-Apple Wallet is on when `WALLET_PASS_TYPE_ID` is set, with the Node API's other `WALLET_*` settings and
-`PUBLIC_BASE_URL`. `Passes/` signs both this pass and the iOS one, and `Native/ApplePush.cs` sends both passes' pushes,
-each with its own Apple certificate. The two kinds of pass can have different Apple teams.
+The api checks these settings when it starts and **refuses to start** if they are wrong. Unset `AUTH_MODE` counts
+as `live`, so a missing setting never quietly turns on development mode.
 
-`WebSignIn.Complete` puts a browser on an account and merges its guest stamps. No route calls it yet. The email
-`verify` route should check the code, call it in the same transaction with the account's subject, then call
-`WebWallet.Flush`. The subject must come from the Node API's `SIGN_IN_HASH_PEPPER`, or people get new, empty accounts.
+| `AUTH_MODE` | When to use it | Also needs |
+|---|---|---|
+| `dev` | Your Mac, tests, and the current Azure dev environment | Nothing. Not allowed when `NODE_ENV=production` |
+| `live` | A real deployment | `AUTH_ISSUER` (an `https://` address) and `AUTH_SIGNING_KEY` (a private RSA key; make one with `npm run auth:key` in `services/api`) |
 
-Still to port before the website can switch: sending and checking email codes, profile and account, image uploads,
-stands and places.
+To run the api on your Mac, add `AUTH_MODE=dev` to your other settings, for example:
+
+```sh
+cd services/api-dotnet
+PGHOST=… PGDATABASE=… PGUSER=… AUTH_MODE=dev dotnet run --project Joeyy.Api
+```
+
+`dotnet test` already sets `AUTH_MODE=dev` for you. The same settings can also go in the `Auth` section of
+`appsettings.json` (`Auth:Mode`, `Auth:Issuer`, `Auth:SigningKey`). Never commit a real signing key.
 
 The SQL migrations stay in `services/api/db/migrations/` and are shared. Add new numbered files there; never edit old ones.
+
+## Checking Apple and Google sign-ins (`Identity/`)
+
+`IIdTokenVerifier` answers one question: is this Apple or Google ID token genuine, and whose is it? Microsoft's OpenID
+Connect library checks the signature, issuer, audience and expiry, and downloads and refreshes the providers' public
+keys. `OidcIdTokenVerifier` adds our rules: at most 10 minutes old, the right nonce, and only a verified email.
+
+It is registered in `JoeyyApp.cs`, so a sign-in endpoint asks for it as a parameter:
+
+```csharp
+auth.MapPost("/google", async (GoogleSignIn body, IIdTokenVerifier idTokens, CancellationToken cancellationToken) =>
+{
+    var result = await idTokens.VerifyAsync(IdentityProvider.Google, body.IdToken, body.Nonce, cancellationToken);
+    if (!result.Succeeded)
+    {
+        // Same answers as the Node API: 503 signInUnavailable when switched off, otherwise 401 signInFailed.
+        // Don't tell the client anything more specific.
+    }
+    // result.Identity.Subject is the account's key ("google:…"). result.Identity.Email is null unless verified.
+});
+```
+
+| Setting | Value | Unset |
+|---|---|---|
+| `APPLE_AUDIENCES` | Bundle or Services IDs, comma-separated (`com.joeyy.customer`) | Apple is off |
+| `GOOGLE_CLIENT_IDS` | Google client IDs, comma-separated | Google is off |
+
+They are public IDs, not secrets. A mistyped one stops the server from starting. `infra/app.bicep` doesn't set them yet.
 
 ## Run the tests
 

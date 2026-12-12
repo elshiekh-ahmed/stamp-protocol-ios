@@ -1,7 +1,5 @@
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.Encodings.Web;
-using System.Text.Json;
 using Joeyy.Api.Infrastructure;
 using Npgsql;
 
@@ -13,60 +11,18 @@ namespace Joeyy.Api.Web;
 /// </summary>
 public sealed class WebTaps(NpgsqlDataSource pool, WebSessions sessions, bool claimUnknownStands, WebWallet? wallet, TimeProvider clock)
 {
-    private static readonly JsonSerializerOptions PlainJson = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
-
-    /// <summary>The same bytes as the Node API's hash, so a retry works even if the other API answered first.</summary>
-    public static byte[] LinkHash(string picc, string cmac, string? enc) =>
-        SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new[] { picc, cmac, enc }, PlainJson));
-
-    /// <summary>The answer as JSON, and a new session's token when this browser needs a cookie.</summary>
-    public Task<(string Json, string? Token)> Tap(VerifiedTap tap, byte[] linkHash, Guid? requestId, WebSession? existing) =>
+    /// <summary>The answer, a new session's token when this browser needs a cookie, and the diner it stamped (for Wallet).</summary>
+    public Task<(WebTapResult Answer, string? Token, Guid? Stamped)> Tap(VerifiedTap tap, WebSession? existing) =>
         pool.Transaction(async db =>
         {
-            if (requestId is { } id)
-            {
-                // Two copies of one request arriving together: the second waits, then gets the first's answer.
-                await db.Execute("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", $"joeyy.web-tap:{id}");
-                var first = await db.QueryFirst(
-                    """
-                    SELECT t.link_hash, t.customer_id, t.result::text, c.subject
-                    FROM web_tap_requests t LEFT JOIN customers c ON c.id = t.customer_id WHERE t.request_id = $1
-                    """,
-                    row => new
-                    {
-                        LinkHash = row.GetFieldValue<byte[]>(0),
-                        CustomerId = row.IsDBNull(1) ? (Guid?)null : row.GetGuid(1),
-                        Result = row.GetString(2),
-                        Subject = row.IsDBNull(3) ? null : row.GetString(3),
-                    },
-                    id);
-                if (first is not null)
-                {
-                    if (!first.LinkHash.AsSpan().SequenceEqual(linkHash)) throw new WebError(409, "requestIdReused", "This request ID was already used for another tap.");
-                    // The first answer may have carried this browser's new cookie. Only for a card with no account
-                    // behind it: an account needs a sign-in, not a request ID.
-                    var anonymous = first.Subject?.StartsWith(WebSession.AnonymousPrefix, StringComparison.Ordinal) == true;
-                    var token = existing is null && anonymous ? (await sessions.Create(db, first.CustomerId)).Token : null;
-                    return (first.Result, token);
-                }
-            }
-
             var (answer, customerId, newToken) = await TapOnce(db, tap, existing);
             if (wallet is not null)
             {
-                if (answer.State is not null) await wallet.AddStatus(db, customerId ?? existing!.CustomerId, [answer.State]);
-                // Pushes go with the stamp, in this transaction; only passes whose card changed get one.
-                if (customerId is { } stamped) await wallet.Enqueue(db, stamped);
+                if (answer.State is not null) await wallet.Status(db, customerId ?? existing!.CustomerId, [answer.State]);
+                // Notes the diner's passes for the Wallet worker; the pushes are worked out after this commits.
+                if (customerId is { } stamped) await wallet.MarkChanged(db, stamped);
             }
-            var json = JsonSerializer.Serialize(answer, WebJson.Options);
-            if (requestId is { } fresh)
-            {
-                await db.Execute("DELETE FROM web_tap_requests WHERE created_at < now() - interval '2 days'");
-                await db.Execute(
-                    "INSERT INTO web_tap_requests (request_id, link_hash, customer_id, result) VALUES ($1, $2, $3, $4::jsonb)",
-                    fresh, linkHash, Database.NullableUuid(customerId), json);
-            }
-            return (json, newToken);
+            return (answer, newToken, customerId);
         });
 
     private async Task<(WebTapResult Answer, Guid? CustomerId, string? NewToken)> TapOnce(NpgsqlConnection db, VerifiedTap tap, WebSession? existing)
@@ -108,7 +64,14 @@ public sealed class WebTaps(NpgsqlDataSource pool, WebSessions sessions, bool cl
         var known = await db.QueryFirst("SELECT business_id FROM readers WHERE kind = 'stand' AND tag_uid = $1", row => (Guid?)row.GetGuid(0), tap.TagUid);
         if (known is { } businessId)
         {
-            return new WebTapResult("replayed") { State = existing is null ? null : await WebCards.State(db, existing.CustomerId, businessId) };
+            var state = existing is null ? null : await WebCards.State(db, existing.CustomerId, businessId);
+            if (state is null) return new WebTapResult("replayed");
+            // The same link again from the browser it stamped (its answer was lost, or the page reloaded): that
+            // stamp is theirs, so say so instead of "already used".
+            var mine = await db.QueryFirst(
+                "SELECT 1 FROM punches p JOIN cards c ON c.id = p.card_id WHERE p.business_id = $1 AND p.event_id = $2 AND c.customer_id = $3",
+                _ => true, businessId, EventId(tap), existing!.CustomerId);
+            return new WebTapResult("replayed") { State = state, AlreadyStamped = mine ? true : null };
         }
         if (!claimUnknownStands) return new WebTapResult("invalidTag");
         var linking = await db.QueryAll(
@@ -152,7 +115,7 @@ public sealed class WebTaps(NpgsqlDataSource pool, WebSessions sessions, bool cl
             return new WebTapResult("cooldown") { State = waiting, NextStampAt = WebJson.Iso(nextStampAt), Identity = identity };
         }
 
-        var punch = await WebCards.AddPunch(db, customerId, businessId, standId, $"tag:{tap.TagUid}:{tap.Counter}", now);
+        var punch = await WebCards.AddPunch(db, customerId, businessId, standId, EventId(tap), now);
         // An active stand whose business has no live card can't happen through the API; say so plainly if it does.
         if (punch is null) return new WebTapResult("tagNotActive") { Business = await Business(db, businessId) };
         var state = (await WebCards.State(db, customerId, businessId))!;
@@ -160,6 +123,9 @@ public sealed class WebTaps(NpgsqlDataSource pool, WebSessions sessions, bool cl
             ? new WebTapResult("completed") { State = state, Reward = state.RewardsAvailable.Single(reward => reward.RewardId == rewardId), Identity = identity }
             : new WebTapResult("stamped") { State = state, StartedNewCard = punch.StartedNewCard, Identity = identity };
     }
+
+    /// <summary>The punch a stand's tap makes is recorded under this event ID, which also makes it once only.</summary>
+    private static string EventId(VerifiedTap tap) => $"tag:{tap.TagUid}:{tap.Counter}";
 
     private static async Task<WebTapResult> Linked(NpgsqlConnection db, Guid businessId)
     {

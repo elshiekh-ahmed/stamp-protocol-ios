@@ -91,10 +91,9 @@ public sealed class TestBrowser(TestApp app)
     public Task<Reply> Get(string path) => Call(HttpMethod.Get, path);
     public Task<Reply> Post(string path, object json) => Call(HttpMethod.Post, path, json);
 
-    public async Task<JsonElement> Tap(string tag, long counter, Guid? requestId = null)
+    public async Task<JsonElement> Tap(string tag, long counter)
     {
-        var picc = $"{tag}.{counter}";
-        var reply = await Post("/taps", requestId is null ? new { picc, cmac = "dev" } : new { picc, cmac = "dev", requestId });
+        var reply = await Post("/taps", new { picc = $"{tag}.{counter}", cmac = "dev" });
         Assert.True(reply.Code == 200, reply.Body);
         return reply.Json;
     }
@@ -142,12 +141,25 @@ public sealed class WebTests(WebFixture web) : IClassFixture<WebFixture>
         var cafe = await web.Cafe();
         var browser = Browser();
         await browser.Tap(cafe.Tag, 5);
+        // The same link again from the browser it stamped (a lost answer, a reload): it's their stamp.
         var reused = await browser.Tap(cafe.Tag, 5);
         Assert.Equal("replayed", Outcome(reused));
+        Assert.True(reused.GetProperty("alreadyStamped").GetBoolean());
         Assert.Equal(1, Punches(State(reused)));
-        Assert.Equal("replayed", Outcome(await browser.Tap(cafe.Tag, 4)));
+        Assert.Equal(["alreadyStamped", "outcome", "state"], JsonAssert.Keys(reused));
+        // A link that stamped nobody here isn't theirs.
+        var older = await browser.Tap(cafe.Tag, 4);
+        Assert.Equal("replayed", Outcome(older));
+        Assert.False(older.TryGetProperty("alreadyStamped", out _));
+        // A browser with no card here hears only that.
         JsonAssert.Equal(new { outcome = "replayed" }, await Browser().Tap(cafe.Tag, 5));
-        Assert.Equal(2, Punches(State(await browser.Tap(cafe.Tag, 6))));
+        // Another diner with a card here sees their card, but not someone else's stamp as theirs.
+        var other = Browser();
+        await other.Tap(cafe.Tag, 6);
+        var shared = await other.Tap(cafe.Tag, 5);
+        Assert.Equal("replayed", Outcome(shared));
+        Assert.False(shared.TryGetProperty("alreadyStamped", out _));
+        Assert.Equal(2, Punches(State(await browser.Tap(cafe.Tag, 7))));
     }
 
     [Theory]
@@ -329,12 +341,12 @@ public sealed class WebTests(WebFixture web) : IClassFixture<WebFixture>
     public async Task CoverLinksAreFreshNeverSavedAndNeverCostAStamp()
     {
         static JsonElement Theme(JsonElement state) => state.GetProperty("program").GetProperty("theme");
-        var (cafe, browser, id) = (await web.Cafe(), Browser(), Guid.NewGuid());
+        var (cafe, browser) = (await web.Cafe(), Browser());
         await web.SetCover(cafe, $"cover-{cafe.Id}.png");
         var links = new[]
         {
-            State(await browser.Tap(cafe.Tag, 1, id)),
-            State(await browser.Tap(cafe.Tag, 1, id)),
+            State(await browser.Tap(cafe.Tag, 1)),
+            State(await browser.Tap(cafe.Tag, 1)),
             (await browser.Get("/me/cards")).Json.GetProperty("cards")[0],
             (await browser.Get($"/me/cards/{cafe.Id}")).Json,
         }.Select(state =>
@@ -344,9 +356,6 @@ public sealed class WebTests(WebFixture web) : IClassFixture<WebFixture>
         }).ToArray();
         Assert.All(links, link => Assert.StartsWith($"https://images.test/cover-{cafe.Id}.png?n=", link));
         Assert.Equal(4, links.Distinct().Count());
-        var saved = JsonDocument.Parse((await web.Db.Scalar<string>("SELECT result::text FROM web_tap_requests WHERE request_id = $1", id))!).RootElement;
-        Assert.Equal($"cover-{cafe.Id}.png", Theme(State(saved)).GetProperty("coverKey").GetString());
-        Assert.False(Theme(State(saved)).TryGetProperty("coverURL", out _));
 
         var broken = await web.Cafe();
         await web.SetCover(broken, $"broken-{broken.Id}.png");
@@ -420,49 +429,24 @@ public sealed class WebTests(WebFixture web) : IClassFixture<WebFixture>
     }
 
     [Fact]
-    public async Task ResendingATapReturnsTheFirstAnswerAndStampsOnce()
-    {
-        var cafe = await web.Cafe();
-        var (lost, retry, id) = (Browser(), Browser(), Guid.NewGuid());
-        var first = await lost.Tap(cafe.Tag, 1, id);
-        JsonAssert.Equal(first, await lost.Tap(cafe.Tag, 1, id));
-        Assert.Null(lost.LastSetCookie);
-        // The phone never got the first answer or its cookie, and sends the same request again.
-        JsonAssert.Equal(first, await retry.Tap(cafe.Tag, 1, id));
-        Assert.Equal(1, Punches((await retry.Get("/me/cards")).Json.GetProperty("cards")[0]));
-        Assert.Equal("replayed", Outcome(await retry.Tap(cafe.Tag, 1)));
-
-        // An account needs a sign-in, not a request ID.
-        await web.Db.Execute("UPDATE customers SET subject = $1 WHERE id = (SELECT customer_id FROM cards WHERE business_id = $2)", $"email:{Guid.NewGuid()}", cafe.Id);
-        var stranger = Browser();
-        await stranger.Tap(cafe.Tag, 1, id);
-        Assert.Null(stranger.Cookie);
-
-        var reused = await Browser().Post("/taps", new { picc = $"{cafe.Tag}.2", cmac = "dev", requestId = id });
-        Assert.Equal(409, reused.Code);
-        Assert.Equal("requestIdReused", reused.Json.GetProperty("code").GetString());
-        foreach (var bad in new object?[] { "not-a-uuid", 7, null })
-        {
-            Assert.Equal(400, (await Browser().Post("/taps", new { picc = $"{cafe.Tag}.3", cmac = "dev", requestId = bad })).Code);
-        }
-    }
-
-    [Fact]
     public async Task TapsAtTheSameMomentNeverStampTwiceOrLoseAStamp()
     {
         var cafe = await web.Cafe(3);
         // One link sent 8 times at once, from 8 browsers: one stamp.
         var same = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Browser().Tap(cafe.Tag, 1)));
         Assert.Equal(1, same.Count(tap => Outcome(tap) == "stamped"));
-        // One request sent 8 times at once: one stamp, one answer.
-        var id = Guid.NewGuid();
-        var resent = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Browser().Tap(cafe.Tag, 2, id)));
-        Assert.All(resent, tap => JsonAssert.Equal(resent[0], tap));
-        Assert.Equal(2, await web.Db.Scalar<long>("SELECT COUNT(*) FROM punches WHERE business_id = $1", cafe.Id));
+        // One browser sending one link 8 times at once (a resend while the first is still going): one stamp, and every
+        // other answer says it's theirs.
+        var resender = Browser();
+        await resender.Tap(cafe.Tag, 2);
+        var resent = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => resender.Tap(cafe.Tag, 3)));
+        Assert.Equal(1, resent.Count(tap => Outcome(tap) == "stamped"));
+        Assert.All(resent.Where(tap => Outcome(tap) == "replayed"), tap => Assert.True(tap.GetProperty("alreadyStamped").GetBoolean()));
+        Assert.Equal(3, await web.Db.Scalar<long>("SELECT COUNT(*) FROM punches WHERE business_id = $1", cafe.Id));
 
         // One diner at six more of the café's stands at once: every stamp counts, and cards fill in turn.
         var diner = Browser();
-        await diner.Tap(cafe.Tag, 3);
+        await diner.Tap(cafe.Tag, 4);
         var stands = Enumerable.Range(0, 6).Select(_ => $"dev-{Guid.NewGuid():N}").ToArray();
         foreach (var tag in stands)
         {

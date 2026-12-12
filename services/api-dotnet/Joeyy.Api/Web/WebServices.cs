@@ -43,7 +43,7 @@ public sealed record WebServices
     public static async Task AssertReady(NpgsqlDataSource pool)
     {
         await using var db = await pool.OpenConnectionAsync();
-        foreach (var version in new[] { "0007_web", "0009_web_reliability" })
+        foreach (var version in new[] { "0007_web", "0008_web_wallet" })
         {
             if (!await db.QueryFirst("SELECT 1 FROM schema_migrations WHERE version = $1", _ => true, version))
             {

@@ -19,7 +19,7 @@ public sealed record WebReward(Guid RewardId, string RewardDescription, string E
 
 public sealed record WebCardState(WebBusiness Business, WebProgram Program, WebCard Card, List<WebReward> RewardsAvailable, List<string> RecentVisits)
 {
-    /// <summary>Set when the diner has an Apple Wallet pass for this card.</summary>
+    /// <summary>Set when Wallet keeps one of the diner's passes for this card updated.</summary>
     public WebWalletStatus? WalletPass { get; set; }
 }
 
@@ -31,6 +31,8 @@ public sealed record WebTapResult(string Outcome)
 {
     public WebBusiness? Business { get; init; }
     public WebCardState? State { get; init; }
+    /// <summary>On a replay: this browser's own stamp, from the same link.</summary>
+    public bool? AlreadyStamped { get; init; }
     public bool? StartedNewCard { get; init; }
     public WebReward? Reward { get; init; }
     public WebRedemption? Redemption { get; init; }

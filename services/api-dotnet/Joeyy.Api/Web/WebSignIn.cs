@@ -15,7 +15,7 @@ public sealed record WebSignInResult(WebIdentity Identity, List<MovedStamps> Mov
 /// <summary>
 /// The last step of a website sign-in: puts this browser on the account and brings its guest stamps along. Mirrors
 /// signInBrowser and mergeInto in services/api/src/routes/web.ts. Checking the code comes first, in the same
-/// transaction. After committing, call <see cref="WebWallet.Flush"/>.
+/// transaction. After committing, call <see cref="WebWallet.Kick"/>.
 /// </summary>
 public sealed class WebSignIn(WebSessions sessions, WebWallet? wallet, TimeProvider clock)
 {
@@ -60,8 +60,8 @@ public sealed class WebSignIn(WebSessions sessions, WebWallet? wallet, TimeProvi
             session.Id, accountId, proven.Method, proven.MaskedPhone);
         // The guest is now empty; anything still pointing at it goes with it.
         if (guest && accountId != session.CustomerId) await db.Execute("DELETE FROM customers WHERE id = $1", session.CustomerId);
-        // Merged stamps change the account's passes.
-        if (wallet is not null) await wallet.Enqueue(db, accountId);
+        // Merged stamps change the account's passes, including any that just moved to it.
+        if (wallet is not null) await wallet.MarkChanged(db, accountId);
         return new WebSignInResult((await sessions.Read(db, session.Id)).Identity(), moved, restored.Cards, restored.Rewards);
     }
 
@@ -103,11 +103,14 @@ public sealed class WebSignIn(WebSessions sessions, WebWallet? wallet, TimeProvi
                 SELECT 1 FROM redeem_intents o WHERE o.customer_id = $1 AND o.business_id = i.business_id AND o.used_at IS NULL))
             """,
             accountId, guestId);
-        // Wallet passes move too, unless the account has its own for that business; one left behind stops updating.
+        // Wallet passes move too, so a pass already on the diner's phone keeps updating, now showing the account's card.
+        // Where the account has its own pass for that business, the moved one is kept but superseded: it still
+        // updates, and new downloads get the account's.
         await db.Execute(
             """
-            UPDATE web_wallet_passes p SET customer_id = $1
-            WHERE p.customer_id = $2 AND NOT EXISTS (SELECT 1 FROM web_wallet_passes o WHERE o.customer_id = $1 AND o.business_id = p.business_id)
+            UPDATE web_wallet_passes p SET customer_id = $1, superseded = p.superseded OR EXISTS (
+                SELECT 1 FROM web_wallet_passes o WHERE o.customer_id = $1 AND o.business_id = p.business_id AND NOT o.superseded)
+            WHERE p.customer_id = $2
             """,
             accountId, guestId);
         // The account's card order wins; this browser's only counts if the account never set one.
