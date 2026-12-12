@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
-import { pruneWebRecords } from "../src/routes/web.ts";
 import { phoneHash } from "../src/signIn.ts";
 import { tagVerifier } from "../src/tags.ts";
 import { asPartner, Browser, businessWithStand, setUp, TEST_PEPPER, validTheme, type TestContext } from "./helpers.ts";
@@ -66,14 +65,23 @@ describe("taps", () => {
         const browser = new Browser(ctx);
         const first = next();
         await browser.tap(tagUid, first);
+        // The same link again from the browser it stamped (a lost answer, a reload): it's their stamp.
         const reused = await browser.tap(tagUid, first);
         assert.equal(reused.body.outcome, "replayed");
+        assert.equal(reused.body.alreadyStamped, true);
         assert.equal(reused.body.state.card.punches, 1);
         const older = await browser.tap(tagUid, first - 1);
         assert.equal(older.body.outcome, "replayed");
+        assert.equal(older.body.alreadyStamped, undefined, "a link that stamped nobody here isn't theirs");
         // A replay on a browser with no card here says only that.
         const stranger = await new Browser(ctx).tap(tagUid, first);
         assert.deepEqual(stranger.body, { outcome: "replayed" });
+        // Another diner with a card here sees the card, but not someone else's stamp as theirs.
+        const other = new Browser(ctx);
+        await other.tap(tagUid, next());
+        const shared = await other.tap(tagUid, first);
+        assert.equal(shared.body.outcome, "replayed");
+        assert.equal(shared.body.alreadyStamped, undefined);
         assert.equal((await browser.tap(tagUid, next())).body.state.card.punches, 2);
     });
 
@@ -490,101 +498,5 @@ describe("without sign-in options", () => {
         } finally {
             await bare.close();
         }
-    });
-});
-
-describe("tap request IDs", () => {
-    const tapWith = (browser: Browser, tagUid: string, count: number, requestId?: unknown) =>
-        browser.call("POST", "/v1/web/taps", { picc: `${tagUid}.${count}`, cmac: "dev", ...(requestId === undefined ? {} : { requestId }) });
-
-    test("resending a tap with its request ID returns the first answer and stamps once", async () => {
-        const { tagUid } = await businessWithStand(ctx, "owner-retry", 5);
-        const browser = new Browser(ctx);
-        const id = crypto.randomUUID();
-        const count = next();
-        const first = await tapWith(browser, tagUid, count, id);
-        assert.equal(first.body.outcome, "stamped");
-        const again = await tapWith(browser, tagUid, count, id);
-        assert.deepEqual(again.body, first.body);
-        assert.equal((await browser.call("GET", "/v1/web/me/cards")).body.cards[0].card.punches, 1);
-        // Without the ID, the same link is a replay, as before.
-        assert.equal((await browser.tap(tagUid, count)).body.outcome, "replayed");
-    });
-
-    test("a first tap whose answer was lost: the retry gets the card and the cookie", async () => {
-        const { tagUid } = await businessWithStand(ctx, "owner-lost", 5);
-        const id = crypto.randomUUID();
-        const count = next();
-        const lost = await tapWith(new Browser(ctx), tagUid, count, id);
-        assert.equal(lost.body.outcome, "stamped");
-        // The phone never got that answer or its cookie, and sends the same request again.
-        const retry = new Browser(ctx);
-        const answer = await tapWith(retry, tagUid, count, id);
-        assert.deepEqual(answer.body, lost.body);
-        assert.ok(retry.cookie, "the retry gets a session for the card it stamped");
-        assert.equal((await retry.call("GET", "/v1/web/me/cards")).body.cards[0].card.punches, 1);
-        // A browser that already has its own session keeps it, and doesn't see that card.
-        const other = new Browser(ctx);
-        await other.tap(tagUid, next());
-        const before = other.cookie;
-        assert.deepEqual((await tapWith(other, tagUid, count, id)).body, { outcome: "replayed" });
-        assert.equal(other.cookie, before);
-    });
-
-    test("after 10 minutes a request ID no longer hands out the card's session", async () => {
-        const { tagUid } = await businessWithStand(ctx, "owner-stale", 5);
-        const id = crypto.randomUUID();
-        const count = next();
-        assert.equal((await tapWith(new Browser(ctx), tagUid, count, id)).body.outcome, "stamped");
-        await ctx.pool.query("UPDATE web_tap_requests SET created_at = now() - interval '11 minutes' WHERE request_id = $1", [id]);
-        const late = new Browser(ctx);
-        assert.deepEqual((await tapWith(late, tagUid, count, id)).body, { outcome: "replayed" });
-        assert.equal(late.cookie, undefined);
-    });
-
-    test("two copies of one request at once stamp once and get the same answer", async () => {
-        const { tagUid } = await businessWithStand(ctx, "owner-twice", 5);
-        const browser = new Browser(ctx);
-        await browser.tap(tagUid, next());
-        const id = crypto.randomUUID();
-        const count = next();
-        const [a, b] = await Promise.all([tapWith(browser, tagUid, count, id), tapWith(browser, tagUid, count, id)]);
-        assert.equal(a.body.outcome, "stamped");
-        assert.deepEqual(b.body, a.body);
-        assert.equal((await browser.call("GET", "/v1/web/me/cards")).body.cards[0].card.punches, 2);
-    });
-
-    test("an empty enc is the same link as none", async () => {
-        const { tagUid } = await businessWithStand(ctx, "owner-enc", 5);
-        const browser = new Browser(ctx);
-        const id = crypto.randomUUID();
-        const count = next();
-        const first = await browser.call("POST", "/v1/web/taps", { picc: `${tagUid}.${count}`, cmac: "dev", requestId: id });
-        const again = await browser.call("POST", "/v1/web/taps", { picc: `${tagUid}.${count}`, cmac: "dev", enc: "", requestId: id });
-        assert.equal(again.status, 200);
-        assert.deepEqual(again.body, first.body);
-    });
-
-    test("old request IDs are pruned hourly, not during taps", async () => {
-        const { tagUid } = await businessWithStand(ctx, "owner-prune", 5);
-        const id = crypto.randomUUID();
-        await tapWith(new Browser(ctx), tagUid, next(), id);
-        await ctx.pool.query("UPDATE web_tap_requests SET created_at = now() - interval '3 days' WHERE request_id = $1", [id]);
-        await tapWith(new Browser(ctx), tagUid, next(), crypto.randomUUID());
-        assert.equal((await ctx.pool.query("SELECT 1 FROM web_tap_requests WHERE request_id = $1", [id])).rowCount, 1);
-        assert.ok((await pruneWebRecords(ctx.pool)).tapRequests >= 1);
-        assert.equal((await ctx.pool.query("SELECT 1 FROM web_tap_requests WHERE request_id = $1", [id])).rowCount, 0);
-    });
-
-    test("a request ID can't be reused for another tap, and must be a UUID", async () => {
-        const { tagUid } = await businessWithStand(ctx, "owner-reuse", 5);
-        const browser = new Browser(ctx);
-        const id = crypto.randomUUID();
-        await tapWith(browser, tagUid, next(), id);
-        const reused = await tapWith(browser, tagUid, next(), id);
-        assert.equal(reused.status, 409);
-        assert.equal(reused.body.code, "requestIdReused");
-        assert.equal((await tapWith(browser, tagUid, next(), "not-a-uuid")).status, 400);
-        assert.equal((await tapWith(browser, tagUid, next(), 7)).status, 400);
     });
 });

@@ -65,7 +65,7 @@ sent by the client.
 
 | Method | Route | Purpose |
 | --- | --- | --- |
-| POST | `/v1/web/taps` | Verify `picc` + `cmac` (+ `enc` when the stand mirrors it), find or create the customer, apply the card lifecycle (backend-spec §4) or an open redeem window. Optional `requestId` (a UUID the page makes once per link): resending the same ID and link returns the first answer to the browser it was for. A browser with no cookie gets it too, with a cookie for that card, within 10 minutes and only if the card has no account (the first answer was lost). Any other browser gets `{ outcome: "replayed" }`. The same ID with another link is `409 requestIdReused`. Keep the ID secret, like the link |
+| POST | `/v1/web/taps` | Verify `picc` + `cmac` (+ `enc` when the stand mirrors it), find or create the customer, apply the card lifecycle (backend-spec §4) or an open redeem window |
 | GET | `/v1/web/me/cards` | `{ identity, cards: CardState[] }` |
 | GET | `/v1/web/me/cards/{businessId}` | One `CardState`; `404` if this diner has no card there |
 | PUT | `/v1/web/me/cards/order` | Body `{ businessIds: string[] }`, the diner's chosen card order. `204`. Saved on the account, so it follows sign-in; unknown or missing IDs fall back to most recent visit |
@@ -100,7 +100,7 @@ The TypeScript types in `src/api/types.ts` are the contract: `TapResult`, `CardS
 | `completed` | This stamp filled the card; one reward earned | "Card complete" with the reward ticket |
 | `cooldown` | Only if the business set `minMinutesBetweenStamps`: a tap sooner than that after this diner's last stamp there. `nextStampAt` says when the next one counts | "Already stamped" |
 | `redeemed` | A redeem window was open for this business | Staff screen |
-| `replayed` | Signature valid but the counter isn't higher than the last one seen | "This link was already used" |
+| `replayed` | Signature valid but the counter isn't higher than the last one seen. `state` when this browser has a card there; `alreadyStamped: true` when that link's stamp is on this browser's card (its answer was lost, or the page reloaded) | "Stamp's on your card" with `alreadyStamped`, otherwise "This link was already used" |
 | `invalidTag` | Signature or tag unknown | "We couldn't read that stand" |
 | `tagNotActive` | Tag allocated but not activated by the business | "This stand isn't set up yet" |
 | `tagDisabled` | Tag disabled (lost, stolen, replaced) | "This stand is no longer in use" |
@@ -118,7 +118,10 @@ Server rules (same as the reader path in backend-spec §5):
   default in backend-spec §5. **The real backend needs this per-business setting** (stored with the
   program version, set in the partner app, sent in `CardState.program`).
 - Replay protection is separate and always on: a reloaded or shared tap link has an old counter
-  and gets `replayed`, never a stamp.
+  and gets `replayed`, never a stamp. The browser whose card that link stamped also gets
+  `alreadyStamped: true` (the punch's event ID is `tag:<uid>:<counter>`), so a resend after a lost
+  answer says the stamp is on the card. A browser that lost its very first answer (and with it the
+  cookie) can't be told: that stamp stays on a card no browser holds (accepted, it's rare).
 - A tap with an open redeem window for that business redeems instead of stamping. The window is
   single-use and expires after 2 minutes.
 
@@ -290,7 +293,7 @@ add a pass that names an `http://` service ("Safari cannot download this file"),
 has Settings → Developer → Allow HTTP Services on. The demo therefore includes it only over HTTPS,
 or over `http://` when started with `WALLET_HTTP_SERVICES=1`. Production must serve it over HTTPS.
 
-**The real API** (`services/api/src/wallet`, migrations `0008`–`0010`) runs the same loop under
+**The real API** (`services/api/src/wallet`, migration `0008`) runs the same loop under
 `/v1/web/passkit` instead of `/passkit`, with the same pass art. It is on when `WALLET_PASS_TYPE_ID`
 and the other `WALLET_*` settings are set (services/api/.env.example). It downloads the pass from
 `GET /v1/web/wallet/{serial}.pkpass` on the API's own address, checked against the browser's session cookie. A stamp,
