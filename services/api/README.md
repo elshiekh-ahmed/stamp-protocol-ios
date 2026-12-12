@@ -69,7 +69,8 @@ code moves the browser to the same customer the iOS app gets for that number or 
 | `DELETE /v1/web/me` | `204`; deletes the account and everything on it (Wallet passes too, and the push tokens of phones that held only its passes), signs out every browser and the app |
 
 Taps: the tag's counter is accepted with one `UPDATE readers … WHERE last_counter < $counter`, so a
-reloaded or shared link answers `replayed`. The punch (reader = the stand, event ID
+reloaded or shared link answers `replayed` (with `alreadyStamped: true` in the browser whose card
+that link stamped, found by the punch's event ID). The punch (reader = the stand, event ID
 `tag:<uid>:<counter>`), any rollover card, any reward, and the notifications are one transaction.
 There is no built-in limit on repeat taps; a business can publish `minMinutesBetweenStamps`.
 
@@ -188,9 +189,7 @@ next number instead.
 | `0005_native_prototype` | Marks anonymous guest customers for the NFC prototype mode. See [native-nfc.md](native-nfc.md) |
 | `0006_account_email` | `email` and `last_sign_in_at` on `customers` and `business_owners`. Numbered after `0005_native_prototype` |
 | `0007_web` | Stands as `readers` with `kind = 'stand'` (`tag_uid`, `status`, `last_counter`, `activated_at`, `last_tap_at`), a business's pairing window, `program_versions.min_minutes_between_stamps`, `customers.display_name` and `card_order`, `web_sessions`, and `redeem_intents` |
-| `0008_web_wallet` | `web_wallet_passes` (one Apple Wallet pass per diner and business, with its secret and what it last showed) and `web_wallet_registrations` (the devices Wallet registered for that pass's updates) |
-| `0009_web_reliability` | `web_wallet_passes.change_tag` and `web_wallet_jobs` (Wallet pushes saved with the stamp and retried until Apple accepts them), and `web_tap_requests` (a tap's answer by request ID, kept two days, so a resent tap gets its first answer) |
-| `0010_web_wallet_worker` | `web_wallet_dirty` (passes a tap, sign-in or business edit may have changed; the worker works out the rest, so taps never wait on Wallet), `web_wallet_devices` (one push token per device) and `web_wallet_passes.superseded` (a guest pass kept, and still updating, after its card moved into an account that had its own) |
+| `0008_web_wallet` | `web_wallet_passes` (one Apple Wallet pass per diner and business, with its secret, what it last showed, its change tag, and `superseded` for a guest pass kept, still updating, after its card moved into an account that had its own), `web_wallet_registrations` (the devices Wallet registered for a pass), `web_wallet_devices` (one push token per device), `web_wallet_dirty` (passes a tap, sign-in or business edit may have changed; the worker works out the rest, so taps never wait on Wallet) and `web_wallet_jobs` (pushes retried until Apple accepts them) |
 
 To check what's applied:
 

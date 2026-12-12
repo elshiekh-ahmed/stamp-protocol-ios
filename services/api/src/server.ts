@@ -5,7 +5,6 @@ import { imageCleanupFromEnv, scheduleImageCleanup } from "./imageCleanup.ts";
 import { imagesFromEnv } from "./images.ts";
 import { nativeConfigFromEnv } from "./native/config.ts";
 import { assertNativeReady, createNativeServices, scheduleNativeWorker } from "./native/index.ts";
-import { pruneWebRecords } from "./routes/web.ts";
 import { pruneAuthRecords } from "./signIn.ts";
 import { tagsFromEnv } from "./tags.ts";
 import { walletFromEnv } from "./wallet/pass.ts";
@@ -51,10 +50,9 @@ app.log.info(
 app.log.info({ tags: tags.mode, devRoutes: auth.mode === "dev" }, "stand taps");
 app.log.info({ appleWallet: walletConfig ? walletConfig.passTypeIdentifier : "off" }, "wallet");
 
-// Deletes expired refresh tokens, old phone-code rows and old tap request IDs, hourly.
+// Deletes expired refresh tokens and old phone-code rows, hourly.
 const pruneAuth = setInterval(() => {
     pruneAuthRecords(pool).catch((error: unknown) => app.log.error({ err: error }, "sign-in cleanup failed"));
-    pruneWebRecords(pool).catch((error: unknown) => app.log.error({ err: error }, "tap request cleanup failed"));
 }, 3_600_000);
 pruneAuth.unref();
 

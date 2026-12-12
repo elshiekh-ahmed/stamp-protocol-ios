@@ -31,31 +31,7 @@ const on = (method: string, pattern: RegExp, handler: Handler, slow = true) => r
 
 // ---------- The backend contract ----------
 
-// A resent tap with the same request ID and link gets its first answer, as on the real server: an
-// answer that shows a card only in the browser it was for (anyone else hears "replayed"), any other
-// answer to anyone; an ID can't be reused for another link, and old IDs are forgotten.
-const TAP_ANSWERS_KEPT = 500;
-const tapAnswers = new Map<string, { link: string; customerId?: string; answer: unknown }>();
-on('POST', /^\/v1\/web\/taps$/, ({ device, body }) => {
-  const link = JSON.stringify([body.picc ?? '', body.cmac ?? '', body.enc || null]);
-  const requestId = typeof body.requestId === 'string' ? body.requestId : '';
-  if (requestId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requestId)) {
-    return new Answer(400, { error: 'invalidRequestId', code: 'invalidRequestId', message: 'requestId must be a UUID.' });
-  }
-  const first = requestId ? tapAnswers.get(requestId) : undefined;
-  if (first) {
-    if (first.link !== link) {
-      return new Answer(409, { error: 'requestIdReused', code: 'requestIdReused', message: 'This request ID was already used for another tap.' });
-    }
-    return !first.customerId || first.customerId === device.customerId ? first.answer : { outcome: 'replayed' };
-  }
-  const answer = service.tap(device, String(body.picc ?? ''), String(body.cmac ?? ''));
-  if (requestId) {
-    tapAnswers.set(requestId, { link, customerId: 'state' in answer ? device.customerId : undefined, answer });
-    if (tapAnswers.size > TAP_ANSWERS_KEPT) tapAnswers.delete(tapAnswers.keys().next().value!);
-  }
-  return answer;
-});
+on('POST', /^\/v1\/web\/taps$/, ({ device, body }) => service.tap(device, String(body.picc ?? ''), String(body.cmac ?? '')));
 on('GET', /^\/v1\/web\/me\/cards$/, ({ device }) => service.myCards(device));
 on('PUT', /^\/v1\/web\/me\/cards\/order$/, ({ device, body }) => service.reorderCards(device, body.businessIds));
 on('GET', /^\/v1\/web\/me\/cards\/([^/]+)$/, ({ device, params }) => service.card(device, params[0]));

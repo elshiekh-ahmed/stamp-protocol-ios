@@ -2,11 +2,10 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type pg from "pg";
 import { transaction } from "../db.ts";
-import { RateLimiter } from "../signIn.ts";
 import type { Theme } from "../validation.ts";
 import { applePusher, buildApplePass, PUSH_TOKEN, type PassCard, type PassPusher, type WalletConfig } from "./pass.ts";
 
-// Apple Wallet passes for the website's cards (migrations 0008, 0009, 0010). A diner adds one pass
+// Apple Wallet passes for the website's cards (migration 0008). A diner adds one pass
 // per business; it always shows their open card there. Each pass names Apple's web service
 // (/v1/web/passkit) and carries a secret, so it updates itself:
 //   1. Adding the pass, Wallet registers the device and its push token for it.
@@ -152,21 +151,26 @@ export class WebWallet {
     /** The pass for one of the diner's cards, made the first time. Undefined when the card isn't theirs. */
     async passFor(customerId: string, cardId: string): Promise<string | undefined> {
         if (!UUID.test(cardId)) return undefined;
-        const result = await this.pool.query<{ serial: string }>(
-            `WITH card AS (SELECT business_id FROM cards WHERE id = $2 AND customer_id = $1)
-             INSERT INTO web_wallet_passes (customer_id, business_id, auth_token)
-             SELECT $1, business_id, $3 FROM card
-             ON CONFLICT (customer_id, business_id) WHERE NOT superseded DO UPDATE SET customer_id = EXCLUDED.customer_id
-             RETURNING serial`,
-            [customerId, cardId.toLowerCase(), randomBytes(24).toString("hex")],
-        );
-        return result.rows[0]?.serial;
+        return transaction(this.pool, async (db) => {
+            // Waits for a sign-in merging passes into this account (it holds the account's row), so the
+            // two never claim the same business's pass at once.
+            await db.query("SELECT 1 FROM customers WHERE id = $1 FOR KEY SHARE", [customerId]);
+            const result = await db.query<{ serial: string }>(
+                `WITH card AS (SELECT business_id FROM cards WHERE id = $2 AND customer_id = $1)
+                 INSERT INTO web_wallet_passes (customer_id, business_id, auth_token)
+                 SELECT $1, business_id, $3 FROM card
+                 ON CONFLICT (customer_id, business_id) WHERE NOT superseded DO UPDATE SET customer_id = EXCLUDED.customer_id
+                 RETURNING serial`,
+                [customerId, cardId.toLowerCase(), randomBytes(24).toString("hex")],
+            );
+            return result.rows[0]?.serial;
+        });
     }
 
     /**
      * Notes that these passes may show something new. Call it in the transaction that made the
-     * change, then `kick` after it commits. Only passes a device has registered are noted: one that
-     * was only downloaded keeps what it showed, so the page can say it's out of date.
+     * change, then `kick` after it commits. Only passes a device has registered are noted: nothing
+     * pushes to the others, and a download builds the pass as it is then.
      */
     async markChanged(db: pg.Pool | pg.PoolClient, change: WalletChange): Promise<void> {
         const [where, value] =
@@ -251,27 +255,17 @@ export class WebWallet {
     }
 
     /**
-     * For each business the diner has a pass for: whether Wallet keeps it updated, and whether it's
-     * behind. A pass on a phone counts even when superseded (a guest's pass that moved to the account).
+     * The businesses where Wallet keeps one of the diner's passes updated (a device registered it),
+     * superseded ones included (a guest's pass that moved to the account). A pass that was only
+     * downloaded isn't counted: the diner may have cancelled it, so the page still offers Add to Wallet.
      */
-    async status(db: pg.Pool | pg.PoolClient, customerId: string): Promise<Map<string, { outOfDate: boolean; autoUpdates: boolean }>> {
-        const passes = await db.query<PassRow & { registered: boolean }>(
-            `SELECT p.*, EXISTS (SELECT 1 FROM web_wallet_registrations r WHERE r.serial = p.serial) AS registered
-             FROM web_wallet_passes p WHERE p.customer_id = $1`,
+    async status(db: pg.Pool | pg.PoolClient, customerId: string): Promise<Map<string, { outOfDate: false; autoUpdates: true }>> {
+        const passes = await db.query<{ business_id: string }>(
+            `SELECT DISTINCT p.business_id FROM web_wallet_passes p
+             WHERE p.customer_id = $1 AND EXISTS (SELECT 1 FROM web_wallet_registrations r WHERE r.serial = p.serial)`,
             [customerId],
         );
-        const status = new Map<string, { outOfDate: boolean; autoUpdates: boolean }>();
-        for (const pass of passes.rows) {
-            if (pass.registered) {
-                status.set(pass.business_id, { outOfDate: false, autoUpdates: true });
-                continue;
-            }
-            // Never downloaded: the diner didn't add it, so the page still offers Add to Wallet.
-            if (pass.superseded || pass.shown === null || status.has(pass.business_id)) continue;
-            const card = await this.card(db, pass);
-            status.set(pass.business_id, { outOfDate: !card || snapshot(card) !== pass.shown, autoUpdates: false });
-        }
-        return status;
+        return new Map(passes.rows.map((row) => [row.business_id, { outOfDate: false, autoUpdates: true }]));
     }
 
     /**
@@ -291,7 +285,7 @@ export class WebWallet {
                     [after.since, after.serial, PUBLISH_BATCH],
                 );
                 for (const { serial, since } of marked.rows) {
-                    const outcome = await this.publishOne(serial, since).catch((error: unknown) => this.logger.error({ err: error, serial }, "wallet publish failed"));
+                    const outcome = await this.publishOne(serial, since).catch((error: unknown) => this.logger.error({ err: error }, "wallet publish failed"));
                     if (outcome) changed++;
                 }
                 if (marked.rows.length < PUBLISH_BATCH) break;
@@ -463,11 +457,7 @@ export class WebWallet {
             if (before.rows[0] && before.rows[0].push_token !== pushToken) {
                 await db.query("UPDATE web_wallet_jobs SET next_attempt = now() WHERE device_id = $1", [device]);
             }
-            await db.query(
-                `INSERT INTO web_wallet_registrations (serial, device_id, push_token) VALUES ($1, $2, $3)
-                 ON CONFLICT (serial, device_id) DO UPDATE SET push_token = EXCLUDED.push_token`,
-                [serial, device, pushToken],
-            );
+            await db.query("INSERT INTO web_wallet_registrations (serial, device_id) VALUES ($1, $2) ON CONFLICT DO NOTHING", [serial, device]);
             if (mine) return "updated";
             // The pass may have changed between its download and this registration; check it.
             await this.markChanged(db, { serial });
@@ -507,7 +497,6 @@ async function dropIfUnused(db: pg.PoolClient, device: string) {
 export async function passkitRoutes(app: FastifyInstance, options: { wallet: WebWallet }) {
     const { wallet } = options;
     const { pool } = wallet;
-    const logsPerIp = new RateLimiter(60, 3_600_000);
     type Registration = { Params: { device: string; passType: string; serial: string } };
 
     // Passes carry their secret: never let anything between here and the phone keep a copy.
@@ -568,16 +557,11 @@ export async function passkitRoutes(app: FastifyInstance, options: { wallet: Web
         return reply.header("content-type", "application/vnd.apple.pkpass").send(await now.bytes());
     });
 
-    // Wallet reports problems with this service here. Worth reading when updates don't arrive. It
-    // needs no secret, so it takes only a short list of strings, logs a few of them, and is limited.
+    // Wallet reports problems with this service here. Its lines name devices and passes, and anyone
+    // can post here, so (as in the native Wallet) the shape is checked and nothing is logged.
     app.post("/v1/log", async (request, reply) => {
         const logs = (request.body as { logs?: unknown } | undefined)?.logs;
         if (!Array.isArray(logs) || logs.length > 100 || !logs.every((line) => typeof line === "string")) return reply.code(400).send();
-        if (logs.length && logsPerIp.hit(request.ip) === undefined) {
-            // Printable characters only, so a report can't forge log lines.
-            const lines = (logs as string[]).slice(0, 5).map((line) => line.replace(/[^\x20-\x7e]/g, "?").slice(0, 200));
-            request.log.warn({ count: logs.length, lines }, "Wallet reported problems");
-        }
         return reply.code(200).send();
     });
 }

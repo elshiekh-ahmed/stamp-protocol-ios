@@ -199,8 +199,9 @@ describe("Apple Wallet", () => {
         const { auth_token: secret } = row.rows[0]!;
         assert.equal(JSON.parse(row.rows[0]!.shown).punches, 1);
 
-        // Downloaded but not yet registered: Wallet doesn't update it, and it's current.
-        assert.deepEqual((await browser.call("GET", "/v1/web/me/cards")).body.cards[0].walletPass, { outOfDate: false, autoUpdates: false });
+        // Downloaded but not registered: the diner may have cancelled Safari's preview, so the page
+        // still offers Add to Wallet (Wallet always registers a pass it really adds).
+        assert.equal((await browser.call("GET", "/v1/web/me/cards")).body.cards[0].walletPass, undefined);
 
         // Wallet registers the device; a wrong secret, pass type or token is refused.
         const registration = `/devices/device-1/registrations/${PASS_TYPE}/${serial}`;
@@ -410,6 +411,63 @@ describe("Apple Wallet", () => {
         assert.equal((await log({ logs: "not a list" })).statusCode, 400);
         assert.equal((await log({ logs: [{ nested: true }] })).statusCode, 400);
         assert.equal((await log({ logs: Array.from({ length: 101 }, () => "x") })).statusCode, 400);
+    });
+
+    test("Wallet's log reports never reach the app's log", async () => {
+        const written: string[] = [];
+        const logged = buildApp({
+            pool: ctx.pool,
+            auth: ctx.signer.config,
+            images: ctx.images,
+            tags: tagVerifier("dev"),
+            wallet: new WebWallet(ctx.pool, config, { push: async () => ({ status: 200 }), logger: quiet }),
+            logger: { level: "trace", stream: { write: (line: string) => void written.push(line) } },
+        });
+        try {
+            const sent = await logged.inject({
+                method: "POST",
+                url: "/v1/web/passkit/v1/log",
+                payload: { logs: ["device secret-device-id pass 11111111-2222-3333-4444-555555555555"] },
+            });
+            assert.equal(sent.statusCode, 200);
+            assert.doesNotMatch(written.join(""), /secret-device-id|11111111-2222/);
+        } finally {
+            await logged.close();
+        }
+    });
+
+    test("adding a pass while a sign-in moves a guest's pass into the account doesn't fail", async () => {
+        const { tagUid } = await businessWithStand(walletCtx, "owner-merge-race", 5);
+        const account = new Browser(walletCtx);
+        const accountCard = (await account.tap(tagUid, next())).body.state.card.cardId as string;
+        const guest = new Browser(walletCtx);
+        const guestCard = (await guest.tap(tagUid, next())).body.state.card.cardId as string;
+        const guestSerial = ((await guest.call("POST", `/v1/web/cards/${guestCard}/wallet`, { platform: "apple" })).body.url as string).match(
+            /([0-9a-f-]{36})/,
+        )![1]!;
+        const owner = async (cardId: string) =>
+            (await walletCtx.pool.query<{ customer_id: string }>("SELECT customer_id FROM cards WHERE id = $1", [cardId])).rows[0]!.customer_id;
+        const [accountId, guestId] = [await owner(accountCard), await owner(guestCard)];
+
+        // A sign-in holds the account's row, as signInBrowser does, then moves the guest's pass over.
+        const signIn = await walletCtx.pool.connect();
+        try {
+            await signIn.query("BEGIN");
+            await signIn.query("SELECT 1 FROM customers WHERE id = $1 FOR UPDATE", [accountId]);
+            const adding = wallet.passFor(accountId, accountCard);
+            await sleep(200);
+            await signIn.query(
+                `UPDATE web_wallet_passes p SET customer_id = $1, superseded = p.superseded OR EXISTS (
+                     SELECT 1 FROM web_wallet_passes o WHERE o.customer_id = $1 AND o.business_id = p.business_id AND NOT o.superseded)
+                 WHERE p.customer_id = $2`,
+                [accountId, guestId],
+            );
+            await signIn.query("COMMIT");
+            // The account's download gets the pass that moved in, already on the guest's phone.
+            assert.equal(await adding, guestSerial);
+        } finally {
+            signIn.release();
+        }
     });
 
     test("signing in keeps a guest's pass on the phone working, showing the account's card", async () => {
