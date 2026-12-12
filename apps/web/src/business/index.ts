@@ -711,7 +711,7 @@ export async function standsScreen() {
     });
     return el('div', { class: 'sheet-body' },
       el('h2', { class: 'sheet-title' }, `Turn off ${stand.label.toLowerCase()}?`),
-      el('p', { class: 'sheet-text' }, 'Taps on it will stop adding stamps. Do this if a stand is lost, stolen or broken. Diners keep every stamp they have.'),
+      el('p', { class: 'sheet-text' }, 'Taps on it will stop adding stamps. Do this if a stand is lost, stolen or broken. Diners keep every stamp they have. A turned-off stand can’t be turned back on: ask JOEYY for a replacement.'),
       confirm,
       el('button', { class: 'button button-quiet', type: 'button', onclick: close, autofocus: true }, 'Keep it on'));
   }, 'Turn off stand');

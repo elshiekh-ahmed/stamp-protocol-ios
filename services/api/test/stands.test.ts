@@ -88,8 +88,14 @@ describe("stands", () => {
         assert.equal(off.status, 200);
         assert.equal(off.body.stands[0].status, "disabled");
         assert.equal((await new Browser(ctx).tap(tagUid, next())).body.outcome, "tagDisabled");
-        // Turning off twice is harmless.
+        // Turning off twice is harmless, and keeps when it was first turned off.
+        const revoked = async () => (await ctx.pool.query<{ revoked_at: Date }>("SELECT revoked_at FROM readers WHERE id = $1", [standId])).rows[0]!.revoked_at;
+        const firstOff = await revoked();
         assert.equal((await asPartner(ctx, "owner-turn", "POST", `/v1/partner/stands/${standId}/turn-off`)).status, 200);
+        assert.deepEqual(await revoked(), firstOff);
+        // It's off for good: there's no turning it back on, and a tap on it never stamps again.
+        assert.equal((await asPartner(ctx, "owner-turn", "POST", `/v1/partner/stands/${standId}/turn-on`)).status, 404);
+        assert.equal((await new Browser(ctx).tap(tagUid, next())).body.outcome, "tagDisabled");
     });
 
     test("later stands are numbered", async () => {

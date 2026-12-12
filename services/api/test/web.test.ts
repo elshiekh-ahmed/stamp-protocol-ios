@@ -65,14 +65,23 @@ describe("taps", () => {
         const browser = new Browser(ctx);
         const first = next();
         await browser.tap(tagUid, first);
+        // The same link again from the browser it stamped (a lost answer, a reload): it's their stamp.
         const reused = await browser.tap(tagUid, first);
         assert.equal(reused.body.outcome, "replayed");
+        assert.equal(reused.body.alreadyStamped, true);
         assert.equal(reused.body.state.card.punches, 1);
         const older = await browser.tap(tagUid, first - 1);
         assert.equal(older.body.outcome, "replayed");
+        assert.equal(older.body.alreadyStamped, undefined, "a link that stamped nobody here isn't theirs");
         // A replay on a browser with no card here says only that.
         const stranger = await new Browser(ctx).tap(tagUid, first);
         assert.deepEqual(stranger.body, { outcome: "replayed" });
+        // Another diner with a card here sees the card, but not someone else's stamp as theirs.
+        const other = new Browser(ctx);
+        await other.tap(tagUid, next());
+        const shared = await other.tap(tagUid, first);
+        assert.equal(shared.body.outcome, "replayed");
+        assert.equal(shared.body.alreadyStamped, undefined);
         assert.equal((await browser.tap(tagUid, next())).body.state.card.punches, 2);
     });
 

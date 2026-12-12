@@ -47,7 +47,8 @@ export interface Customer {
   google?: string;
   cards: StoredCard[];
   rewards: StoredReward[];
-  visits: { businessId: string; at: string }[];
+  /** `eventId` (`tag:<tag>:<counter>`) is the tap that stamped it, as on the real server's punches. */
+  visits: { businessId: string; at: string; eventId?: string }[];
   /** The diner's own order for Your cards, by business ID. */
   order?: string[];
   /** What the diner asked to be called. Never leaves the diner's own routes. */

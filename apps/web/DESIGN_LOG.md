@@ -10,6 +10,7 @@ shared from its Share menu).
 
 | Version | Date | What changed | Why |
 | --- | --- | --- | --- |
+| [v4.8](#v48-turned-off-for-good-and-a-resent-tap) | 2026-12-12 | The turn-off sheet says a turned-off stand can't be turned back on, and to ask JOEYY for a replacement. A tap link sent again from the browser it stamped says "Stamp’s on your card" instead of "This link was already used" | A stand stays off for good, so say so before it's done; a diner whose answer was lost shouldn't be told their own stamp was refused |
 | [v4.5](#v45-the-stamp-stage) | 2026-11-22 | A tap opens on a stage: the page steps back, the real card comes in zoomed on its empty slot and the stamp strikes big; the camera pulls back to the whole card with "Stamp 4 of 8" under it; the card glides into its place as the page fades in. A tap skips ahead | Feedback: on the card alone it was easy to miss; a first-time diner who just tapped expects something that grabs them |
 | [v4.4](#v44-one-gesture-on-the-card) | 2026-11-22 | The separate stamp page is gone. The stamp lands on the card itself as one gesture: its face appears above the slot, strikes, squashes a little and lifts; the ink stays put; the card gives; the count turns over. Full card: a ripple, a light lift, flecks in the place's ink. Ivory accent; badges in the place's ink; no green outline or accent ring | Feedback: the stamp page felt forced, transitions "0/10", everything boxy; orange read as Claude's colours; green clashed |
 | [v4.3](#v43-drawn-paper-and-ink-and-the-stamp-page) | 2026-11-22 | Paper and ink are drawn on canvas: real grain, fibres and mottling in each card's paper, patchy rubber-stamp ink with a rocked double edge. A tap opens a stamp page: a wooden stamp, seen from above, presses the place's paper and lifts; the ink spreads and dries; then it flies into the card | Feedback: still dry and plain, no texture; the hand stamp's angle looked off |
@@ -41,6 +42,21 @@ shared from its Share menu).
 | [v1](#v1-paper-card) | 2026-11-11 | First build: punch card matching the iOS app, every tap and error state, redeem and staff screens | First version |
 
 ---
+
+## v4.8: turned off for good, and a resent tap
+
+**Why:** code review of the website PR. A way to turn a lost stand back on let someone who had held
+it use links they read meanwhile, and every fix added more machinery, so a lost stand is replaced
+instead. A resent tap was recognised with a stored answer per request; the stamp's own record
+already says whose it is, so the page uses that.
+
+**What changed:** the turn-off sheet now ends "A turned-off stand can’t be turned back on: ask JOEYY
+for a replacement." When a diner's tap answer is lost (or they reload the tap page), the same link
+comes back as `replayed` with `alreadyStamped`, and the page shows their card headed "Stamp’s on
+your card" rather than "This link was already used".
+
+![Turning off is for good](docs/iterations/v4.8-turn-off-for-good.jpg)
+![A resent tap: the stamp is on the card](docs/iterations/v4.8-stamp-on-your-card.jpg)
 
 ## v4.5: the stamp stage
 
