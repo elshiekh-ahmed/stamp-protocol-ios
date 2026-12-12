@@ -88,12 +88,14 @@ export class HttpStampApi implements StampApi {
   async signOut() {
     await this.request<unknown>('POST', '/v1/web/sign-out');
   }
-  walletPass(cardId: string, platform: WalletPlatform) {
-    return this.request<{ url: string }>(
+  async walletPass(cardId: string, platform: WalletPlatform) {
+    const { url } = await this.request<{ url: string }>(
       'POST',
       `/v1/web/cards/${encodeURIComponent(cardId)}/wallet`,
       { platform },
     );
+    // The API answers with its own path; the pass downloads from the API, wherever the site is.
+    return { url: url.startsWith('/') ? `${this.base}${url}` : url };
   }
   async places() {
     const { places } = await this.request<{ places: Place[] }>('GET', '/v1/places');

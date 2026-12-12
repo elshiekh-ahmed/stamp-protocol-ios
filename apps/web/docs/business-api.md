@@ -34,7 +34,7 @@ page together.
 | Any signed-in page | `GET /v1/partner/business` (404 `businessNotFound` means setup hasn't started), then `GET /v1/partner/program` (404 `programNotFound`) and `GET /v1/partner/stands` |
 | Setup: place, Card page | `PUT /v1/partner/business` `{ name, location, timeZone }`. The time zone is the browser's on first save and kept after that, since leaving it out resets it to UTC |
 | Setup: look (publish), Card page | `POST /v1/partner/program/versions` `{ requiredPunches, rewardDescription, theme }`. `theme.coverKey` carries the live cover forward. `409 unchangedProgram` reads as "nothing changed" |
-| Setup: stand, Stands page | `POST` / `DELETE /v1/partner/stands/pairing`, then `GET /v1/partner/stands` every 2 seconds until a new stand shows up. `POST /v1/partner/stands/{standId}/turn-off` and `/turn-on` |
+| Setup: stand, Stands page | `POST` / `DELETE /v1/partner/stands/pairing`, then `GET /v1/partner/stands` every 2 seconds until a new stand shows up. `POST /v1/partner/stands/{standId}/turn-off` and `/turn-on` (then the same 2-second check until the owner's tap switches it on, or `turningOnUntil` passes) |
 | Today | `GET /v1/partner/dashboard?from&to` for stamps, rewards earned and rewards used, and `GET /v1/partner/activity?from&to` for the list. The range is today in the browser's time zone, sent as UTC instants |
 
 ## Preview buttons
@@ -57,5 +57,4 @@ page together.
 ## Not built yet
 
 - Logo and cover uploads (`POST /v1/partner/images`) and notifications on the web.
-- Kit claim codes, staff accounts, opening hours, more than one location, renaming a stand and
-  turning one back on.
+- Kit claim codes, staff accounts, opening hours, more than one location, renaming a stand.

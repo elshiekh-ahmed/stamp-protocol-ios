@@ -15,6 +15,8 @@ export interface WalletConfig {
     signerKey: Buffer;
     signerKeyPassphrase?: string;
     wwdr: Buffer;
+    /** When the signing certificate stops working; pushes fail after it. */
+    certificateExpires?: Date;
 }
 
 /** A PEM, or the PEM in base64 (easier to keep in one environment variable). */
@@ -55,7 +57,7 @@ export function walletFromEnv(env: NodeJS.ProcessEnv = process.env): WalletConfi
         throw new Error("The Wallet certificate, key and passphrase don't match, or one isn't readable");
     }
     if (Date.parse(cert.validTo) <= Date.now()) throw new Error(`The Wallet certificate expired on ${cert.validTo}`);
-    return config;
+    return { ...config, certificateExpires: new Date(Date.parse(cert.validTo)) };
 }
 
 export interface PassCard {
@@ -202,6 +204,11 @@ export function applePusher(config: WalletConfig): PassPusher {
     };
     return (pushToken) =>
         new Promise((resolve) => {
+            // The token goes into the request path: only ever hex, as Apple's tokens are.
+            if (!/^[0-9a-fA-F]{32,512}$/.test(pushToken)) {
+                resolve({ status: 400, reason: "BadDeviceToken" });
+                return;
+            }
             let request;
             try {
                 request = apns().request({

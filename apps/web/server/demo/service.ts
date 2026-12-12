@@ -128,7 +128,14 @@ export function tap(device: Device, picc: string, cmac: string): TapResult {
 
   const { business } = BUSINESSES[tag.businessId];
   if (tag.status === 'allocated') return { outcome: 'tagNotActive', business };
-  if (tag.status === 'disabled') return { outcome: 'tagDisabled', business };
+  if (tag.status === 'disabled') {
+    // The owner is turning it back on: this tap, newer than any link read while it was off, switches it on.
+    if (tag.turnOnBy && tag.turnOnBy > Date.now() && tag.turnOn) {
+      tag.turnOn();
+      return { outcome: 'standLinked', business };
+    }
+    return { outcome: 'tagDisabled', business };
+  }
   const who = identity(device);
 
   // An open redeem window turns this tap into a redemption instead of a stamp.

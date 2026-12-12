@@ -62,6 +62,13 @@ const REDEEM_WINDOW_SECONDS = 120;
 const SEEN_EVERY_MS = 3_600_000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ANONYMOUS = "web:";
+/**
+ * How long a tap's request ID can bring back its first answer to a browser with no cookie (the
+ * answer that set the cookie was lost). After this, the ID can't hand out a session.
+ */
+const REQUEST_ID_COOKIE_SECONDS = 600;
+/** How long tap request IDs are kept, so a resend still gets its first answer. Pruned hourly. */
+const REQUEST_ID_DAYS = 2;
 
 const notFound = (message: string) => new ApiError(404, "notFound", message);
 const expired = () => invalid("expired", "Ask for a new code.");
@@ -357,11 +364,13 @@ async function mergeInto(client: pg.PoolClient, fromId: string, toId: string): P
              SELECT 1 FROM redeem_intents o WHERE o.customer_id = $1 AND o.business_id = i.business_id AND o.used_at IS NULL))`,
         [toId, fromId],
     );
-    // Wallet passes move too, unless the account has its own for that business; a pass left behind
-    // goes with the anonymous customer and stops updating.
+    // Wallet passes move too, so a pass already on the diner's phone keeps updating, now showing the
+    // account's card. Where the account has its own pass for that business, the moved one is kept
+    // but superseded: it still updates, and new downloads get the account's.
     await client.query(
-        `UPDATE web_wallet_passes p SET customer_id = $1
-         WHERE p.customer_id = $2 AND NOT EXISTS (SELECT 1 FROM web_wallet_passes o WHERE o.customer_id = $1 AND o.business_id = p.business_id)`,
+        `UPDATE web_wallet_passes p SET customer_id = $1, superseded = p.superseded OR EXISTS (
+             SELECT 1 FROM web_wallet_passes o WHERE o.customer_id = $1 AND o.business_id = p.business_id AND NOT o.superseded)
+         WHERE p.customer_id = $2`,
         [toId, fromId],
     );
     // The account's card order wins; this browser's only counts if the account never set one.
@@ -494,6 +503,12 @@ async function claimStand(client: pg.PoolClient, tagUid: string, counter: number
     return businessId;
 }
 
+/** Deletes tap request IDs too old to resend. Hourly, from the server; never inside a tap. */
+export async function pruneWebRecords(pool: pg.Pool) {
+    const taps = await pool.query("DELETE FROM web_tap_requests WHERE created_at < now() - make_interval(days => $1)", [REQUEST_ID_DAYS]);
+    return { tapRequests: taps.rowCount ?? 0 };
+}
+
 export async function webRoutes(app: FastifyInstance, options: WebOptions) {
     const { pool, images, tags, signIn, wallet } = options;
     const perIp = new RateLimiter(SIGN_INS_PER_IP_PER_HOUR, 3_600_000);
@@ -543,56 +558,65 @@ export async function webRoutes(app: FastifyInstance, options: WebOptions) {
         if (requestId === null) throw invalid("invalidRequestId", "requestId must be a UUID.");
         const tap = tags.verify(body.picc, body.cmac, body.enc);
         if (!tap) return { outcome: "invalidTag" };
-        const linkHash = createHash("sha256").update(JSON.stringify([body.picc, body.cmac, body.enc ?? null])).digest();
+        // An empty `enc` verifies as no `enc`, so it hashes the same.
+        const linkHash = createHash("sha256").update(JSON.stringify([body.picc, body.cmac, body.enc || null])).digest();
         const existing = await loadSession(pool, request);
         let newToken: string | undefined;
         let stamped: string | undefined;
+        /** The diner whose card the answer shows, if any: only they get it back for a resend. */
+        let owner: string | undefined;
 
         const result = await transaction(pool, async (client) => {
             if (requestId) {
                 // Two copies of one request arriving together: the second waits, then gets the first's answer.
                 await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [`joeyy.web-tap:${requestId}`]);
-                const prior = await client.query<{ link_hash: Buffer; customer_id: string | null; result: object; subject: string | null }>(
-                    `SELECT t.link_hash, t.customer_id, t.result, c.subject
+                const prior = await client.query<{ link_hash: Buffer; customer_id: string | null; result: object; subject: string | null; fresh: boolean }>(
+                    `SELECT t.link_hash, t.customer_id, t.result, c.subject,
+                            t.created_at > now() - make_interval(secs => $2) AS fresh
                      FROM web_tap_requests t LEFT JOIN customers c ON c.id = t.customer_id WHERE t.request_id = $1`,
-                    [requestId],
+                    [requestId, REQUEST_ID_COOKIE_SECONDS],
                 );
                 const first = prior.rows[0];
                 if (first) {
                     if (!first.link_hash.equals(linkHash)) throw new ApiError(409, "requestIdReused", "This request ID was already used for another tap.");
-                    // The first answer may have carried this browser's new cookie. Only for a card with no
-                    // account behind it: an account needs a sign-in, not a request ID.
-                    if (!existing && first.customer_id && first.subject?.startsWith(ANONYMOUS)) {
+                    // An answer that shows nobody's card can go to anyone who sends the same link.
+                    if (!first.customer_id) return first.result;
+                    // The diner's own browser gets its answer back.
+                    if (existing?.customer_id === first.customer_id) return first.result;
+                    // A browser with no cookie, soon after: the first answer set its cookie and was lost.
+                    // Only for a card with no account behind it: an account needs a sign-in, not a request ID.
+                    if (!existing && first.fresh && first.subject?.startsWith(ANONYMOUS)) {
                         newToken = (await newSession(client, first.customer_id)).token;
+                        return first.result;
                     }
-                    return first.result;
+                    // Anyone else learns only that this link was used.
+                    return { outcome: "replayed" };
                 }
             }
             const answer = await tapOnce(client, tap);
-            // Pushes go with the stamp, in this transaction; only passes whose card changed get one.
-            if (wallet && stamped) await wallet.enqueue(client, [stamped]);
+            // Notes the diner's passes for the Wallet worker; the pushes are worked out after this commits.
+            if (wallet && stamped) await wallet.markChanged(client, { customerIds: [stamped] });
             if (requestId) {
-                await client.query("DELETE FROM web_tap_requests WHERE created_at < now() - interval '2 days'");
                 await client.query("INSERT INTO web_tap_requests (request_id, link_hash, customer_id, result) VALUES ($1, $2, $3, $4)", [
                     requestId,
                     linkHash,
-                    stamped ?? null,
+                    owner ?? null,
                     answer,
                 ]);
             }
             return answer;
         });
         if (newToken) setCookie(reply, newToken);
-        if (wallet && stamped) void wallet.flush();
+        if (wallet && stamped) void wallet.kick();
         return result;
 
         async function tapOnce(client: pg.PoolClient, tap: VerifiedTap) {
             const now = new Date();
             // The one statement that stops replays: the counter is accepted only if it beats the last.
-            const accepted = await client.query<{ id: string; business_id: string; status: "allocated" | "active" | "disabled" }>(
+            const accepted = await client.query<{ id: string; business_id: string; status: "allocated" | "active" | "disabled"; rearm_until: Date | null }>(
                 `UPDATE readers SET last_counter = $2, last_tap_at = $3
                  WHERE kind = 'stand' AND tag_uid = $1 AND last_counter < $2
-                 RETURNING id, business_id, status`,
+                 RETURNING id, business_id, status, rearm_until`,
                 [tap.tagUid, tap.counter, now],
             );
             const stand = accepted.rows[0];
@@ -609,6 +633,7 @@ export async function webRoutes(app: FastifyInstance, options: WebOptions) {
                     return { outcome: "invalidTag" };
                 }
                 const state = existing ? await cardState(client, images, existing.customer_id, businessId, wallet) : undefined;
+                if (state) owner = existing!.customer_id;
                 return state ? { outcome: "replayed", state } : { outcome: "replayed" };
             }
 
@@ -630,7 +655,15 @@ export async function webRoutes(app: FastifyInstance, options: WebOptions) {
                 }
                 return { outcome: "tagNotActive", business: await businessJSON(client, stand.business_id) };
             }
-            if (stand.status === "disabled") return { outcome: "tagDisabled", business: await businessJSON(client, stand.business_id) };
+            if (stand.status === "disabled") {
+                // The owner is turning it back on: this tap, newer than any link read while it was off
+                // (the update above just made those old), switches it on instead of stamping.
+                if (stand.rearm_until && stand.rearm_until > now) {
+                    await client.query("UPDATE readers SET status = 'active', rearm_until = NULL WHERE id = $1", [stand.id]);
+                    return { outcome: "standLinked", business: await businessJSON(client, stand.business_id) };
+                }
+                return { outcome: "tagDisabled", business: await businessJSON(client, stand.business_id) };
+            }
 
             let session = existing;
             if (!session) {
@@ -640,6 +673,7 @@ export async function webRoutes(app: FastifyInstance, options: WebOptions) {
             }
             const customerId = session.customer_id;
             stamped = customerId;
+            owner = customerId;
             // Serializes this customer's taps, so two at once can't both open or roll over a card.
             await client.query("SELECT 1 FROM customers WHERE id = $1 FOR UPDATE", [customerId]);
             const identity = identityOf(session);
@@ -778,7 +812,7 @@ export async function webRoutes(app: FastifyInstance, options: WebOptions) {
     app.get<{ Params: { file: string } }>("/wallet/:file", async (request, reply) => {
         const serial = /^([0-9a-f-]{36})\.pkpass$/i.exec(request.params.file)?.[1];
         const session = wallet && serial ? await loadSession(pool, request) : undefined;
-        const pass = session ? await wallet!.render({ serial: serial!, customerId: session.customer_id }) : undefined;
+        const pass = session ? await wallet!.render(serial!, session.customer_id) : undefined;
         if (!pass) throw notFound("No Wallet card here.");
         return reply
             .header("content-type", "application/vnd.apple.pkpass")
@@ -925,15 +959,15 @@ export async function webRoutes(app: FastifyInstance, options: WebOptions) {
                     email: session.pending_email ?? undefined,
                     maskedPhone: method === "phone" ? (session.pending_masked ?? undefined) : undefined,
                 });
-                // Merged stamps change the account's passes.
+                // Merged stamps change the account's passes, including any that just moved to it.
                 if (wallet) {
                     const account = await client.query<{ customer_id: string }>("SELECT customer_id FROM web_sessions WHERE id = $1", [session.id]);
-                    await wallet.enqueue(client, [account.rows[0]!.customer_id]);
+                    await wallet.markChanged(client, { customerIds: [account.rows[0]!.customer_id] });
                 }
                 return signedIn;
             });
             if (!outcome) throw invalidCode();
-            if (wallet) void wallet.flush();
+            if (wallet) void wallet.kick();
             return outcome;
         });
     }
@@ -967,7 +1001,8 @@ export async function webRoutes(app: FastifyInstance, options: WebOptions) {
             await client.query("UPDATE auth_refresh_tokens SET revoked_at = now() WHERE audience = 'customer' AND subject = $1 AND revoked_at IS NULL", [
                 session.subject,
             ]);
-            // Cascades to its cards, punches, rewards, redeem windows, and every browser signed in to it.
+            // Cascades to its cards, punches, rewards, redeem windows, every browser signed in to it, and
+            // its Wallet passes: a pass still on a phone stops updating (Wallet keeps showing its last state).
             await client.query("DELETE FROM customers WHERE id = $1", [session.customer_id]);
         });
         clearCookie(reply);

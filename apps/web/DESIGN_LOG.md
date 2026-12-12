@@ -10,6 +10,7 @@ shared from its Share menu).
 
 | Version | Date | What changed | Why |
 | --- | --- | --- | --- |
+| [v4.7](#v47-a-stand-comes-back-with-a-tap) | 2026-12-12 | Turn back on no longer switches a stand on straight away: the row says "Hold your phone on it to turn it back on" with Cancel, and the stand works again after a tap on it within 2 minutes. Keyboard focus stays on the stand's button through every change | Code review: someone holding a lost stand could read links without sending them, and they would all stamp once it was turned back on |
 | [v4.6](#v46-turn-a-stand-back-on) | 2026-12-01 | A turned-off stand has Turn back on on the Stands page; it stamps again straight away. Turning off still asks first, and now says you can undo it | Yemi: turning off was for good, with no way back for a stand that turns up again |
 | [v4.5](#v45-the-stamp-stage) | 2026-11-22 | A tap opens on a stage: the page steps back, the real card comes in zoomed on its empty slot and the stamp strikes big; the camera pulls back to the whole card with "Stamp 4 of 8" under it; the card glides into its place as the page fades in. A tap skips ahead | Feedback: on the card alone it was easy to miss; a first-time diner who just tapped expects something that grabs them |
 | [v4.4](#v44-one-gesture-on-the-card) | 2026-11-22 | The separate stamp page is gone. The stamp lands on the card itself as one gesture: its face appears above the slot, strikes, squashes a little and lifts; the ink stays put; the card gives; the count turns over. Full card: a ripple, a light lift, flecks in the place's ink. Ivory accent; badges in the place's ink; no green outline or accent ring | Feedback: the stamp page felt forced, transitions "0/10", everything boxy; orange read as Claude's colours; green clashed |
@@ -42,6 +43,23 @@ shared from its Share menu).
 | [v1](#v1-paper-card) | 2026-11-11 | First build: punch card matching the iOS app, every tap and error state, redeem and staff screens | First version |
 
 ---
+
+## v4.7: a stand comes back with a tap
+
+**Why:** a code review of the website PR found a hole in v4.6. Taps only use up a link when they
+reach the server, so someone holding a lost stand can read many links with any NFC app and keep
+them. When the owner turned the stand back on, every kept link would stamp. v4.6 said turning back
+on "can't hurt anyone"; it could.
+
+**What changed:** Turn back on (`POST /v1/partner/stands/{standId}/turn-on`) now opens a 2-minute
+window, like linking a stand. The row reads "Hold your phone on it to turn it back on" with Cancel,
+and the page checks every 2 seconds. The owner's tap on the stand switches it on (the tap page says
+"Stand linked" and nothing is stamped). That tap's counter is newer than any link read before it,
+so kept links are already used. After 2 minutes, or Cancel, the stand stays off. Keyboard focus now
+stays on the stand's button after each change, including after the turn-off sheet closes.
+
+![Waiting for the owner's tap](docs/iterations/v4.7-waiting-for-tap.jpg)
+![Back on after the tap](docs/iterations/v4.7-back-on.jpg)
 
 ## v4.6: turn a stand back on
 

@@ -79,6 +79,8 @@ export interface Stand {
   status: 'active' | 'disabled';
   linkedAt: string;
   lastTapAt: string | null;
+  /** Turned off, and waiting until then for a tap on it to turn it back on. Null otherwise. */
+  turningOnUntil: string | null;
 }
 
 /** GET /v1/partner/stands and every stand change. `pairing` is open while the owner links a stand. */

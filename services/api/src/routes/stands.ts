@@ -44,9 +44,10 @@ export async function standsJSON(db: pg.Pool | pg.PoolClient, businessId: string
         status: "active" | "disabled";
         activated_at: Date;
         last_tap_at: Date | null;
+        rearm_until: Date | null;
         pairing_expires_at: Date | null;
     }>(
-        `SELECT r.id, r.label, r.status, r.activated_at, r.last_tap_at, b.pairing_expires_at
+        `SELECT r.id, r.label, r.status, r.activated_at, r.last_tap_at, r.rearm_until, b.pairing_expires_at
          FROM businesses b LEFT JOIN readers r ON r.business_id = b.id AND r.kind = 'stand' AND r.status <> 'allocated'
          WHERE b.id = $1
          ORDER BY r.activated_at, r.id`,
@@ -62,6 +63,8 @@ export async function standsJSON(db: pg.Pool | pg.PoolClient, businessId: string
                 status: row.status,
                 linkedAt: row.activated_at.toISOString(),
                 lastTapAt: row.last_tap_at?.toISOString() ?? null,
+                // Turned off, and waiting for a tap to turn it back on until then.
+                turningOnUntil: row.status === "disabled" && row.rearm_until && row.rearm_until > now ? row.rearm_until.toISOString() : null,
             })),
         pairing: expires && expires > now ? { expiresAt: expires.toISOString() } : null,
     };
@@ -95,20 +98,23 @@ export async function standsRoutes(app: FastifyInstance, options: { pool: pg.Poo
         return standsJSON(pool, business.id);
     });
 
-    // Turning off (lost, stolen, broken) makes its taps answer tagDisabled; turning back on (it turned
-    // up again) makes them stamp. Taps while off still move the counter, so no link read while it was
-    // off works afterwards. Only the owner's own linked stands.
+    // Turning off (lost, stolen, broken) makes its taps answer tagDisabled. Taps while off still move
+    // the counter, but someone holding the stand could read links without sending them, so turning
+    // it back on doesn't simply switch it on: it opens a 2-minute window (like linking), and the stand
+    // works again only after a tap on it inside that window. That tap is newer than any link read
+    // before it, so those links are already used. revoked_at keeps when it was last turned off.
+    // Only the owner's own linked stands.
     const setStand = (status: "active" | "disabled") => async (request: { subject: string; params: { standId: string } }) => {
         const business = await requireBusiness(pool, request.subject);
         const { standId } = request.params;
         if (!UUID.test(standId)) throw standNotFound();
         const updated = await pool.query(
             status === "disabled"
-                ? `UPDATE readers SET status = 'disabled', revoked_at = COALESCE(revoked_at, now())
+                ? `UPDATE readers SET status = 'disabled', revoked_at = now(), rearm_until = NULL
                    WHERE id = $1 AND business_id = $2 AND kind = 'stand' AND status <> 'allocated'`
-                : `UPDATE readers SET status = 'active', revoked_at = NULL
+                : `UPDATE readers SET rearm_until = CASE WHEN status = 'disabled' THEN now() + make_interval(secs => $3) END
                    WHERE id = $1 AND business_id = $2 AND kind = 'stand' AND status <> 'allocated'`,
-            [standId.toLowerCase(), business.id],
+            status === "disabled" ? [standId.toLowerCase(), business.id] : [standId.toLowerCase(), business.id, PAIRING_SECONDS],
         );
         if (updated.rowCount !== 1) throw standNotFound();
         return standsJSON(pool, business.id);

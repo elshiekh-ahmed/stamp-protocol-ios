@@ -329,7 +329,7 @@ All routes are versioned under `/v1` and use JSON over HTTPS with UTC ISO 8601 t
 | GET | `/v1/partner/stands` | `{ stands, pairing }`: linked counter stands and the open pairing window ([web-connect.md](web-connect.md)) |
 | POST, DELETE | `/v1/partner/stands/pairing` | Open a 2-minute window to link a stand (`409 noLiveProgram` before a card is published), or close it |
 | POST | `/v1/partner/stands/{standId}/turn-off` | Turn a stand off; its taps answer `tagDisabled` |
-| POST | `/v1/partner/stands/{standId}/turn-on` | Turn it back on; its taps stamp again |
+| POST | `/v1/partner/stands/{standId}/turn-on` | Turn it back on: opens a 2-minute window, and a tap on the stand inside it switches it on (answers `standLinked`, stamps nothing) |
 | GET | `/v1/partner/activity?from&to` | A day's stamps and rewards used (`first`, `stamp`, `earned`, `used`), newest first, at most 50. Never says who |
 | POST | `/v1/partner/rewards/{rewardId}/redeem` | Mark a presented reward redeemed (see open decision 1) |
 

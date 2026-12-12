@@ -21,7 +21,7 @@ The owner (Yesake, GitHub `Yesaket`) is not deeply technical. Explain things in 
 - `apps/web/`: Vite web page for diners (teammates' work).
 - `services/api/`: the shared **Node** API (Fastify, TypeScript): sign-in (Apple, Google, one-time codes), places, partner routes, images.
   - It also holds the **Node reference implementation of NFC/Wallet** in `src/native/` (plus `support.mjs`, `wallet.mjs`). Docs: `native-nfc.md`.
-  - `db/migrations/` is the **single source of SQL** for every service. Add new numbered files (next is `0007_…`); never edit or rename an applied one.
+  - `db/migrations/` is the **single source of SQL** for every service. Add new numbered files (next is `0011_…`); never edit or rename an applied one.
 - `services/api-dotnet/`: the **ASP.NET Core (.NET 10) NFC/Wallet api**. This is what `infra/deploy.sh` deploys as `joeyy-api` (image `joeyy-api-dotnet`).
   - Same routes, responses, env vars and SQL as the Node `src/native`; 31 xUnit tests; it was checked against Node with a 47-request side-by-side comparison.
   - Not ported (Node only): sign-in, partner routes, images. See `services/api-dotnet/README.md`.

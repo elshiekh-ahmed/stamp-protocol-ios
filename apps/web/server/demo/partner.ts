@@ -40,7 +40,18 @@ export function registerPartners() {
     const { id, name, location } = partner.business;
     const { coverKey: _noUploadsInDemo, coverURL: _none, ...theme } = partner.program.theme;
     BUSINESSES[id] = { business: { id, name, location }, program: { ...partner.program, theme } };
-    for (const stand of partner.stands) TAGS[stand.tagKey] = { businessId: id, status: stand.status };
+    for (const stand of partner.stands) {
+      TAGS[stand.tagKey] = {
+        businessId: id,
+        status: stand.status,
+        turnOnBy: stand.turnOnBy,
+        turnOn: () => {
+          stand.status = 'active';
+          stand.turnOnBy = undefined;
+          registerPartners();
+        },
+      };
+    }
   }
 }
 
@@ -216,7 +227,11 @@ export function stands(partner: Partner): Stands {
   business(partner);
   const open = partner.pairingUntil && partner.pairingUntil > Date.now();
   return {
-    stands: partner.stands.map(({ tagKey, ...stand }) => ({ ...stand, lastTapAt: lastTap(tagKey) })),
+    stands: partner.stands.map(({ tagKey, turnOnBy, ...stand }) => ({
+      ...stand,
+      lastTapAt: lastTap(tagKey),
+      turningOnUntil: stand.status === 'disabled' && turnOnBy && turnOnBy > Date.now() ? new Date(turnOnBy).toISOString() : null,
+    })),
     pairing: open ? { expiresAt: new Date(partner.pairingUntil!).toISOString() } : null,
   };
 }
@@ -234,20 +249,37 @@ export function cancelPairing(partner: Partner) {
   return stands(partner);
 }
 
+/**
+ * Turning off is immediate. Turning back on, as on the real API, only opens a 2-minute window: the
+ * stand works again after a tap on it inside it, which is newer than any link read while it was off.
+ */
 export function setStand(partner: Partner, standId: string, status: 'active' | 'disabled') {
   const stand = partner.stands.find((item) => item.standId === standId);
   if (!stand) throw new PartnerError(404, 'standNotFound', 'No such stand.');
-  stand.status = status;
+  if (status === 'disabled') {
+    stand.status = 'disabled';
+    stand.turnOnBy = undefined;
+  } else if (stand.status === 'disabled') {
+    stand.turnOnBy = Date.now() + PAIRING_MS;
+  }
   registerPartners();
   return stands(partner);
 }
 
 /**
- * POST /v1/dev/stands/touch: the owner's phone touching a new stand from their kit while pairing is
- * open. On the real API a stand allocated at packing is activated by its first tap in the window.
+ * POST /v1/dev/stands/touch: the owner's phone touching a stand. A stand waiting to be turned back
+ * on is switched on; otherwise, while pairing is open, a new stand from their kit is linked. On the
+ * real API a stand allocated at packing is activated by its first tap in the window.
  */
 export function touchStand(partner: Partner) {
   const owned = business(partner);
+  const waiting = partner.stands.find((stand) => stand.status === 'disabled' && stand.turnOnBy && stand.turnOnBy > Date.now());
+  if (waiting) {
+    waiting.status = 'active';
+    waiting.turnOnBy = undefined;
+    registerPartners();
+    return { tagUid: waiting.tagKey };
+  }
   if (!partner.pairingUntil || partner.pairingUntil < Date.now()) {
     throw new PartnerError(409, 'pairingClosed', 'Open pairing first.');
   }

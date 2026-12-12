@@ -60,9 +60,10 @@ export function buildApp({
         genReqId: () => crypto.randomUUID(),
         requestIdHeader: false,
         bodyLimit: 64 * 1024,
-        // Wallet path parameters contain device identifiers. Never emit raw access URLs.
+        // Wallet path parameters contain device identifiers and pass serials. Never emit raw access URLs.
         logController: new LogController({
-            disableRequestLogging: (request) => request.url.startsWith("/wallet/") || request.url.startsWith("/api/v1/"),
+            disableRequestLogging: (request) =>
+                ["/wallet/", "/api/v1/", "/v1/web/passkit/", "/v1/web/wallet/"].some((prefix) => request.url.startsWith(prefix)),
         }),
     });
 
@@ -125,7 +126,7 @@ export function buildApp({
             return signIn.signer.jwks;
         });
     }
-    app.register(partnerRoutes, { prefix: "/v1/partner", pool, auth, images });
+    app.register(partnerRoutes, { prefix: "/v1/partner", pool, auth, images, wallet });
     app.register(placesRoutes, { prefix: "/v1/places", pool, images });
     app.register(webRoutes, { prefix: "/v1/web", pool, images, tags, signIn, secureCookie, origins: webOrigins, claimUnknownStands: dev, wallet });
     if (wallet) app.register(passkitRoutes, { prefix: "/v1/web/passkit", wallet });
@@ -133,5 +134,7 @@ export function buildApp({
     if (images.routes) app.register(images.routes);
     if (native) app.register(nativeRoutes, native);
 
+    // The Wallet worker logs through the app, like everything else.
+    if (wallet) wallet.logger = app.log;
     return app;
 }

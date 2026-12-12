@@ -65,7 +65,7 @@ sent by the client.
 
 | Method | Route | Purpose |
 | --- | --- | --- |
-| POST | `/v1/web/taps` | Verify `picc` + `cmac` (+ `enc` when the stand mirrors it), find or create the customer, apply the card lifecycle (backend-spec §4) or an open redeem window. Optional `requestId` (a UUID the page makes once per link): resending the same ID and link returns the first answer, with a cookie for that card if the browser has none and the card has no account; the same ID with another link is `409 requestIdReused` |
+| POST | `/v1/web/taps` | Verify `picc` + `cmac` (+ `enc` when the stand mirrors it), find or create the customer, apply the card lifecycle (backend-spec §4) or an open redeem window. Optional `requestId` (a UUID the page makes once per link): resending the same ID and link returns the first answer to the browser it was for. A browser with no cookie gets it too, with a cookie for that card, within 10 minutes and only if the card has no account (the first answer was lost). Any other browser gets `{ outcome: "replayed" }`. The same ID with another link is `409 requestIdReused`. Keep the ID secret, like the link |
 | GET | `/v1/web/me/cards` | `{ identity, cards: CardState[] }` |
 | GET | `/v1/web/me/cards/{businessId}` | One `CardState`; `404` if this diner has no card there |
 | PUT | `/v1/web/me/cards/order` | Body `{ businessIds: string[] }`, the diner's chosen card order. `204`. Saved on the account, so it follows sign-in; unknown or missing IDs fall back to most recent visit |
@@ -290,11 +290,15 @@ add a pass that names an `http://` service ("Safari cannot download this file"),
 has Settings → Developer → Allow HTTP Services on. The demo therefore includes it only over HTTPS,
 or over `http://` when started with `WALLET_HTTP_SERVICES=1`. Production must serve it over HTTPS.
 
-**The real API** (`services/api/src/wallet`, migration `0008_web_wallet`) runs the same loop under
+**The real API** (`services/api/src/wallet`, migrations `0008`–`0010`) runs the same loop under
 `/v1/web/passkit` instead of `/passkit`, with the same pass art. It is on when `WALLET_PASS_TYPE_ID`
 and the other `WALLET_*` settings are set (services/api/.env.example). It downloads the pass from
-`GET /v1/web/wallet/{serial}.pkpass`, checked against the browser's session cookie. Pushes are queued in the same transaction as the stamp (`web_wallet_jobs`) and a worker retries them
-with backoff until Apple accepts them; "changed since" uses a change tag, not a time. Pass links
+`GET /v1/web/wallet/{serial}.pkpass` on the API's own address, checked against the browser's session cookie. A stamp,
+redemption, sign-in or business edit only marks the diner's passes (`web_wallet_dirty`) in its own
+transaction; a worker then works out which passes changed, queues their pushes (`web_wallet_jobs`)
+and sends them with no database lock held while Apple answers, retrying with backoff until Apple
+accepts them. A slow Apple never holds up a stamp. "Changed since" uses a change tag, not a time;
+Last-Modified moves on by at least a second per change, and an ETag is sent too. Pass links
 (`/w/{token}`) aren't in the real API yet, so its pass's back links to `/c?open={businessId}` instead.
 
 Not done yet: a QR code on the pass for staff to scan, and lock-screen suggestions near the

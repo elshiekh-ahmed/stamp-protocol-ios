@@ -74,7 +74,8 @@ export interface Partner {
   business?: PartnerBusiness;
   /** The live version, as GET /v1/partner/program answers it. */
   program?: ApiProgram;
-  stands: (Omit<Stand, 'lastTapAt'> & { tagKey: string })[];
+  /** turnOnBy: the end of the window for the tap that turns a stand back on (ms). */
+  stands: (Omit<Stand, 'lastTapAt' | 'turningOnUntil'> & { tagKey: string; turnOnBy?: number })[];
   pairingUntil?: number;
 }
 

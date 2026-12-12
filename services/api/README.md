@@ -26,9 +26,9 @@ The partner MVP diagram's three flows, plus images and notifications:
 | `POST /v1/partner/program/versions` | Publish: validates, inserts an immutable version (with its cover), moves the live pointer and zero-punch cards in one transaction; `409 unchangedProgram`. Optional `minMinutesBetweenStamps` (1–1440), the business's own repeat-stamp limit |
 | `GET /v1/partner/dashboard?from&to` | Section 8.4 counts, including `rewardsWaiting` and `customersWithStackedRewards` |
 | `GET /v1/partner/notifications?after&limit` | Newest first, cursor paged. Stand taps write `card.rolledOver` and `reward.waiting` (`{ rewardsWaiting }`) |
-| `GET /v1/partner/stands` | `{ stands, pairing }`: linked stands (`standId`, `label`, `status`, `linkedAt`, `lastTapAt`) and the open pairing window (`{ expiresAt }` or `null`) |
+| `GET /v1/partner/stands` | `{ stands, pairing }`: linked stands (`standId`, `label`, `status`, `linkedAt`, `lastTapAt`, `turningOnUntil`) and the open pairing window (`{ expiresAt }` or `null`) |
 | `POST`, `DELETE /v1/partner/stands/pairing` | Opens a 2-minute window (`409 noLiveProgram` before a card is published) or closes it. Same shape |
-| `POST /v1/partner/stands/{standId}/turn-off`, `/turn-on` | Off: its taps answer `tagDisabled`. On: they stamp again. Same shape; `404 standNotFound` |
+| `POST /v1/partner/stands/{standId}/turn-off`, `/turn-on` | Off: its taps answer `tagDisabled`. On: opens a 2-minute window (`turningOnUntil`); the next tap on the stand inside it switches it on (answers `standLinked`, stamps nothing), so links read while it was off and never sent are already used. Off again cancels the window. Same shape; `404 standNotFound` |
 | `GET /v1/partner/activity?from&to` | `{ activity: [{ kind, at, punches }] }`: `first`, `stamp`, `earned`, `used`; newest first, at most 50, half-open range. Never says who |
 | `GET /v1/places` | No sign-in needed. The Discover list: businesses with a published card and at least one linked stand, newest first, at most 50. `{ places }`, as search |
 | `GET /v1/places?query=` | No sign-in needed. Search places by name (case-insensitive, names starting with the query first) or exact client ID; at most 20, only businesses with a published card |
@@ -190,6 +190,7 @@ next number instead.
 | `0007_web` | Stands as `readers` with `kind = 'stand'` (`tag_uid`, `status`, `last_counter`, `activated_at`, `last_tap_at`), a business's pairing window, `program_versions.min_minutes_between_stamps`, `customers.display_name` and `card_order`, `web_sessions`, and `redeem_intents` |
 | `0008_web_wallet` | `web_wallet_passes` (one Apple Wallet pass per diner and business, with its secret and what it last showed) and `web_wallet_registrations` (the devices Wallet registered for that pass's updates) |
 | `0009_web_reliability` | `web_wallet_passes.change_tag` and `web_wallet_jobs` (Wallet pushes saved with the stamp and retried until Apple accepts them), and `web_tap_requests` (a tap's answer by request ID, kept two days, so a resent tap gets its first answer) |
+| `0010_web_wallet_worker` | `web_wallet_dirty` (passes a tap, sign-in or business edit may have changed; the worker works out the rest, so taps never wait on Wallet), `web_wallet_devices` (one push token per device), `web_wallet_passes.superseded` (a guest pass kept, and still updating, after its card moved into an account that had its own), and `readers.rearm_until` (turning a stand back on waits for a tap) |
 
 To check what's applied:
 

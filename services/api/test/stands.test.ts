@@ -57,7 +57,7 @@ describe("stands", () => {
         assert.equal(stand.status, "active");
         assert.ok(Date.parse(stand.linkedAt) > Date.now() - 60_000);
         assert.ok(stand.lastTapAt);
-        assert.deepEqual(Object.keys(stand).sort(), ["label", "lastTapAt", "linkedAt", "standId", "status"]);
+        assert.deepEqual(Object.keys(stand).sort(), ["label", "lastTapAt", "linkedAt", "standId", "status", "turningOnUntil"]);
 
         // From now on it stamps.
         assert.equal((await new Browser(ctx).tap(tagUid, next())).body.outcome, "stamped");
@@ -91,16 +91,51 @@ describe("stands", () => {
         // Turning off twice is harmless.
         assert.equal((await asPartner(ctx, "owner-turn", "POST", `/v1/partner/stands/${standId}/turn-off`)).status, 200);
 
-        // Turning it back on: same scoping, then it stamps again, and a link read while it was off stays used.
+        // Turning it back on: same scoping, and a link read while it was off (and sent) stays used.
         assert.equal((await asPartner(ctx, "owner-other", "POST", `/v1/partner/stands/${standId}/turn-on`)).status, 404);
         const readWhileOff = next();
         assert.equal((await new Browser(ctx).tap(tagUid, readWhileOff)).body.outcome, "tagDisabled");
         const on = await asPartner(ctx, "owner-turn", "POST", `/v1/partner/stands/${standId}/turn-on`);
         assert.equal(on.status, 200);
-        assert.equal(on.body.stands[0].status, "active");
+        // It isn't on yet: it waits for a tap on the stand.
+        assert.equal(on.body.stands[0].status, "disabled");
+        assert.ok(Date.parse(on.body.stands[0].turningOnUntil) > Date.now());
         assert.equal((await new Browser(ctx).tap(tagUid, readWhileOff)).body.outcome, "replayed");
+        const owner = await new Browser(ctx).tap(tagUid, next());
+        assert.equal(owner.body.outcome, "standLinked", "the tap turns it on and stamps nothing");
+        const after = (await asPartner(ctx, "owner-turn", "GET", "/v1/partner/stands")).body.stands[0];
+        assert.equal(after.status, "active");
+        assert.equal(after.turningOnUntil, null);
         assert.equal((await new Browser(ctx).tap(tagUid, next())).body.outcome, "stamped");
-        assert.equal((await asPartner(ctx, "owner-turn", "POST", `/v1/partner/stands/${standId}/turn-on`)).status, 200);
+        // Turning on a stand that's on changes nothing.
+        assert.equal((await asPartner(ctx, "owner-turn", "POST", `/v1/partner/stands/${standId}/turn-on`)).body.stands[0].turningOnUntil, null);
+    });
+
+    test("a stand turned back on ignores links read while it was off but never sent", async () => {
+        const { tagUid } = await businessWithStand(ctx, "owner-stolen");
+        const standId = (await asPartner(ctx, "owner-stolen", "GET", "/v1/partner/stands")).body.stands[0].standId;
+        await asPartner(ctx, "owner-stolen", "POST", `/v1/partner/stands/${standId}/turn-off`);
+        // Someone holding the stand reads three links with an NFC app and keeps them.
+        const kept = [next(), next(), next()];
+        // The stand is found; the owner turns it back on and taps it.
+        await asPartner(ctx, "owner-stolen", "POST", `/v1/partner/stands/${standId}/turn-on`);
+        assert.equal((await new Browser(ctx).tap(tagUid, next())).body.outcome, "standLinked");
+        // Every kept link is older than that tap, so none stamps.
+        for (const counter of kept) assert.equal((await new Browser(ctx).tap(tagUid, counter)).body.outcome, "replayed");
+    });
+
+    test("the window to turn a stand back on closes after 2 minutes, and a tap after it stamps nothing", async () => {
+        const { tagUid } = await businessWithStand(ctx, "owner-late");
+        const standId = (await asPartner(ctx, "owner-late", "GET", "/v1/partner/stands")).body.stands[0].standId;
+        await asPartner(ctx, "owner-late", "POST", `/v1/partner/stands/${standId}/turn-off`);
+        await asPartner(ctx, "owner-late", "POST", `/v1/partner/stands/${standId}/turn-on`);
+        await ctx.pool.query("UPDATE readers SET rearm_until = now() - interval '1 second' WHERE id = $1", [standId]);
+        assert.equal((await asPartner(ctx, "owner-late", "GET", "/v1/partner/stands")).body.stands[0].turningOnUntil, null);
+        assert.equal((await new Browser(ctx).tap(tagUid, next())).body.outcome, "tagDisabled");
+        // Turning it off again cancels a window still open.
+        await asPartner(ctx, "owner-late", "POST", `/v1/partner/stands/${standId}/turn-on`);
+        await asPartner(ctx, "owner-late", "POST", `/v1/partner/stands/${standId}/turn-off`);
+        assert.equal((await new Browser(ctx).tap(tagUid, next())).body.outcome, "tagDisabled");
     });
 
     test("later stands are numbered", async () => {

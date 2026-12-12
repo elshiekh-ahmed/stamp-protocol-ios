@@ -31,15 +31,29 @@ const on = (method: string, pattern: RegExp, handler: Handler, slow = true) => r
 
 // ---------- The backend contract ----------
 
-// A resent tap with the same request ID and link gets its first answer, as on the real server.
-const tapAnswers = new Map<string, { link: string; answer: unknown }>();
+// A resent tap with the same request ID and link gets its first answer, as on the real server: only
+// in the browser it was for (anyone else hears "replayed"), an ID can't be reused for another link,
+// and old IDs are forgotten.
+const TAP_ANSWERS_KEPT = 500;
+const tapAnswers = new Map<string, { link: string; customerId: string; answer: unknown }>();
 on('POST', /^\/v1\/web\/taps$/, ({ device, body }) => {
-  const link = `${String(body.picc ?? '')}|${String(body.cmac ?? '')}`;
+  const link = JSON.stringify([body.picc ?? '', body.cmac ?? '', body.enc || null]);
   const requestId = typeof body.requestId === 'string' ? body.requestId : '';
+  if (requestId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requestId)) {
+    return new Answer(400, { error: 'invalidRequestId', code: 'invalidRequestId', message: 'requestId must be a UUID.' });
+  }
   const first = requestId ? tapAnswers.get(requestId) : undefined;
-  if (first && first.link === link) return first.answer;
+  if (first) {
+    if (first.link !== link) {
+      return new Answer(409, { error: 'requestIdReused', code: 'requestIdReused', message: 'This request ID was already used for another tap.' });
+    }
+    return first.customerId === device.customerId ? first.answer : { outcome: 'replayed' };
+  }
   const answer = service.tap(device, String(body.picc ?? ''), String(body.cmac ?? ''));
-  if (requestId) tapAnswers.set(requestId, { link, answer });
+  if (requestId) {
+    tapAnswers.set(requestId, { link, customerId: device.customerId, answer });
+    if (tapAnswers.size > TAP_ANSWERS_KEPT) tapAnswers.delete(tapAnswers.keys().next().value!);
+  }
   return answer;
 });
 on('GET', /^\/v1\/web\/me\/cards$/, ({ device }) => service.myCards(device));

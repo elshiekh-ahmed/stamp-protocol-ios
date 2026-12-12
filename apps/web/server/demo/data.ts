@@ -12,6 +12,10 @@ interface DemoTag {
   businessId: string;
   /** allocated: shipped but not set up yet. disabled: lost, stolen or replaced. */
   status: 'active' | 'allocated' | 'disabled';
+  /** A disabled stand being turned back on: a tap before this time (ms) switches it on. */
+  turnOnBy?: number;
+  /** Switches the stand on, for that tap. */
+  turnOn?: () => void;
 }
 
 export const BUSINESSES: Record<string, DemoBusiness> = {

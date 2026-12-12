@@ -3,12 +3,12 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { after, before, describe, test } from "node:test";
+import { after, before, beforeEach, describe, test } from "node:test";
 import { buildApp } from "../src/app.ts";
 import { tagVerifier } from "../src/tags.ts";
-import { walletFromEnv, type WalletConfig } from "../src/wallet/pass.ts";
+import { walletFromEnv, type PushResult, type WalletConfig } from "../src/wallet/pass.ts";
 import { WebWallet } from "../src/wallet/service.ts";
-import { Browser, businessWithStand, setUp, TEST_WEB_ORIGIN, type TestContext } from "./helpers.ts";
+import { asPartner, Browser, businessWithStand, setUp, TEST_WEB_ORIGIN, type TestContext } from "./helpers.ts";
 
 // Apple Wallet passes for the website's cards (/v1/web/cards/:id/wallet, /v1/web/passkit).
 // A self-signed certificate stands in for Apple's: it signs passes the same way.
@@ -17,9 +17,19 @@ const PASS_TYPE = "pass.com.joeyy.test";
 let ctx: TestContext;
 let walletCtx: TestContext;
 let wallet: WebWallet;
+let config: WalletConfig;
 let pem: { cert: string; key: string };
 const pushes: string[] = [];
-let pushStatus = 200;
+let pushStatus: PushResult = { status: 200 };
+/** What a push does; tests swap it to make Apple slow or picky. */
+let pushWith: (token: string) => Promise<PushResult> = async (token) => {
+    pushes.push(token);
+    return pushStatus;
+};
+const quiet = { warn: () => {}, error: () => {} };
+
+/** A push token as Apple makes them: hex. */
+const token = (n: number) => n.toString(16).padStart(64, "a");
 
 function selfSigned() {
     const dir = mkdtempSync(path.join(tmpdir(), "joeyy-wallet-"));
@@ -44,14 +54,8 @@ const env = (overrides: Record<string, string | undefined> = {}) => ({
 before(async () => {
     pem = selfSigned();
     ctx = await setUp();
-    const config = walletFromEnv(env()) as WalletConfig;
-    wallet = new WebWallet(ctx.pool, config, {
-        push: async (token) => {
-            pushes.push(token);
-            return { status: pushStatus };
-        },
-        log: () => {},
-    });
+    config = walletFromEnv(env()) as WalletConfig;
+    wallet = new WebWallet(ctx.pool, config, { push: (pushToken) => pushWith(pushToken), logger: quiet });
     const app = buildApp({
         pool: ctx.pool,
         auth: ctx.signer.config,
@@ -63,20 +67,55 @@ before(async () => {
         wallet,
     });
     await app.ready();
+    wallet.logger = quiet;
     walletCtx = { ...ctx, app };
 });
 after(async () => {
+    await wallet?.idle();
     await walletCtx?.app.close();
     await ctx?.close();
+});
+beforeEach(async () => {
+    await wallet.idle();
+    pushStatus = { status: 200 };
+    pushWith = async (pushToken) => {
+        pushes.push(pushToken);
+        return pushStatus;
+    };
 });
 
 let counter = 100;
 const next = () => ++counter;
 
-/** Waits for the pushes a tap sends after it answers. */
-async function pushed(count: number) {
-    for (let i = 0; i < 100 && pushes.length < count; i++) await new Promise((done) => setTimeout(done, 20));
-    return pushes.length;
+/** Lets the worker finish everything a request started. */
+async function settle() {
+    await wallet.idle();
+    await wallet.kick();
+}
+
+const apple = (method: "GET" | "POST" | "DELETE", route: string, secret: string, body?: object, headers: Record<string, string> = {}) =>
+    walletCtx.app.inject({
+        method,
+        url: `/v1/web/passkit/v1${route}`,
+        headers: { authorization: `ApplePass ${secret}`, ...headers },
+        ...(body ? { payload: body } : {}),
+    });
+
+/** Downloads a pass the way Safari does: a plain GET with the browser's cookie. */
+const downloadPass = (browser: Browser, url: string) => walletCtx.app.inject({ method: "GET", url, headers: { cookie: `joeyy_web=${browser.cookie}` } });
+
+/** A diner with a stamp at a new business, and their pass downloaded. */
+async function dinerWithPass(owner: string) {
+    const { tagUid, businessId } = await businessWithStand(walletCtx, owner, 5);
+    const browser = new Browser(walletCtx);
+    const tapped = await browser.tap(tagUid, next());
+    const url = (await browser.call("POST", `/v1/web/cards/${tapped.body.state.card.cardId}/wallet`, { platform: "apple" })).body.url as string;
+    assert.equal((await downloadPass(browser, url)).statusCode, 200);
+    const serial = url.match(/([0-9a-f-]{36})/)![1]!;
+    const secret = (await walletCtx.pool.query<{ auth_token: string }>("SELECT auth_token FROM web_wallet_passes WHERE serial = $1", [serial])).rows[0]!
+        .auth_token;
+    const register = (device: string, pushToken: string) => apple("POST", `/devices/${device}/registrations/${PASS_TYPE}/${serial}`, secret, { pushToken });
+    return { tagUid, businessId: businessId as string, browser, url, serial, secret, register };
 }
 
 test("Wallet settings: off without a pass type, and all or nothing with one", () => {
@@ -88,6 +127,7 @@ test("Wallet settings: off without a pass type, and all or nothing with one", ()
     const config = walletFromEnv(env())!;
     assert.equal(config.publicBaseURL, "https://joeyy.test");
     assert.ok(config.signerCert.toString().startsWith("-----BEGIN CERTIFICATE"));
+    assert.ok(config.certificateExpires! > new Date());
 });
 
 describe("Apple Wallet", () => {
@@ -100,6 +140,7 @@ describe("Apple Wallet", () => {
     });
 
     test("a diner adds their card, Wallet registers it, and a stamp pushes the update", async () => {
+        pushes.length = 0;
         const { tagUid } = await businessWithStand(walletCtx, "owner-wallet", 5);
         const browser = new Browser(walletCtx);
         const tapped = await browser.tap(tagUid, next());
@@ -120,94 +161,272 @@ describe("Apple Wallet", () => {
         const download = await walletCtx.app.inject({ method: "GET", url, headers: { cookie: `joeyy_web=${browser.cookie}` } });
         assert.equal(download.statusCode, 200);
         assert.equal(download.headers["content-type"], "application/vnd.apple.pkpass");
+        assert.equal(download.headers["cache-control"], "no-store");
         assert.equal(download.rawPayload.subarray(0, 2).toString(), "PK", "a .pkpass is a zip");
 
         const serial = url.match(/([0-9a-f-]{36})/)![1]!;
         const row = await walletCtx.pool.query<{ auth_token: string; shown: string }>("SELECT auth_token, shown FROM web_wallet_passes WHERE serial = $1", [serial]);
-        const { auth_token: token } = row.rows[0]!;
+        const { auth_token: secret } = row.rows[0]!;
         assert.equal(JSON.parse(row.rows[0]!.shown).punches, 1);
-        const apple = (method: "GET" | "POST" | "DELETE", route: string, secret = token, body?: object, headers: Record<string, string> = {}) =>
-            walletCtx.app.inject({
-                method,
-                url: `/v1/web/passkit/v1${route}`,
-                headers: { authorization: `ApplePass ${secret}`, ...headers },
-                ...(body ? { payload: body } : {}),
-            });
 
         // Downloaded but not yet registered: Wallet doesn't update it, and it's current.
         assert.deepEqual((await browser.call("GET", "/v1/web/me/cards")).body.cards[0].walletPass, { outOfDate: false, autoUpdates: false });
 
-        // Wallet registers the device; a wrong secret or pass type is refused.
+        // Wallet registers the device; a wrong secret, pass type or token is refused.
         const registration = `/devices/device-1/registrations/${PASS_TYPE}/${serial}`;
-        assert.equal((await apple("POST", registration, "0".repeat(48), { pushToken: "push-1" })).statusCode, 401);
-        assert.equal((await apple("POST", `/devices/device-1/registrations/pass.other/${serial}`, token, { pushToken: "push-1" })).statusCode, 401);
-        assert.equal((await apple("POST", registration, token, {})).statusCode, 400);
-        assert.equal((await apple("POST", registration, token, { pushToken: "push-1" })).statusCode, 201);
-        assert.equal((await apple("POST", registration, token, { pushToken: "push-1" })).statusCode, 200);
+        assert.equal((await apple("POST", registration, "0".repeat(48), { pushToken: token(1) })).statusCode, 401);
+        assert.equal((await apple("POST", `/devices/device-1/registrations/pass.other/${serial}`, secret, { pushToken: token(1) })).statusCode, 401);
+        assert.equal((await apple("POST", registration, secret, {})).statusCode, 400);
+        assert.equal((await apple("POST", registration, secret, { pushToken: "push-1/../x" })).statusCode, 400, "tokens are hex");
+        assert.equal((await apple("POST", registration, secret, { pushToken: token(1) })).statusCode, 201);
+        assert.equal((await apple("POST", registration, secret, { pushToken: token(1) })).statusCode, 200);
         assert.deepEqual((await browser.call("GET", "/v1/web/me/cards")).body.cards[0].walletPass, { outOfDate: false, autoUpdates: true });
+        await settle();
+        assert.equal(pushes.length, 0, "registering a current pass pushes nothing");
 
-        const list = await apple("GET", `/devices/device-1/registrations/${PASS_TYPE}`);
+        const list = await apple("GET", `/devices/device-1/registrations/${PASS_TYPE}`, secret);
         assert.equal(list.statusCode, 200);
         assert.deepEqual(list.json().serialNumbers, [serial]);
         const since = list.json().lastUpdated as string;
-        assert.equal((await apple("GET", `/devices/device-1/registrations/${PASS_TYPE}?passesUpdatedSince=${since}`)).statusCode, 204);
-        assert.equal((await apple("GET", `/devices/unknown/registrations/${PASS_TYPE}`)).statusCode, 404);
+        assert.equal((await apple("GET", `/devices/device-1/registrations/${PASS_TYPE}?passesUpdatedSince=${since}`, secret)).statusCode, 204);
+        assert.equal((await apple("GET", `/devices/unknown/registrations/${PASS_TYPE}`, secret)).statusCode, 404);
 
         // A stamp changes the pass: one push, then Wallet sees it changed and downloads it.
         await browser.tap(tagUid, next());
-        assert.equal(await pushed(1), 1);
-        assert.deepEqual(pushes, ["push-1"]);
-        await new Promise((done) => setTimeout(done, 5));
-        const changed = await apple("GET", `/devices/device-1/registrations/${PASS_TYPE}?passesUpdatedSince=${since}`);
+        await settle();
+        assert.deepEqual(pushes, [token(1)]);
+        const changed = await apple("GET", `/devices/device-1/registrations/${PASS_TYPE}?passesUpdatedSince=${since}`, secret);
         assert.deepEqual(changed.json().serialNumbers, [serial]);
-        const fresh = await apple("GET", `/passes/${PASS_TYPE}/${serial}`);
+        const fresh = await apple("GET", `/passes/${PASS_TYPE}/${serial}`, secret);
         assert.equal(fresh.statusCode, 200);
         assert.equal(fresh.rawPayload.subarray(0, 2).toString(), "PK");
+        assert.equal(fresh.headers["cache-control"], "no-store");
         const lastModified = fresh.headers["last-modified"] as string;
-        assert.equal((await apple("GET", `/passes/${PASS_TYPE}/${serial}`, token, undefined, { "if-modified-since": lastModified })).statusCode, 304);
+        const etag = fresh.headers.etag as string;
+        assert.equal((await apple("GET", `/passes/${PASS_TYPE}/${serial}`, secret, undefined, { "if-modified-since": lastModified })).statusCode, 304);
+        assert.equal((await apple("GET", `/passes/${PASS_TYPE}/${serial}`, secret, undefined, { "if-none-match": etag })).statusCode, 304);
         assert.equal((await apple("GET", `/passes/${PASS_TYPE}/${serial}`, "f".repeat(48))).statusCode, 401);
 
         // A replay changes nothing on the pass, so nothing is pushed.
         await browser.tap(tagUid, counter);
-        await new Promise((done) => setTimeout(done, 100));
+        await settle();
         assert.equal(pushes.length, 1);
 
         // Apple says the device dropped the pass: it's no longer pushed to.
-        pushStatus = 410;
+        pushStatus = { status: 410 };
         await browser.tap(tagUid, next());
-        assert.equal(await pushed(2), 2);
-        for (let i = 0; i < 50; i++) {
-            const left = await walletCtx.pool.query("SELECT 1 FROM web_wallet_registrations WHERE serial = $1", [serial]);
-            if (left.rowCount === 0) break;
-            await new Promise((done) => setTimeout(done, 20));
-        }
+        await settle();
+        assert.equal(pushes.length, 2);
         assert.equal((await walletCtx.pool.query("SELECT 1 FROM web_wallet_registrations WHERE serial = $1", [serial])).rowCount, 0);
-        pushStatus = 200;
+        assert.equal((await walletCtx.pool.query("SELECT 1 FROM web_wallet_devices WHERE device_id = 'device-1'")).rowCount, 0);
+        pushStatus = { status: 200 };
 
         // A push Apple doesn't accept stays queued, waits, and is sent by a later flush.
-        assert.equal((await apple("POST", registration, token, { pushToken: "push-3" })).statusCode, 201);
-        pushStatus = 503;
+        assert.equal((await apple("POST", registration, secret, { pushToken: token(3) })).statusCode, 201);
+        await settle();
+        pushStatus = { status: 503 };
         await browser.tap(tagUid, next());
-        assert.equal(await pushed(3), 3);
-        let job;
-        for (let i = 0; i < 50; i++) {
-            job = (await walletCtx.pool.query<{ attempts: number; waits: boolean }>(
-                "SELECT attempts, next_attempt > now() AS waits FROM web_wallet_jobs WHERE device_id = 'device-1'",
-            )).rows[0];
-            if (job?.attempts === 1) break;
-            await new Promise((done) => setTimeout(done, 20));
-        }
+        await settle();
+        const job = (await walletCtx.pool.query<{ attempts: number; waits: boolean }>(
+            "SELECT attempts, next_attempt > now() AS waits FROM web_wallet_jobs WHERE device_id = 'device-1'",
+        )).rows[0];
         assert.deepEqual(job, { attempts: 1, waits: true });
         assert.deepEqual(await wallet.flush(), { sent: 0, failed: 0 }, "not due yet");
-        pushStatus = 200;
+        pushStatus = { status: 200 };
         await walletCtx.pool.query("UPDATE web_wallet_jobs SET next_attempt = now() WHERE device_id = 'device-1'");
         assert.deepEqual(await wallet.flush(), { sent: 1, failed: 0 });
-        assert.equal(pushes.at(-1), "push-3");
-        assert.equal((await walletCtx.pool.query("SELECT 1 FROM web_wallet_jobs")).rowCount, 0);
+        assert.equal(pushes.at(-1), token(3));
+        assert.equal((await walletCtx.pool.query("SELECT 1 FROM web_wallet_jobs WHERE device_id = 'device-1'")).rowCount, 0);
 
-        // Wallet's log endpoint takes its reports; unregistering works with the secret.
-        assert.equal((await apple("POST", "/log", token, { logs: ["something"] })).statusCode, 200);
-        assert.equal((await apple("DELETE", registration)).statusCode, 200);
+        // Unregistering works with the secret, and forgets the device once it holds no passes.
+        assert.equal((await apple("DELETE", registration, secret)).statusCode, 200);
         assert.equal((await walletCtx.pool.query("SELECT 1 FROM web_wallet_registrations WHERE serial = $1", [serial])).rowCount, 0);
+        assert.equal((await walletCtx.pool.query("SELECT 1 FROM web_wallet_devices WHERE device_id = 'device-1'")).rowCount, 0);
+    });
+
+    test("a slow or unreachable Apple never holds up stamps", async () => {
+        // Two diners, each with a pass on their own phone.
+        const one = await dinerWithPass("owner-slow-1");
+        const two = await dinerWithPass("owner-slow-2");
+        assert.equal((await one.register("slow-1", token(11))).statusCode, 201);
+        assert.equal((await two.register("slow-2", token(12))).statusCode, 201);
+        await settle();
+
+        // Apple stops answering.
+        let release!: () => void;
+        const stuck = new Promise<void>((done) => (release = done));
+        let waiting = 0;
+        pushWith = async (pushToken) => {
+            waiting++;
+            await stuck;
+            pushes.push(pushToken);
+            return { status: 200 };
+        };
+        try {
+            await one.browser.tap(one.tagUid, next());
+            for (let i = 0; i < 100 && waiting === 0; i++) await new Promise((done) => setTimeout(done, 10));
+            assert.equal(waiting, 1, "a push to Apple is in flight");
+
+            // Meanwhile both diners tap, each answered straight away and stamped.
+            const started = Date.now();
+            assert.equal((await one.browser.tap(one.tagUid, next())).body.outcome, "stamped");
+            assert.equal((await two.browser.tap(two.tagUid, next())).body.outcome, "stamped");
+            // And a burst of other taps, more than the pool's 10 connections, all get answers. (Sent all
+            // at once on one stand they can arrive out of order, making an earlier counter a replay.)
+            const burst = await Promise.all(Array.from({ length: 15 }, () => new Browser(walletCtx).tap(two.tagUid, next())));
+            assert.ok(burst.every((answer) => answer.status === 200 && ["stamped", "replayed"].includes(answer.body.outcome)));
+            assert.ok(Date.now() - started < 2000, `taps took ${Date.now() - started} ms while Apple hung`);
+        } finally {
+            release();
+        }
+        await settle();
+        // Once Apple answers, both phones hear about their stamps.
+        assert.ok(pushes.includes(token(11)));
+        assert.ok(pushes.includes(token(12)));
+        assert.equal((await walletCtx.pool.query("SELECT 1 FROM web_wallet_jobs WHERE device_id IN ('slow-1', 'slow-2')")).rowCount, 0);
+    });
+
+    test("a business renaming itself or changing its card updates passes, never answered with 304", async () => {
+        const diner = await dinerWithPass("owner-rename");
+        assert.equal((await diner.register("rename-1", token(21))).statusCode, 201);
+        await settle();
+        const first = await apple("GET", `/passes/${PASS_TYPE}/${diner.serial}`, diner.secret);
+        const before = first.headers["last-modified"] as string;
+        pushes.length = 0;
+
+        // The owner renames the place: the pass is pushed and downloads again.
+        await asPartner(walletCtx, "owner-rename", "PUT", "/v1/partner/business", { name: "Cafe renamed", location: "Seattle" });
+        await settle();
+        assert.deepEqual(pushes, [token(21)]);
+        const renamed = await apple("GET", `/passes/${PASS_TYPE}/${diner.serial}`, diner.secret, undefined, { "if-modified-since": before });
+        assert.equal(renamed.statusCode, 200);
+        const shown = (await walletCtx.pool.query<{ shown: string }>("SELECT shown FROM web_wallet_passes WHERE serial = $1", [diner.serial])).rows[0]!;
+        assert.equal(JSON.parse(shown.shown).name, "Cafe renamed");
+
+        // Even a change nothing marked (made straight in the database) is noticed when Wallet asks.
+        const marked = renamed.headers["last-modified"] as string;
+        await walletCtx.pool.query("UPDATE businesses SET location = 'Tacoma' WHERE id = $1", [diner.businessId]);
+        assert.equal((await apple("GET", `/passes/${PASS_TYPE}/${diner.serial}`, diner.secret, undefined, { "if-modified-since": marked })).statusCode, 200);
+    });
+
+    test("two changes in the same second still give a newer Last-Modified", async () => {
+        const diner = await dinerWithPass("owner-second");
+        assert.equal((await diner.register("second-1", token(31))).statusCode, 201);
+        await diner.browser.tap(diner.tagUid, next());
+        await settle();
+        const first = (await apple("GET", `/passes/${PASS_TYPE}/${diner.serial}`, diner.secret)).headers["last-modified"] as string;
+        await diner.browser.tap(diner.tagUid, next());
+        await settle();
+        const second = await apple("GET", `/passes/${PASS_TYPE}/${diner.serial}`, diner.secret, undefined, { "if-modified-since": first });
+        assert.equal(second.statusCode, 200);
+        assert.ok(Date.parse(second.headers["last-modified"] as string) > Date.parse(first));
+    });
+
+    test("a stamp between downloading a pass and Wallet registering it still reaches the phone", async () => {
+        const diner = await dinerWithPass("owner-catchup");
+        // Stamped before any device registered: nothing to push to yet.
+        await diner.browser.tap(diner.tagUid, next());
+        await settle();
+        pushes.length = 0;
+        assert.equal((await diner.register("catchup-1", token(41))).statusCode, 201);
+        await settle();
+        assert.deepEqual(pushes, [token(41)], "the new registration gets the change it missed");
+    });
+
+    test("a device's newest push token is used, and a dead token removes the device", async () => {
+        const diner = await dinerWithPass("owner-token");
+        assert.equal((await diner.register("token-1", token(51))).statusCode, 201);
+        assert.equal((await diner.register("token-1", token(52))).statusCode, 200);
+        await settle();
+        pushes.length = 0;
+        await diner.browser.tap(diner.tagUid, next());
+        await settle();
+        assert.deepEqual(pushes, [token(52)]);
+
+        pushStatus = { status: 400, reason: "BadDeviceToken" };
+        await diner.browser.tap(diner.tagUid, next());
+        await settle();
+        assert.equal((await walletCtx.pool.query("SELECT 1 FROM web_wallet_devices WHERE device_id = 'token-1'")).rowCount, 0);
+        assert.equal((await walletCtx.pool.query("SELECT 1 FROM web_wallet_registrations WHERE device_id = 'token-1'")).rowCount, 0);
+    });
+
+    test("two servers flushing at once send each push once", async () => {
+        const diner = await dinerWithPass("owner-twoservers");
+        assert.equal((await diner.register("two-1", token(61))).statusCode, 201);
+        await settle();
+        const other = new WebWallet(walletCtx.pool, config, { push: (pushToken) => pushWith(pushToken), logger: quiet });
+        // Apple is down for the first try, so the job stays queued.
+        pushStatus = { status: 503 };
+        await diner.browser.tap(diner.tagUid, next());
+        await settle();
+        pushStatus = { status: 200 };
+        pushes.length = 0;
+        // Both servers find the same job due.
+        await walletCtx.pool.query("UPDATE web_wallet_jobs SET next_attempt = now() WHERE device_id = 'two-1'");
+        const [a, b] = await Promise.all([wallet.flush(), other.flush()]);
+        assert.equal(a.sent + b.sent, 1);
+        assert.deepEqual(pushes, [token(61)]);
+    });
+
+    test("a pass takes at most 10 devices, and Wallet's log takes only short lists of strings", async () => {
+        const diner = await dinerWithPass("owner-limits");
+        for (let i = 0; i < 10; i++) assert.equal((await diner.register(`limit-${i}`, token(100 + i))).statusCode, 201);
+        assert.equal((await diner.register("limit-10", token(110))).statusCode, 400);
+        assert.equal((await diner.register("limit-3", token(111))).statusCode, 200, "a device already there can still update its token");
+
+        const log = (body: object) => apple("POST", "/log", diner.secret, body);
+        assert.equal((await log({ logs: ["something went wrong"] })).statusCode, 200);
+        assert.equal((await log({ logs: "not a list" })).statusCode, 400);
+        assert.equal((await log({ logs: [{ nested: true }] })).statusCode, 400);
+        assert.equal((await log({ logs: Array.from({ length: 101 }, () => "x") })).statusCode, 400);
+    });
+
+    test("signing in keeps a guest's pass on the phone working, showing the account's card", async () => {
+        const NUMBER = "+12065550177";
+        const signIn = async (browser: Browser) => {
+            ctx.clockOffsetMs += 60_000;
+            assert.equal((await browser.call("POST", "/v1/web/phone/start", { phone: "(206) 555-0177" })).status, 200);
+            return browser.call("POST", "/v1/web/phone/verify", { code: walletCtx.sms.lastCode(NUMBER) });
+        };
+        // The account already has a pass for this business, on its own phone.
+        const account = await dinerWithPass("owner-merge");
+        assert.equal((await signIn(account.browser)).status, 200);
+        assert.equal((await account.register("merge-account", token(71))).statusCode, 201);
+
+        // A guest browser at the same business adds its own pass.
+        const guest = new Browser(walletCtx);
+        const tapped = await guest.tap(account.tagUid, next());
+        const guestUrl = (await guest.call("POST", `/v1/web/cards/${tapped.body.state.card.cardId}/wallet`, { platform: "apple" })).body.url as string;
+        assert.equal((await downloadPass(guest, guestUrl)).statusCode, 200);
+        const guestSerial = guestUrl.match(/([0-9a-f-]{36})/)![1]!;
+        const guestSecret = (await walletCtx.pool.query<{ auth_token: string }>("SELECT auth_token FROM web_wallet_passes WHERE serial = $1", [guestSerial]))
+            .rows[0]!.auth_token;
+        assert.equal(
+            (await apple("POST", `/devices/merge-guest/registrations/${PASS_TYPE}/${guestSerial}`, guestSecret, { pushToken: token(72) })).statusCode,
+            201,
+        );
+        await settle();
+        pushes.length = 0;
+
+        // The guest signs in: their stamp moves to the account, and both phones hear about it.
+        assert.equal((await signIn(guest)).status, 200);
+        await settle();
+        assert.deepEqual(pushes.sort(), [token(71), token(72)].sort());
+        const moved = (await walletCtx.pool.query<{ customer_id: string; superseded: boolean }>(
+            "SELECT customer_id, superseded FROM web_wallet_passes WHERE serial = $1",
+            [guestSerial],
+        )).rows[0]!;
+        assert.equal(moved.superseded, true);
+        const accountPass = (await walletCtx.pool.query<{ customer_id: string }>("SELECT customer_id FROM web_wallet_passes WHERE serial = $1", [account.serial]))
+            .rows[0]!;
+        assert.equal(moved.customer_id, accountPass.customer_id);
+        // The guest's pass still downloads, now with the account's two stamps.
+        const fresh = await apple("GET", `/passes/${PASS_TYPE}/${guestSerial}`, guestSecret);
+        assert.equal(fresh.statusCode, 200);
+        const shown = (await walletCtx.pool.query<{ shown: string }>("SELECT shown FROM web_wallet_passes WHERE serial = $1", [guestSerial])).rows[0]!;
+        assert.equal(JSON.parse(shown.shown).punches, 2);
+        // New downloads get the account's own pass.
+        const card = (await guest.call("GET", "/v1/web/me/cards")).body.cards[0];
+        assert.equal((await guest.call("POST", `/v1/web/cards/${card.card.cardId}/wallet`, { platform: "apple" })).body.url, account.url);
     });
 });
