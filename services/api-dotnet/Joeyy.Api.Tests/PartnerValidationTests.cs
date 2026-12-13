@@ -21,7 +21,7 @@ public sealed class PartnerValidationTests
             Assert.Equal(zone, Zone(zone));
         foreach (var zone in new object[] { "Mars/Olympus", "asia/kolkata", "+05:30", "Pacific Standard Time", "Factory", "", 5 })
             Assert.Equal("invalidTimeZone", Code(() => Zone(zone)));
-        // Wallet art shows dates in the saved zone, so this machine's tz database must know every name on the list.
+        // Wallet art shows dates in the saved zone, so the tz database must know every name on the list (CI and the Dockerfile install tzdata-legacy for the aliases).
         Assert.All(PartnerValidation.TimeZones, zone => Assert.True(TimeZoneInfo.TryFindSystemTimeZoneById(zone, out _), zone));
     }
 
