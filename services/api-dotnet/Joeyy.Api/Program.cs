@@ -1,5 +1,6 @@
 using System.Collections;
 using Joeyy.Api;
+using Joeyy.Api.Images;
 using Joeyy.Api.Infrastructure;
 using Joeyy.Api.Native;
 using Microsoft.Extensions.Options;
@@ -23,6 +24,8 @@ try
     // Validate the opt-in configuration before creating a pool or opening the listener.
     var config = NativeConfig.FromEnvironment(env);
     var web = WebServices.FromEnvironment(env);
+    var images = ImageStore.FromEnvironment(env);
+    var unusedFor = ImageCleanup.FromEnvironment(env, images);
     var webWallet = web is null ? null : WebWalletConfig.FromEnvironment(env);
     await using var pool = Database.Create(env);
     if (config is not null) await NativeReadiness.Assert(pool);
@@ -40,7 +43,7 @@ try
     builder.Logging.ClearProviders();
     builder.Logging.AddJsonConsole();
     builder.WebHost.UseUrls($"http://{env.GetValueOrDefault("HOST") ?? "0.0.0.0"}:{env.GetValueOrDefault("PORT") ?? "8080"}");
-    // Stop the Wallet worker before the pool closes; Container Apps sends SIGTERM on every revision change.
+    // Stop the workers before the pool closes; Container Apps sends SIGTERM on every revision change.
     builder.Services.Configure<HostOptions>(options => options.ShutdownTimeout = TimeSpan.FromSeconds(25));
 
     string? devKeyPath = null;
@@ -57,7 +60,8 @@ try
         }
     }
 
-    var app = JoeyyApp.Build(builder, pool, native, runWorker: true, devKeyPath: devKeyPath, web: web);
+    var cleanup = unusedFor is { } keep ? new ImageCleanup(pool, images, keep) : null;
+    var app = JoeyyApp.Build(builder, pool, native, images, runWorker: true, devKeyPath: devKeyPath, web: web, imageCleanup: cleanup);
     await app.RunAsync();
     return 0;
 }

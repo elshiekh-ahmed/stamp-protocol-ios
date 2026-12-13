@@ -16,6 +16,8 @@ don't notice which one is running.
 | Database, migrations | `src/db.ts`, `src/migrate.ts` | `Infrastructure/Database.cs`, `Migrator.cs` |
 | Access tokens, JWKS & Bearer checks (`/.well-known/jwks.json`) | `src/auth.ts` | `Auth/AuthConfig.cs`, `BearerAuth.cs`, `TokenSigner.cs` |
 | Apple and Google ID token check | `src/identity.ts` | `Identity/` (see below; no route uses it yet) |
+| Image uploads (`POST /v1/partner/images`) | `src/routes/partner.ts` | `Partner/PartnerEndpoints.cs` |
+| Image processing, storage, cleanup | `src/images.ts`, `src/imageCleanup.ts` | `Images/` |
 
 **Started:** Apple and Google ID token verification (`Identity/`) plus JOEYY access-token issuance, public JWKS
 (`GET /.well-known/jwks.json`), and Bearer verification (`Auth/`) are ported. In `AUTH_MODE=dev`, running inside this
@@ -23,7 +25,7 @@ repo reuses `services/api/.dev/signing-key.json` so dev tokens survive restarts 
 `npm run token`.
 
 **Not ported (still Node only):** the sign-in routes (`/v1/auth/*`: accounts, refresh sessions, email and phone codes),
-partner/business routes (`/v1/partner/*`), image uploads, the website's `/v1/places/*` and `/v1/stands/*`, and its
+the other partner/business routes (`/v1/partner/*`), the website's `/v1/places/*` and `/v1/stands/*`, and its
 sign-in, profile and account routes under `/v1/web`. The iPhone app does not use them from this api yet.
 
 ## The website's routes (`Web/`)
@@ -33,9 +35,8 @@ sign-in, profile and account routes under `/v1/web`. The iPhone app does not use
 address; that backend serves all `/v1/web` traffic and is the one with `WALLET_*` set (marking passes
 and reporting Wallet status only happen where Wallet runs). Don't serve live website traffic from the other.
 **Off unless `WEB_ROUTES=1`**, which needs migrations `0007_web` and `0008_web_wallet`. The other settings are the
-Node API's: `AUTH_MODE=dev`, `TAG_MODE`, `SUN_META_READ_KEY`, `SUN_FILE_READ_KEY`, `WEB_ORIGINS`, `IMAGE_STORE`,
-`AZURE_STORAGE_ACCOUNT`, `AZURE_STORAGE_CONTAINER`, `IMAGE_URL_TTL_SECONDS` (`IMAGE_STORE=local` also needs
-`IMAGE_DIRECTORY`).
+Node API's: `AUTH_MODE=dev`, `TAG_MODE`, `SUN_META_READ_KEY`, `SUN_FILE_READ_KEY`, `WEB_ORIGINS`, and the image
+settings below.
 
 - A link opened again (a lost answer, a reload) adds nothing: the stand's counter must go up. If this browser's stamp
   came from that link (`punches.event_id` is `tag:<uid>:<counter>`), the answer is `replayed` with `alreadyStamped: true`.
@@ -53,6 +54,32 @@ Node API's: `AUTH_MODE=dev`, `TAG_MODE`, `SUN_META_READ_KEY`, `SUN_FILE_READ_KEY
   call `WebWallet.Kick`. The subject must come from the Node API's `SIGN_IN_HASH_PEPPER`, or people get new, empty
   accounts.
 
+## Images (`Images/`, `Partner/`)
+
+`POST /v1/partner/images?kind=logo|cover` takes a business owner's token and the image itself as the body
+(`image/png` or `image/jpeg`, at most 5 MB). Same answers as the Node API: `201 { key, kind, url, contentType, width,
+height, byteSize }`, or `invalidImageKind`, `invalidImage` (400), `businessNotFound` (404), `imageTooLarge` (413),
+`unsupportedImageType` (415) or `imageStorageUnavailable` (503). The bytes are checked to really be a PNG or JPEG,
+then SkiaSharp re-encodes them: turned upright (EXIF orientation), converted to sRGB, scaled down to fit 1024 (logo)
+or 2048 (cover) pixels, with no metadata kept. Files over 50 million pixels are refused before decoding. The stored
+bytes differ from Node's (`sharp`), but the sizes, type and lack of metadata are the same. SkiaSharp decodes the whole
+picture at full size (up to about 200 MB), so uploads are re-encoded one at a time to keep parallel uploads from
+running the container out of memory.
+
+The store is set by the Node API's settings, and the api **refuses to start** without them:
+
+| Setting | Value |
+|---|---|
+| `IMAGE_STORE` | `azure` (unset) or `local` (development only: files in `IMAGE_DIRECTORY`, served at `/dev/images/…`) |
+| `AZURE_STORAGE_ACCOUNT`, `AZURE_STORAGE_CONTAINER` | The storage account, and its container (`images` unless set). Signed in with Entra, like the database |
+| `IMAGE_URL_TTL_SECONDS` | How long an image link works, 60 to 3600; 900 unless set |
+| `IMAGE_CLEANUP` | `on` or `off`. Unless set, on for Azure and off for a local folder |
+| `IMAGE_UNUSED_HOURS` | How long an upload nothing uses is kept, 1 to 720; 24 unless set |
+
+With cleanup on, a worker deletes images nothing uses a minute after start and then hourly, the same two steps as
+Node (`images` rows, then the files queued in `image_deletions`). It takes the same database lock as Node's, so
+only one cleanup runs against a database at a time, whichever backend starts it.
+
 ## Sign-in settings (`AUTH_MODE`)
 
 The api checks these settings when it starts and **refuses to start** if they are wrong. Unset `AUTH_MODE` counts
@@ -67,7 +94,7 @@ To run the api on your Mac, add `AUTH_MODE=dev` to your other settings, for exam
 
 ```sh
 cd services/api-dotnet
-PGHOST=… PGDATABASE=… PGUSER=… AUTH_MODE=dev dotnet run --project Joeyy.Api
+PGHOST=… PGDATABASE=… PGUSER=… AUTH_MODE=dev IMAGE_STORE=local IMAGE_DIRECTORY=../api/.dev/images dotnet run --project Joeyy.Api
 ```
 
 `dotnet test` already sets `AUTH_MODE=dev` for you. The same settings can also go in the `Auth` section of
