@@ -3,6 +3,7 @@ using Joeyy.Api;
 using Joeyy.Api.Infrastructure;
 using Joeyy.Api.Native;
 using Microsoft.Extensions.Options;
+using Joeyy.Api.Web;
 
 // JOEYY native NFC/Wallet API (the ASP.NET port of services/api/).
 //   dotnet Joeyy.Api.dll            start the server
@@ -21,12 +22,19 @@ try
 
     // Validate the opt-in configuration before creating a pool or opening the listener.
     var config = NativeConfig.FromEnvironment(env);
+    var web = WebServices.FromEnvironment(env);
+    var webWallet = web is null ? null : WebWalletConfig.FromEnvironment(env);
     await using var pool = Database.Create(env);
     if (config is not null) await NativeReadiness.Assert(pool);
+    if (web is not null) await WebServices.AssertReady(pool);
 
     using var verifierHttp = new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false });
     using var push = config is null ? null : new ApplePush(config.Signer, config.Wwdr, config.PassType);
     var native = config is null ? null : NativeServices.Create(pool, config, verifierHttp, push!);
+
+    // The website's passes have their own Apple certificate, so they get their own push connection.
+    using var webPush = webWallet is null ? null : new ApplePush(webWallet.Identity.Signer, webWallet.Identity.Wwdr, webWallet.PassType);
+    if (webWallet is not null) web = web! with { Wallet = new WebWallet(pool, webWallet, webPush!.Send) };
 
     var builder = WebApplication.CreateBuilder(args);
     builder.Logging.ClearProviders();
@@ -49,7 +57,7 @@ try
         }
     }
 
-    var app = JoeyyApp.Build(builder, pool, native, runWorker: true, devKeyPath: devKeyPath);
+    var app = JoeyyApp.Build(builder, pool, native, runWorker: true, devKeyPath: devKeyPath, web: web);
     await app.RunAsync();
     return 0;
 }

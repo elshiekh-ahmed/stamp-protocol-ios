@@ -1,16 +1,11 @@
-using System.IO.Compression;
-using System.Security.Cryptography;
-using System.Security.Cryptography.Pkcs;
-using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
+using Joeyy.Api.Passes;
 using SkiaSharp;
 
 namespace Joeyy.Api.Native;
 
 /// <summary>
-/// Builds and signs the Apple Wallet .pkpass, matching renderPass in services/api/wallet.mjs (passkit-generator):
-/// the same pass.json, SHA-1 manifest, and a detached CMS signature with a SHA-1 digest and signing time
-/// that carries the signer and Apple WWDR certificates.
+/// Builds the Apple Wallet .pkpass, matching renderPass in services/api/wallet.mjs. <see cref="PassPackage"/> signs it.
 /// </summary>
 public sealed class PassRenderer(NativeConfig config)
 {
@@ -37,19 +32,7 @@ public sealed class PassRenderer(NativeConfig config)
             ("icon.png", Icon(29)), ("icon@2x.png", Icon(58)), ("icon@3x.png", Icon(87)),
             ("strip.png", Strip(card, 375, 144)), ("strip@2x.png", Strip(card, 750, 288)), ("strip@3x.png", Strip(card, 1125, 432)),
         };
-        var manifest = Manifest(files);
-        files.Add(("manifest.json", manifest));
-        files.Add(("signature", Sign(manifest)));
-        using var output = new MemoryStream();
-        using (var zip = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true))
-        {
-            foreach (var (name, bytes) in files)
-            {
-                using var entry = zip.CreateEntry(name, CompressionLevel.Optimal).Open();
-                entry.Write(bytes);
-            }
-        }
-        return output.ToArray();
+        return PassPackage.Sign(files, new SigningIdentity(config.Signer, config.Wwdr));
     }
 
     private byte[] PassJson(NativeCard card, string token)
@@ -99,32 +82,6 @@ public sealed class PassRenderer(NativeConfig config)
             json.WriteEndObject();
         }
         return buffer.ToArray();
-    }
-
-    private static byte[] Manifest(List<(string Name, byte[] Bytes)> files)
-    {
-        using var buffer = new MemoryStream();
-        using (var json = new Utf8JsonWriter(buffer))
-        {
-            json.WriteStartObject();
-            foreach (var (name, bytes) in files) json.WriteString(name, Convert.ToHexStringLower(SHA1.HashData(bytes)));
-            json.WriteEndObject();
-        }
-        return buffer.ToArray();
-    }
-
-    private byte[] Sign(byte[] manifest)
-    {
-        var cms = new SignedCms(new ContentInfo(manifest), detached: true);
-        var signer = new CmsSigner(SubjectIdentifierType.IssuerAndSerialNumber, config.Signer)
-        {
-            DigestAlgorithm = new Oid("1.3.14.3.2.26"), // SHA-1, as passkit-generator uses
-            IncludeOption = X509IncludeOption.EndCertOnly,
-        };
-        signer.Certificates.Add(config.Wwdr);
-        signer.SignedAttributes.Add(new Pkcs9SigningTime(DateTime.UtcNow));
-        cms.ComputeSignature(signer, silent: true);
-        return cms.Encode();
     }
 
     private static byte[] Png(int width, int height, Action<SKCanvas> draw)
