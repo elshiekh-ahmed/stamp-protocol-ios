@@ -79,36 +79,36 @@ public static class Pictures
 /// <summary>Mirrors the "image processing" tests in services/api/test/images.test.ts.</summary>
 public sealed class ImageProcessingTests
 {
-    private static void Refused(int status, string code, byte[] data, string kind = "logo")
+    private static async Task Refused(int status, string code, byte[] data, string kind = "logo")
     {
-        var error = Assert.Throws<ApiError>(() => ImageProcessing.Process(data, kind));
+        var error = await Assert.ThrowsAsync<ApiError>(() => ImageProcessing.Process(data, kind));
         Assert.Equal((status, code), (error.Status, error.Code));
     }
 
     [Fact]
-    public void KeepsPngAndJpegAndTellsTheRealFormatFromTheBytes()
+    public async Task KeepsPngAndJpegAndTellsTheRealFormatFromTheBytes()
     {
-        var png = ImageProcessing.Process(Pictures.Make(SKEncodedImageFormat.Png), "logo");
+        var png = await ImageProcessing.Process(Pictures.Make(SKEncodedImageFormat.Png), "logo");
         Assert.Equal(("image/png", "png", 64, 48), (png.ContentType, png.Extension, png.Width, png.Height));
-        var jpeg = ImageProcessing.Process(Pictures.Make(SKEncodedImageFormat.Jpeg), "cover");
+        var jpeg = await ImageProcessing.Process(Pictures.Make(SKEncodedImageFormat.Jpeg), "cover");
         Assert.Equal(("image/jpeg", "jpg"), (jpeg.ContentType, jpeg.Extension));
         using var codec = SKCodec.Create(SKData.CreateCopy(jpeg.Data));
         Assert.Equal(SKEncodedImageFormat.Jpeg, codec.EncodedFormat);
     }
 
     [Fact]
-    public void RejectsOtherFormatsUnreadableFilesAndOversizedFiles()
+    public async Task RejectsOtherFormatsUnreadableFilesAndOversizedFiles()
     {
-        Refused(415, "unsupportedImageType", Pictures.Make(SKEncodedImageFormat.Webp));
-        Refused(415, "unsupportedImageType", Pictures.Gif);
-        Refused(400, "invalidImage", Encoding.ASCII.GetBytes("not an image at all"));
-        Refused(400, "invalidImage", []);
-        Refused(400, "invalidImage", Pictures.Make(SKEncodedImageFormat.Png, 400, 400, noise: true)[..2000]);
-        Refused(413, "imageTooLarge", new byte[ImageProcessing.MaxUploadBytes + 1]);
+        await Refused(415, "unsupportedImageType", Pictures.Make(SKEncodedImageFormat.Webp));
+        await Refused(415, "unsupportedImageType", Pictures.Gif);
+        await Refused(400, "invalidImage", Encoding.ASCII.GetBytes("not an image at all"));
+        await Refused(400, "invalidImage", []);
+        await Refused(400, "invalidImage", Pictures.Make(SKEncodedImageFormat.Png, 400, 400, noise: true)[..2000]);
+        await Refused(413, "imageTooLarge", new byte[ImageProcessing.MaxUploadBytes + 1]);
     }
 
     [Fact]
-    public void RefusesADecompressionBombFromItsHeader()
+    public async Task RefusesADecompressionBombFromItsHeader()
     {
         // A small JPEG whose header claims 8000 × 8000 pixels (64 million, over the 50 million limit).
         var jpeg = Pictures.Make(SKEncodedImageFormat.Jpeg, 16, 16);
@@ -116,17 +116,17 @@ public sealed class ImageProcessingTests
         BinaryPrimitives.WriteUInt16BigEndian(jpeg.AsSpan(frame + 5), 8000);
         BinaryPrimitives.WriteUInt16BigEndian(jpeg.AsSpan(frame + 7), 8000);
         using (var codec = SKCodec.Create(SKData.CreateCopy(jpeg))) Assert.Equal(8000, codec.Info.Width);
-        Refused(400, "invalidImage", jpeg);
+        await Refused(400, "invalidImage", jpeg);
     }
 
     [Fact]
-    public void StripsMetadataIncludingLocationAndAppliesTheCamerasRotation()
+    public async Task StripsMetadataIncludingLocationAndAppliesTheCamerasRotation()
     {
         var original = Pictures.SidewaysWithExif(80, 40);
         Assert.Contains("Secret Owner", Encoding.ASCII.GetString(original));
         using (var codec = SKCodec.Create(SKData.CreateCopy(original))) Assert.Equal(SKEncodedOrigin.RightTop, codec.EncodedOrigin);
 
-        var processed = ImageProcessing.Process(original, "cover");
+        var processed = await ImageProcessing.Process(original, "cover");
         var text = Encoding.ASCII.GetString(processed.Data);
         foreach (var metadata in new[] { "Exif", "Secret Owner", "ICC_PROFILE" }) Assert.DoesNotContain(metadata, text);
         using (var codec = SKCodec.Create(SKData.CreateCopy(processed.Data))) Assert.Equal(SKEncodedOrigin.TopLeft, codec.EncodedOrigin);
@@ -139,30 +139,30 @@ public sealed class ImageProcessingTests
     }
 
     [Fact]
-    public void ConvertsToSrgbAndDropsTheColourProfile()
+    public async Task ConvertsToSrgbAndDropsTheColourProfile()
     {
         var p3 = SKColorSpace.CreateRgb(SKColorSpaceTransferFn.Srgb, SKColorSpaceXyz.DisplayP3);
         var wide = Pictures.Make(SKEncodedImageFormat.Png, space: p3);
         Assert.Contains("iCCP", Encoding.ASCII.GetString(wide));
 
-        var processed = ImageProcessing.Process(wide, "logo");
+        var processed = await ImageProcessing.Process(wide, "logo");
         Assert.DoesNotContain("iCCP", Encoding.ASCII.GetString(processed.Data));
         using var converted = Pictures.Decode(processed.Data);
-        using var plain = Pictures.Decode(ImageProcessing.Process(Pictures.Make(SKEncodedImageFormat.Png), "logo").Data);
+        using var plain = Pictures.Decode((await ImageProcessing.Process(Pictures.Make(SKEncodedImageFormat.Png), "logo")).Data);
         // The same stored numbers mean a more saturated colour in Display P3, so its sRGB copy has more red.
         Assert.Equal(new SKColor(200, 80, 40), plain.GetPixel(0, 0));
         Assert.True(converted.GetPixel(0, 0).Red > 210, converted.GetPixel(0, 0).ToString());
     }
 
     [Fact]
-    public void ScalesLargeImagesDownAndNeverScalesSmallOnesUp()
+    public async Task ScalesLargeImagesDownAndNeverScalesSmallOnesUp()
     {
-        var logo = ImageProcessing.Process(Pictures.Make(SKEncodedImageFormat.Png, 3000, 1500), "logo");
+        var logo = await ImageProcessing.Process(Pictures.Make(SKEncodedImageFormat.Png, 3000, 1500), "logo");
         Assert.Equal((1024, 512), (logo.Width, logo.Height));
-        var cover = ImageProcessing.Process(Pictures.Make(SKEncodedImageFormat.Jpeg, 3000, 1500), "cover");
+        var cover = await ImageProcessing.Process(Pictures.Make(SKEncodedImageFormat.Jpeg, 3000, 1500), "cover");
         Assert.Equal((2048, 1024), (cover.Width, cover.Height));
         using (var decoded = Pictures.Decode(cover.Data)) Assert.Equal((2048, 1024), (decoded.Width, decoded.Height));
-        var small = ImageProcessing.Process(Pictures.Make(SKEncodedImageFormat.Png, 10, 20), "cover");
+        var small = await ImageProcessing.Process(Pictures.Make(SKEncodedImageFormat.Png, 10, 20), "cover");
         Assert.Equal((10, 20), (small.Width, small.Height));
     }
 }
@@ -282,6 +282,9 @@ public sealed class PartnerImageTests : IAsyncLifetime
         await Refused(400, "invalidImage", Upload(app, "img-strict", "logo", "GIF89a nope"u8.ToArray(), "image/jpeg"));
         await Refused(413, "imageTooLarge", Upload(app, "img-strict", "cover", new byte[ImageProcessing.MaxUploadBytes + 1], "image/jpeg"));
         await Refused(413, "imageTooLarge", Upload(app, "img-strict", "cover", new byte[ImageProcessing.MaxUploadBytes + 1], "application/json"));
+        // Like Fastify, a type that isn't an image, JSON or text (or no type at all) is refused before the size is checked.
+        await Refused(415, "unsupportedImageType", Upload(app, "img-strict", "cover", new byte[ImageProcessing.MaxUploadBytes + 1], "application/octet-stream"));
+        await Refused(415, "unsupportedImageType", Upload(app, "img-strict", "cover", new byte[ImageProcessing.MaxUploadBytes + 1], null));
         Assert.Equal(0, await Stored());
 
         // The limit is 5 MB exactly: a file of that size is read, then judged on its contents.

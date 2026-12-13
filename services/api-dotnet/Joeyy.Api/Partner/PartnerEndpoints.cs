@@ -49,7 +49,7 @@ public static class PartnerEndpoints
             if (!ImageProcessing.Kinds.Contains(kind)) throw ApiError.Invalid("invalidImageKind", $"kind must be one of {string.Join(", ", ImageProcessing.Kinds)}.");
             if (image is null) throw ImageProcessing.UnsupportedType();
             var businessId = await RequireBusiness(pool, user.GetRequiredSubject());
-            var processed = ImageProcessing.Process(image, kind);
+            var processed = await ImageProcessing.Process(image, kind);
             var key = ImageStore.NewKey(businessId, kind, processed.Extension);
             try { await images.Put(key, processed.Data, processed.ContentType); }
             catch (Exception error)
@@ -87,16 +87,23 @@ public static class PartnerEndpoints
 
     /// <summary>
     /// The uploaded bytes, or null when the body isn't an image. Like the Node API, a JSON or text body is read (and
-    /// must be well formed) and then refused; any other type is refused before anything else is checked.
+    /// must be well formed) and then refused; any other type, or a body with no type, is refused before its size or
+    /// anything else is checked.
     /// </summary>
     private static async Task<byte[]?> ReadImage(HttpContext context)
     {
+        var type = Json.MediaType(context.Request);
+        if (type is not ("image/png" or "image/jpeg" or "application/json" or "text/plain"))
+        {
+            if (type is not null || context.Features.Get<IHttpRequestBodyDetectionFeature>()?.CanHaveBody == true) throw ImageProcessing.UnsupportedType();
+            return null;
+        }
         // Every other route keeps the server's 64 KB limit.
         if (context.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } size) size.MaxRequestBodySize = ImageProcessing.MaxUploadBytes;
         try
         {
-            if (Json.MediaType(context.Request) is "image/png" or "image/jpeg") return await Json.ReadBytes(context.Request, ImageProcessing.MaxUploadBytes);
-            if (await Json.ReadBody(context.Request, ImageProcessing.MaxUploadBytes) is null && context.Request.HasJsonContentType()) throw new BodyError(400);
+            if (type is "image/png" or "image/jpeg") return await Json.ReadBytes(context.Request, ImageProcessing.MaxUploadBytes);
+            if (await Json.ReadBody(context.Request, ImageProcessing.MaxUploadBytes) is null && type == "application/json") throw new BodyError(400);
             return null;
         }
         catch (BodyError error)
