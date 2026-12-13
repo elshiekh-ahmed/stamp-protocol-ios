@@ -7,7 +7,6 @@ namespace Joeyy.Api.Web;
 public sealed record WebServices
 {
     public required StandTags Tags { get; init; }
-    public required IImageLinks Images { get; init; }
     /// <summary>Origins allowed to call with credentials (WEB_ORIGINS). Also checked on writes, against cross-site forms.</summary>
     public string[] Origins { get; init; } = [];
     /// <summary>Off only with AUTH_MODE=dev, where the API runs on plain http://localhost.</summary>
@@ -32,7 +31,6 @@ public sealed record WebServices
         return new WebServices
         {
             Tags = StandTags.FromEnvironment(env),
-            Images = ImageLinks.FromEnvironment(env),
             Origins = (env.GetValueOrDefault("WEB_ORIGINS") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
             SecureCookie = !dev,
             ClaimUnknownStands = dev,
@@ -51,14 +49,4 @@ public sealed record WebServices
             }
         }
     }
-}
-
-/// <summary>An error the website reads as { error, code, message }. Mirrors ApiError on the Node API's /v1/web routes.</summary>
-public sealed class WebError(int status, string code, string message) : Exception(message)
-{
-    public int Status { get; } = status;
-    public string Code { get; } = code;
-
-    public static WebError Invalid(string code, string message) => new(400, code, message);
-    public static WebError NotFound(string message) => new(404, "notFound", message);
 }
