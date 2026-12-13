@@ -67,7 +67,7 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: services/api-dotnet/global.json
-      - run: sudo apt-get install -y --no-install-recommends fonts-dejavu-core
+      - run: sudo apt-get install -y --no-install-recommends fonts-dejavu-core tzdata-legacy
       - run: dotnet build -warnaserror
       - run: dotnet test --no-build
 
