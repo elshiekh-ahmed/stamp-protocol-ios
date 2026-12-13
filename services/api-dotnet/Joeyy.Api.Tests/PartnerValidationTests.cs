@@ -14,6 +14,18 @@ public sealed class PartnerValidationTests
     private static Theme Theme(params (string, object?)[] changes) => PartnerValidation.ParseTheme(Parse(Owners.Theme(changes)));
 
     [Fact]
+    public void TimeZonesAreIanaNamesAndAliasesSavedAsSent()
+    {
+        string Zone(object? zone) => PartnerValidation.ParseBusiness(Parse(new { name = "a", timeZone = zone })).TimeZone;
+        foreach (var zone in new[] { "America/Los_Angeles", "Asia/Kolkata", "Asia/Calcutta", "Europe/Kyiv", "Europe/Kiev", "US/Pacific", "UTC" })
+            Assert.Equal(zone, Zone(zone));
+        foreach (var zone in new object[] { "Mars/Olympus", "asia/kolkata", "+05:30", "Pacific Standard Time", "Factory", "", 5 })
+            Assert.Equal("invalidTimeZone", Code(() => Zone(zone)));
+        // Wallet art shows dates in the saved zone, so this machine's tz database must know every name on the list.
+        Assert.All(PartnerValidation.TimeZones, zone => Assert.True(TimeZoneInfo.TryFindSystemTimeZoneById(zone, out _), zone));
+    }
+
+    [Fact]
     public void EveryCardPalettePresetInTheAppPassesTheContrastRule()
     {
         // JOEYY/BusinessModels.swift CardPalette.all
@@ -81,11 +93,6 @@ public sealed class PartnerValidationTests
         Assert.Equal("nameTooLong", Code(() => Business(new { name = new string('x', 41) })));
         Assert.Equal("invalidLocation", Code(() => Business(new { name = "a", location = (string?)null })));
         Assert.Equal("locationTooLong", Code(() => Business(new { name = "a", location = new string('x', 121) })));
-        Assert.Equal("invalidTimeZone", Code(() => Business(new { name = "a", timeZone = "Mars/Olympus" })));
-        // Node's list of zones, which has the older names for a few places.
-        Assert.Equal("invalidTimeZone", Code(() => Business(new { name = "a", timeZone = "Asia/Kolkata" })));
-        Assert.Equal("Asia/Calcutta", Business(new { name = "a", timeZone = "Asia/Calcutta" }).TimeZone);
-        Assert.Equal("America/Los_Angeles", Business(new { name = "a", timeZone = "America/Los_Angeles" }).TimeZone);
         Assert.Equal("UTC", Business(new { name = "a", timeZone = (string?)null }).TimeZone);
         Assert.Equal(new BusinessInput("a", "", "UTC", true, null), Business(new { name = "a", logoKey = (string?)null }));
         Assert.Equal("unknownImage", Code(() => Business(new { name = "a", logoKey = 42 })));
