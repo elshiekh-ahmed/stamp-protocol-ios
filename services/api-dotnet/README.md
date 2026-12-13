@@ -16,7 +16,9 @@ don't notice which one is running.
 | Database, migrations | `src/db.ts`, `src/migrate.ts` | `Infrastructure/Database.cs`, `Migrator.cs` |
 | Access tokens, JWKS & Bearer checks (`/.well-known/jwks.json`) | `src/auth.ts` | `Auth/AuthConfig.cs`, `BearerAuth.cs`, `TokenSigner.cs` |
 | Apple and Google ID token check | `src/identity.ts` | `Identity/` (see below; no route uses it yet) |
-| Image uploads (`POST /v1/partner/images`) | `src/routes/partner.ts` | `Partner/PartnerEndpoints.cs` |
+| Business owner routes (`/v1/partner/*`: business, logo, images, card versions, dashboard, notifications) | `src/routes/partner.ts`, `src/validation.ts` | `Partner/PartnerEndpoints.cs`, `PartnerValidation.cs` |
+| Stands and activity (`/v1/partner/stands`, `/v1/partner/activity`) | `src/routes/stands.ts` | `Partner/StandEndpoints.cs` |
+| Places (`/v1/places`) | `src/routes/places.ts` | `Places/PlacesEndpoints.cs` |
 | Image processing, storage, cleanup | `src/images.ts`, `src/imageCleanup.ts` | `Images/` |
 
 **Started:** Apple and Google ID token verification (`Identity/`) plus JOEYY access-token issuance, public JWKS
@@ -25,8 +27,16 @@ repo reuses `services/api/.dev/signing-key.json` so dev tokens survive restarts 
 `npm run token`.
 
 **Not ported (still Node only):** the sign-in routes (`/v1/auth/*`: accounts, refresh sessions, email and phone codes),
-the other partner/business routes (`/v1/partner/*`), the website's `/v1/places/*` and `/v1/stands/*`, and its
-sign-in, profile and account routes under `/v1/web`. The iPhone app does not use them from this api yet.
+the development routes (`/v1/dev/*`), and the website's sign-in, profile and account routes under `/v1/web`. The
+iPhone app does not use this api for them yet.
+
+## Business owners and places (`Partner/`, `Places/`)
+
+`/v1/partner/*` (an owner's token) and `/v1/places` (no sign-in) are always on, like in the Node API: same paths,
+answers, SQL and locks. They need migration `0007_web` (stands). Input is checked with the Node API's rules and
+messages, counted and trimmed the JavaScript way. Time zones are checked against a fixed copy of Node's list
+(`Partner/TimeZones.txt`, from Node 24), so both accept exactly the same names. `/v1/places` gets the website's CORS
+headers, from `WEB_ORIGINS` when `WEB_ROUTES=1` (none otherwise, since the website then uses the other backend).
 
 ## The website's routes (`Web/`)
 
@@ -45,8 +55,8 @@ settings below.
 - Apple Wallet is on when `WALLET_PASS_TYPE_ID` is set, with the Node API's other `WALLET_*` settings and
   `PUBLIC_BASE_URL`. A stamp or sign-in marks the diner's passes (`web_wallet_dirty`) in its own transaction; a worker
   (after each tap and every 15 seconds) works out which passes changed, queues one push per device and sends them
-  with no database lock held. Business edits are Node-only partner routes, which mark passes only where the Node
-  API runs the Wallet; with the Wallet here, an edit reaches phones with the diner's next stamp. `Passes/` signs both this pass and the iOS one, and `Native/ApplePush.cs`
+  with no database lock held. A business renaming itself or publishing a card marks its passes the same way (on
+  whichever backend made the edit, and only if that backend runs the Wallet). `Passes/` signs both this pass and the iOS one, and `Native/ApplePush.cs`
   sends both kinds of push, each with its own Apple certificate.
 - **Only one backend may run the website's Wallet against a database:** set `WALLET_*` on one of them only.
 - `WebSignIn.Complete` puts a browser on an account and merges its guest stamps and passes. No route calls it yet:

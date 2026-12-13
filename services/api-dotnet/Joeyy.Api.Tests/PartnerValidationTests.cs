@@ -1,0 +1,121 @@
+using System.Text.Json;
+using Joeyy.Api.Infrastructure;
+using Joeyy.Api.Partner;
+
+namespace Joeyy.Api.Tests;
+
+/// <summary>Ported from services/api/test/validation.test.ts.</summary>
+public sealed class PartnerValidationTests
+{
+    private static JsonElement Parse(object value) => JsonSerializer.SerializeToElement(value);
+
+    private static string Code(Action parse) => Assert.Throws<ApiError>(parse).Code;
+
+    private static Theme Theme(params (string, object?)[] changes) => PartnerValidation.ParseTheme(Parse(Owners.Theme(changes)));
+
+    [Fact]
+    public void EveryCardPalettePresetInTheAppPassesTheContrastRule()
+    {
+        // JOEYY/BusinessModels.swift CardPalette.all
+        string[][] presets =
+        [
+            ["#F7EFD9", "#2F241E", "#2F241E", "#F7EFD9"], ["#F5A174", "#351B13", "#5C2C20", "#FFE6D5"],
+            ["#DDE9F2", "#213849", "#223844", "#DCE8F2"], ["#E8DFC8", "#353E2D", "#31382D", "#F0E7D2"],
+            ["#F2CB58", "#443015", "#49391D", "#FFE6A5"], ["#CED9BA", "#283B2B", "#293D30", "#E0EACF"],
+            ["#D6C9EC", "#342545", "#392A49", "#EEDFFB"],
+        ];
+        foreach (var preset in presets) Theme(("lightPaper", preset[0]), ("lightInk", preset[1]), ("darkPaper", preset[2]), ("darkInk", preset[3]));
+        Assert.Equal(21, Math.Round(PartnerValidation.Contrast("#000000", "#FFFFFF")));
+    }
+
+    [Fact]
+    public void ThemesAreNormalizedAndRejectedWhenInvalid()
+    {
+        Assert.Equal("#F7EFD9", Theme(("lightPaper", "#f7efd9")).LightPaper);
+        foreach (var change in new (string, object?)[] { ("lightInk", "#EEEEEE"), ("darkInk", "F7EFD9"), ("darkInk", "#F7EFD9\n"), ("typeface", "comic"), ("artwork", "paper"), ("allowsMotion", "yes"), ("coverURL", "https://example.com/a.jpg") })
+        {
+            Assert.Equal("invalidTheme", Code(() => Theme(change)));
+        }
+        Assert.Equal("invalidTheme", Code(() => PartnerValidation.ParseTheme(Parse("plain"))));
+    }
+
+    [Fact]
+    public void ProgramRulesMatchProgramDraftValidated()
+    {
+        ProgramInput Program(params (string Name, object? Value)[] changes)
+        {
+            var program = Owners.Program(10, "  One drink  ");
+            foreach (var (name, value) in changes) program[name] = value;
+            return PartnerValidation.ParseProgram(Parse(program));
+        }
+        Assert.Equal("One drink", Program().RewardDescription);
+        Assert.Equal(10, Program(("requiredPunches", 10.0)).RequiredPunches);
+        foreach (var punches in new object[] { 2, 13, 4.5, "4", true })
+        {
+            Assert.Equal("invalidPunches", Code(() => Program(("requiredPunches", punches))));
+        }
+        Assert.Equal("missingReward", Code(() => Program(("rewardDescription", "   "))));
+        Assert.Equal("missingReward", Code(() => Program(("rewardDescription", null))));
+        Assert.Equal("rewardTooLong", Code(() => Program(("rewardDescription", new string('x', 61)))));
+        Program(("rewardDescription", new string('x', 60)));
+        // The business's own repeat-stamp limit is optional; absent or null means none.
+        Assert.Null(Program().MinMinutesBetweenStamps);
+        Assert.Null(Program(("minMinutesBetweenStamps", null)).MinMinutesBetweenStamps);
+        Assert.Equal(30, Program(("minMinutesBetweenStamps", 30)).MinMinutesBetweenStamps);
+        foreach (var minutes in new object[] { 0, 1441, 2.5, "30" })
+        {
+            Assert.Equal("invalidMinMinutes", Code(() => Program(("minMinutesBetweenStamps", minutes))));
+        }
+        Assert.Equal("invalidBody", Code(() => PartnerValidation.ParseProgram(null)));
+        // Two programs that would look and behave the same are equal.
+        Assert.Equal(Program(), Program(("theme", Owners.Theme(("lightPaper", "#f7efd9"), ("coverKey", null)))));
+    }
+
+    [Fact]
+    public void BusinessRulesMatchPartnerStoreSaveBusiness()
+    {
+        BusinessInput Business(object body) => PartnerValidation.ParseBusiness(Parse(body));
+        Assert.Equal(new BusinessInput("Norema", "Seattle", "UTC"), Business(new { name = " Norema ", location = " Seattle\u00A0\uFEFF" }));
+        Assert.Equal("missingName", Code(() => Business(new { name = "" })));
+        Assert.Equal("missingName", Code(() => Business(new { name = 5 })));
+        Assert.Equal("nameTooLong", Code(() => Business(new { name = new string('x', 41) })));
+        Assert.Equal("invalidLocation", Code(() => Business(new { name = "a", location = (string?)null })));
+        Assert.Equal("locationTooLong", Code(() => Business(new { name = "a", location = new string('x', 121) })));
+        Assert.Equal("invalidTimeZone", Code(() => Business(new { name = "a", timeZone = "Mars/Olympus" })));
+        // Node's list of zones, which has the older names for a few places.
+        Assert.Equal("invalidTimeZone", Code(() => Business(new { name = "a", timeZone = "Asia/Kolkata" })));
+        Assert.Equal("Asia/Calcutta", Business(new { name = "a", timeZone = "Asia/Calcutta" }).TimeZone);
+        Assert.Equal("America/Los_Angeles", Business(new { name = "a", timeZone = "America/Los_Angeles" }).TimeZone);
+        Assert.Equal("UTC", Business(new { name = "a", timeZone = (string?)null }).TimeZone);
+        Assert.Equal(new BusinessInput("a", "", "UTC", true, null), Business(new { name = "a", logoKey = (string?)null }));
+        Assert.Equal("unknownImage", Code(() => Business(new { name = "a", logoKey = 42 })));
+        Assert.Equal("invalidBody", Code(() => PartnerValidation.ParseBusiness(Parse(new[] { 1 }))));
+    }
+
+    [Fact]
+    public void LimitsCountCharactersTheWaySwiftDoes()
+    {
+        Assert.Equal(1, PartnerValidation.CharacterCount("\u2615\uFE0F"));
+        Assert.Equal(1, PartnerValidation.CharacterCount("\U0001F469\u200D\U0001F469\u200D\U0001F467"));
+        PartnerValidation.ParseBusiness(Parse(new { name = string.Concat(Enumerable.Repeat("\u2615\uFE0F", 40)) }));
+    }
+
+    [Fact]
+    public void InstantsFollowJavaScriptsDateRules()
+    {
+        DateTimeOffset At(string value) => PartnerValidation.ParseInstant(value, "to");
+        Assert.Equal(DateTimeOffset.Parse("2026-11-09T16:00:00Z"), At("2026-11-09T08:00:00-08:00"));
+        Assert.Equal(DateTimeOffset.Parse("2026-03-02T00:00:00Z"), At("2026-02-30T00:00Z"));
+        Assert.Equal(DateTimeOffset.Parse("2026-01-02T00:00:00Z"), At("2026-01-01T24:00Z"));
+        Assert.Equal(DateTimeOffset.Parse("2026-01-01T00:00:00.123Z"), At("2026-01-01T00:00:00.123456789Z"));
+        Assert.Equal(DateTimeOffset.MinValue, At("0000-01-01T00:00Z"));
+        foreach (var value in new[] { "2026-13-01T00:00Z", "2026-01-32T00:00Z", "2026-01-01T24:00:01Z", "2026-01-01T23:60Z", "2026-01-01T00:00+24:00" })
+        {
+            Assert.Equal("to is not a valid date.", Assert.Throws<ApiError>(() => At(value)).Message);
+        }
+        foreach (var value in new[] { "2026-11-05", "2026-11-05T00:00", " 2026-11-05T00:00Z", "2026-11-05T00:00Z\n", "\uFF12\uFF10\uFF12\uFF16-11-05T00:00Z" })
+        {
+            Assert.Equal("to must be an ISO 8601 instant, such as 2026-11-09T08:00:00Z.", Assert.Throws<ApiError>(() => At(value)).Message);
+        }
+    }
+}

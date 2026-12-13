@@ -310,6 +310,32 @@ public sealed class WebWalletTests : IClassFixture<WebFixture>, IAsyncLifetime
     }
 
     [Fact]
+    public async Task ABusinessRenamingItselfOrChangingItsCardUpdatesPasses()
+    {
+        var diner = await DinerWithPass();
+        Assert.Equal(201, (await Register(diner, "rename-2", Token(22))).Code);
+        await Settle();
+        var before = (await Apple(HttpMethod.Get, diner.Route, diner.Secret)).Header("Last-Modified")!;
+        pushes.Clear();
+
+        // The owner renames the place: the pass is pushed and downloads again.
+        Assert.Equal(200, (await app.Partner(diner.Cafe.Name, HttpMethod.Put, "/v1/partner/business", new { name = "Cafe renamed", location = "Seattle" })).Code);
+        await Settle();
+        Assert.Equal([Token(22)], pushes);
+        var renamed = await Apple(HttpMethod.Get, diner.Route, diner.Secret, headers: new() { ["If-Modified-Since"] = before });
+        Assert.Equal(200, renamed.Code);
+        Assert.Contains("\"name\":\"Cafe renamed\"", await Shown(diner.Serial));
+
+        // Publishing a new card does too, for a card with no stamps yet: it moves to the new card.
+        await web.Db.Execute("UPDATE cards SET punches = 0 WHERE business_id = $1", diner.Cafe.Id);
+        pushes.Clear();
+        Assert.Equal(201, (await app.Partner(diner.Cafe.Name, HttpMethod.Post, "/v1/partner/program/versions", Owners.Program(5, "Two drinks"))).Code);
+        await Settle();
+        Assert.Equal([Token(22)], pushes);
+        Assert.Contains("Two drinks", await Shown(diner.Serial));
+    }
+
+    [Fact]
     public async Task AChangeNobodyMarkedIsNeverAnsweredWithNotModified()
     {
         var diner = await DinerWithPass();
