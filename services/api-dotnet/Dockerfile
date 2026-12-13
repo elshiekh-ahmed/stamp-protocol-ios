@@ -16,10 +16,9 @@ RUN dotnet publish services/api-dotnet/Joeyy.Api/Joeyy.Api.csproj -c Release -a 
     && test -f /app/migrations/0005_native_prototype.sql
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
-# Wallet strip images draw the cafe name, which needs a font. Wallet dates use the saved time zone, and
-# tzdata-legacy holds the alias zones (Asia/Calcutta, Europe/Kiev) the API accepts.
+# Wallet strip images draw the cafe name, which needs a font.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends fonts-dejavu-core tzdata-legacy ca-certificates \
+    && apt-get install -y --no-install-recommends fonts-dejavu-core ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=build /app .
