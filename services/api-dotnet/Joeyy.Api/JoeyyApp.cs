@@ -4,6 +4,7 @@ using Joeyy.Api.Images;
 using Joeyy.Api.Infrastructure;
 using Joeyy.Api.Native;
 using Joeyy.Api.Partner;
+using Joeyy.Api.Places;
 using Joeyy.Api.Web;
 using Npgsql;
 
@@ -73,13 +74,14 @@ public static class JoeyyApp
             }
         });
 
+        app.UseWebCors(web?.Origins ?? []);
         app.MapJoeyyAuth();
-        app.MapPartner(pool, images);
+        app.MapPartner(pool, images, web?.Wallet);
+        app.MapPlaces(pool, images);
         if (images is LocalImageStore local) local.Map(app);
         if (native is not null) app.MapNative(native);
         if (web is not null)
         {
-            app.UseWebCors(web);
             app.MapWeb(pool, web, images, time);
             if (web.Wallet is not null)
             {
