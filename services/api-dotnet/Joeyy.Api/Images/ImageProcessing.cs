@@ -23,13 +23,21 @@ public static class ImageProcessing
     /// Re-encoding applies the camera's rotation, converts to sRGB, scales oversized images down to fit 1024 (logo)
     /// or 2048 (cover) pixels, and drops all metadata (EXIF, including GPS location), so nothing but pixels is stored.
     /// </summary>
-    public static ProcessedImage Process(byte[] data, string kind)
+    public static async Task<ProcessedImage> Process(byte[] data, string kind)
     {
         if (data.Length == 0) throw Unreadable();
         if (data.Length > MaxUploadBytes) throw TooLarge();
+        await OneAtATime.WaitAsync();
         try { return Reencode(data, kind == "logo" ? 1024 : 2048); }
         catch (Exception error) when (error is not ApiError) { throw Unreadable(); }
+        finally { OneAtATime.Release(); }
     }
+
+    /// <summary>
+    /// Re-encoding holds the whole picture at full size (up to 200 MB at the pixel limit), unlike sharp in the Node API,
+    /// which streams. One at a time keeps parallel uploads from exhausting the container's memory.
+    /// </summary>
+    private static readonly SemaphoreSlim OneAtATime = new(1);
 
     private static ProcessedImage Reencode(byte[] data, int maxDimension)
     {

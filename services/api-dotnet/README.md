@@ -62,7 +62,9 @@ height, byteSize }`, or `invalidImageKind`, `invalidImage` (400), `businessNotFo
 `unsupportedImageType` (415) or `imageStorageUnavailable` (503). The bytes are checked to really be a PNG or JPEG,
 then SkiaSharp re-encodes them: turned upright (EXIF orientation), converted to sRGB, scaled down to fit 1024 (logo)
 or 2048 (cover) pixels, with no metadata kept. Files over 50 million pixels are refused before decoding. The stored
-bytes differ from Node's (`sharp`), but the sizes, type and lack of metadata are the same.
+bytes differ from Node's (`sharp`), but the sizes, type and lack of metadata are the same. SkiaSharp decodes the whole
+picture at full size (up to about 200 MB), so uploads are re-encoded one at a time to keep parallel uploads from
+running the container out of memory.
 
 The store is set by the Node API's settings, and the api **refuses to start** without them:
 
