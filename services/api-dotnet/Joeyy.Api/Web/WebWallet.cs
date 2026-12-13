@@ -103,6 +103,14 @@ public sealed partial class WebWallet(NpgsqlDataSource pool, WebWalletConfig con
         """,
         customerId);
 
+    /// <summary>Like <see cref="MarkChanged"/>, for every pass of one business: its name, place or card changed.</summary>
+    public Task MarkBusinessChanged(NpgsqlConnection db, Guid businessId) => db.Execute(
+        """
+        INSERT INTO web_wallet_dirty (serial) SELECT serial FROM web_wallet_passes WHERE business_id = $1
+        ON CONFLICT (serial) DO UPDATE SET since = clock_timestamp()
+        """,
+        businessId);
+
     /// <summary>
     /// Gives a pass that shows something new the next change tag and a later Last-Modified, and queues a push for every
     /// device that holds it. Tags come from one lock held until commit, so Wallet's "changed since" can't skip a change

@@ -27,3 +27,23 @@ public sealed class BodyError(int status) : Exception("The request body couldn't
 
 /// <summary>A configuration problem found before startup. The message names the setting, never its value.</summary>
 public sealed class ConfigurationException(string message) : Exception(message);
+
+public static class ApiErrors
+{
+    /// <summary>
+    /// Answers errors the way the Node API's error handler does: { error, message } for an ApiError, invalidBody for a
+    /// body that couldn't be read, and 500 internal (logged) for anything else.
+    /// </summary>
+    public static TBuilder WithApiErrors<TBuilder>(this TBuilder builder, ILogger log) where TBuilder : IEndpointConventionBuilder =>
+        builder.AddEndpointFilter(async (invocation, next) =>
+        {
+            try { return await next(invocation); }
+            catch (ApiError error) { return Json.Send(new { error = error.Code, message = error.Message }, error.Status); }
+            catch (BodyError error) { return Json.Send(new { error = "invalidBody", message = error.Message }, error.Status); }
+            catch (Exception error)
+            {
+                log.LogError(error, "Request failed.");
+                return Json.Send(new { error = "internal", message = "Something went wrong. Try again." }, 500);
+            }
+        });
+}
