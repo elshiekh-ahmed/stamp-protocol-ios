@@ -18,7 +18,7 @@ public static partial class WebEndpoints
     [GeneratedRegex(@"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\z", RegexOptions.CultureInvariant)]
     private static partial Regex UuidPattern();
 
-    private static Guid? Uuid(string? value) => value is not null && UuidPattern().IsMatch(value) ? Guid.Parse(value) : null;
+    internal static Guid? Uuid(string? value) => value is not null && UuidPattern().IsMatch(value) ? Guid.Parse(value) : null;
 
     /// <summary>A JSON string's text. Null for any other value, or for text that isn't valid Unicode.</summary>
     private static string? Text(JsonElement value)
@@ -38,17 +38,18 @@ public static partial class WebEndpoints
     }
 
     /// <summary>
-    /// CORS (docs/web-connect.md, decision 3): only the listed origins, with credentials. Other origins get no CORS
-    /// headers, so browsers refuse to show them the response. Preflights are answered here.
+    /// CORS (docs/web-connect.md, decision 3) for the routes the website calls, /v1/web and /v1/places: only the listed
+    /// origins, with credentials. Other origins get no CORS headers, so browsers refuse to show them the response.
+    /// Preflights are answered here. With the website's routes off, no origin is listed.
     /// </summary>
-    public static void UseWebCors(this WebApplication app, WebServices services) => app.Use(async (context, next) =>
+    public static void UseWebCors(this WebApplication app, string[] origins) => app.Use(async (context, next) =>
     {
-        if (context.Request.Path.StartsWithSegments(Prefix, StringComparison.Ordinal))
+        if (context.Request.Path.StartsWithSegments(Prefix, StringComparison.Ordinal) || context.Request.Path.StartsWithSegments("/v1/places", StringComparison.Ordinal))
         {
             var headers = context.Response.Headers;
             headers.Vary = "Origin";
             var origin = context.Request.Headers.Origin.ToString();
-            if (services.Origins.Contains(origin))
+            if (origins.Contains(origin))
             {
                 headers.AccessControlAllowOrigin = origin;
                 headers.AccessControlAllowCredentials = "true";
