@@ -3,6 +3,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using Joeyy.Api.Native;
+using Joeyy.Api.Web;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
@@ -32,7 +33,7 @@ public sealed class TestApp : IAsyncDisposable
         Client = app.GetTestClient();
     }
 
-    public static async Task<TestApp> Start(NpgsqlDataSource pool, NativeServices? native, ILoggerProvider? logs = null)
+    public static async Task<TestApp> Start(NpgsqlDataSource pool, NativeServices? native, ILoggerProvider? logs = null, WebServices? web = null, TimeProvider? time = null)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Testing" });
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Auth:Mode"] = "dev" });
@@ -43,7 +44,7 @@ public sealed class TestApp : IAsyncDisposable
             builder.Logging.AddProvider(logs);
             builder.Logging.SetMinimumLevel(LogLevel.Trace);
         }
-        var app = JoeyyApp.Build(builder, pool, native);
+        var app = JoeyyApp.Build(builder, pool, native, web: web, time: time);
         await app.StartAsync();
         return new TestApp(app);
     }

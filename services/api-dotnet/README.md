@@ -9,7 +9,7 @@ don't notice which one is running.
 | Routes `/api/v1/*`, `/wallet/v1/*` | `src/native/routes.ts` | `Native/NativeEndpoints.cs` |
 | Customers, sessions, stamps | `src/native/store.ts` | `Native/NativeStore.cs` |
 | Wallet publishing, pushes, worker | `src/native/wallet.ts`, `index.ts` | `Native/NativeWallet.cs`, `NativeServices.cs` |
-| Pass drawing and signing | `wallet.mjs` (`renderPass`) | `Native/PassRenderer.cs` |
+| Pass drawing and signing | `wallet.mjs` (`renderPass`) | `Native/PassRenderer.cs`, `Passes/PassPackage.cs` |
 | Apple push (APNs) | `wallet.mjs` (`applePush`) | `Native/ApplePush.cs` |
 | Chip check via the verifier | `support.mjs` (`verifyTag`) | `Native/VerifierClient.cs` |
 | Settings | `src/native/config.ts` | `Native/NativeConfig.cs` (same variable names) |
@@ -23,8 +23,35 @@ repo reuses `services/api/.dev/signing-key.json` so dev tokens survive restarts 
 `npm run token`.
 
 **Not ported (still Node only):** the sign-in routes (`/v1/auth/*`: accounts, refresh sessions, email and phone codes),
-partner/business routes (`/v1/partner/*`), image uploads, and the website's routes (`/v1/places/*`, `/v1/stands/*`,
-`/v1/web/*`). The iPhone app does not use them from this api yet.
+partner/business routes (`/v1/partner/*`), image uploads, the website's `/v1/places/*` and `/v1/stands/*`, and its
+sign-in, profile and account routes under `/v1/web`. The iPhone app does not use them from this api yet.
+
+## The website's routes (`Web/`)
+
+`/v1/web` taps, cards, redeem windows, cover photos and Apple Wallet, ported from `services/api/src/routes/web.ts` and
+`src/wallet/`. Same answers, rows, cookie and locks as the Node API, on the same database. The website calls one API
+address; that backend serves all `/v1/web` traffic and is the one with `WALLET_*` set (marking passes
+and reporting Wallet status only happen where Wallet runs). Don't serve live website traffic from the other.
+**Off unless `WEB_ROUTES=1`**, which needs migrations `0007_web` and `0008_web_wallet`. The other settings are the
+Node API's: `AUTH_MODE=dev`, `TAG_MODE`, `SUN_META_READ_KEY`, `SUN_FILE_READ_KEY`, `WEB_ORIGINS`, `IMAGE_STORE`,
+`AZURE_STORAGE_ACCOUNT`, `AZURE_STORAGE_CONTAINER`, `IMAGE_URL_TTL_SECONDS` (`IMAGE_STORE=local` also needs
+`IMAGE_DIRECTORY`).
+
+- A link opened again (a lost answer, a reload) adds nothing: the stand's counter must go up. If this browser's stamp
+  came from that link (`punches.event_id` is `tag:<uid>:<counter>`), the answer is `replayed` with `alreadyStamped: true`.
+- Cover photos are signed after the tap is saved, so a storage problem sends a card without its photo and never
+  loses a stamp.
+- Apple Wallet is on when `WALLET_PASS_TYPE_ID` is set, with the Node API's other `WALLET_*` settings and
+  `PUBLIC_BASE_URL`. A stamp or sign-in marks the diner's passes (`web_wallet_dirty`) in its own transaction; a worker
+  (after each tap and every 15 seconds) works out which passes changed, queues one push per device and sends them
+  with no database lock held. Business edits are Node-only partner routes, which mark passes only where the Node
+  API runs the Wallet; with the Wallet here, an edit reaches phones with the diner's next stamp. `Passes/` signs both this pass and the iOS one, and `Native/ApplePush.cs`
+  sends both kinds of push, each with its own Apple certificate.
+- **Only one backend may run the website's Wallet against a database:** set `WALLET_*` on one of them only.
+- `WebSignIn.Complete` puts a browser on an account and merges its guest stamps and passes. No route calls it yet:
+  the email `verify` route should check the code, call it in the same transaction with the account's subject, then
+  call `WebWallet.Kick`. The subject must come from the Node API's `SIGN_IN_HASH_PEPPER`, or people get new, empty
+  accounts.
 
 ## Sign-in settings (`AUTH_MODE`)
 

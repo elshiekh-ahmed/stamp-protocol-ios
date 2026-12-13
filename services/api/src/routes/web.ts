@@ -770,6 +770,9 @@ export async function webRoutes(app: FastifyInstance, options: WebOptions) {
         const rewardId = typeof body.rewardId === "string" && UUID.test(body.rewardId) ? body.rewardId.toLowerCase() : undefined;
         if (!session || !rewardId) throw notFound("This reward is already used.");
         return transaction(pool, async (client) => {
+            // The customer row first, as taps take it: a tap redeeming this window then waits its turn
+            // instead of locking the window and the reward in the opposite order (a deadlock).
+            await client.query("SELECT 1 FROM customers WHERE id = $1 FOR UPDATE", [session.customer_id]);
             const reward = await client.query<{ business_id: string }>(
                 "SELECT business_id FROM rewards WHERE id = $1 AND customer_id = $2 AND redeemed_at IS NULL FOR UPDATE",
                 [rewardId, session.customer_id],
