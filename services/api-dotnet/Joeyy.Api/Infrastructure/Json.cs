@@ -18,29 +18,43 @@ public static class Json
     /// </summary>
     public static async Task<JsonElement?> ReadBody(HttpRequest request, int limit = 16_384)
     {
-        if (request.ContentLength > limit) throw new BodyError(413);
-        using var buffer = new MemoryStream();
-        var chunk = new byte[8192];
-        int read;
-        while ((read = await request.Body.ReadAsync(chunk)) > 0)
-        {
-            if (buffer.Length + read > limit) throw new BodyError(413);
-            buffer.Write(chunk, 0, read);
-        }
-        if (buffer.Length == 0) return null;
-        var type = request.ContentType?.Split(';')[0].Trim().ToLowerInvariant();
+        var bytes = await ReadBytes(request, limit);
+        if (bytes.Length == 0) return null;
+        var type = MediaType(request);
         if (type == "application/json")
         {
             try
             {
-                using var document = JsonDocument.Parse(buffer.ToArray());
+                using var document = JsonDocument.Parse(bytes);
                 return document.RootElement.Clone();
             }
             catch (JsonException) { throw new BodyError(400); }
         }
-        if (type == "text/plain") return JsonSerializer.SerializeToElement(Encoding.UTF8.GetString(buffer.ToArray()));
+        if (type == "text/plain") return JsonSerializer.SerializeToElement(Encoding.UTF8.GetString(bytes));
         throw new BodyError(415);
     }
+
+    /// <summary>The body's bytes, up to <paramref name="limit"/>; more is a 413.</summary>
+    public static async Task<byte[]> ReadBytes(HttpRequest request, int limit)
+    {
+        if (request.ContentLength > limit) throw new BodyError(413);
+        using var buffer = new MemoryStream();
+        var chunk = new byte[8192];
+        int read;
+        try
+        {
+            while ((read = await request.Body.ReadAsync(chunk)) > 0)
+            {
+                if (buffer.Length + read > limit) throw new BodyError(413);
+                buffer.Write(chunk, 0, read);
+            }
+        }
+        catch (BadHttpRequestException error) when (error.StatusCode == 413) { throw new BodyError(413); }
+        return buffer.ToArray();
+    }
+
+    /// <summary>The Content-Type without parameters, in lower case. Null when there is none.</summary>
+    public static string? MediaType(HttpRequest request) => request.ContentType?.Split(';')[0].Trim().ToLowerInvariant();
 
     /// <summary>Mirrors objectBody() in services/api/src/native/routes.ts.</summary>
     public static JsonElement ObjectBody(JsonElement? body)

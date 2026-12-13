@@ -32,10 +32,15 @@ public sealed partial class ServerProcessTests
             key.StartsWith("NATIVE_", StringComparison.Ordinal) ||
             key.StartsWith("AUTH_", StringComparison.Ordinal) ||
             key.StartsWith("Auth__", StringComparison.Ordinal) ||
+            key.StartsWith("IMAGE_", StringComparison.Ordinal) ||
+            key.StartsWith("AZURE_STORAGE_", StringComparison.Ordinal) ||
             key == "NODE_ENV").ToList())
         {
             start.Environment.Remove(key);
         }
+        // Images in a folder nothing reads, so no test needs Azure.
+        start.Environment["IMAGE_STORE"] = "local";
+        start.Environment["IMAGE_DIRECTORY"] = Path.Combine(Path.GetTempPath(), "joeyy-server-test-images");
         foreach (var (key, value) in env) start.Environment[key] = value;
         return Process.Start(start)!;
     }

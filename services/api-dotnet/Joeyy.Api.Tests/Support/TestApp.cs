@@ -2,12 +2,15 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using Joeyy.Api.Auth;
+using Joeyy.Api.Images;
 using Joeyy.Api.Native;
 using Joeyy.Api.Web;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 
@@ -25,16 +28,21 @@ public sealed record Reply(HttpStatusCode Status, string Body, HttpResponseMessa
 public sealed class TestApp : IAsyncDisposable
 {
     private readonly WebApplication app;
+    private readonly string? imageFolder;
     public HttpClient Client { get; }
 
-    private TestApp(WebApplication app)
+    private TestApp(WebApplication app, string? imageFolder)
     {
         this.app = app;
+        this.imageFolder = imageFolder;
         Client = app.GetTestClient();
     }
 
-    public static async Task<TestApp> Start(NpgsqlDataSource pool, NativeServices? native, ILoggerProvider? logs = null, WebServices? web = null, TimeProvider? time = null)
+    /// <summary>Without <paramref name="images"/>, images go to a new folder that's deleted with the app.</summary>
+    public static async Task<TestApp> Start(NpgsqlDataSource pool, NativeServices? native, ILoggerProvider? logs = null, WebServices? web = null, TimeProvider? time = null, IImageStore? images = null)
     {
+        var imageFolder = images is null ? Directory.CreateTempSubdirectory("joeyy-images-").FullName : null;
+        images ??= new LocalImageStore(imageFolder!, "http://localhost", TimeSpan.FromMinutes(15));
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Testing" });
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Auth:Mode"] = "dev" });
         builder.WebHost.UseTestServer();
@@ -44,9 +52,9 @@ public sealed class TestApp : IAsyncDisposable
             builder.Logging.AddProvider(logs);
             builder.Logging.SetMinimumLevel(LogLevel.Trace);
         }
-        var app = JoeyyApp.Build(builder, pool, native, web: web, time: time);
+        var app = JoeyyApp.Build(builder, pool, native, images, web: web, time: time);
         await app.StartAsync();
-        return new TestApp(app);
+        return new TestApp(app, imageFolder);
     }
 
     public async Task<Reply> Send(HttpMethod method, string path, string? token = null, object? json = null,
@@ -60,6 +68,19 @@ public sealed class TestApp : IAsyncDisposable
         var response = await Client.SendAsync(request);
         return new Reply(response.StatusCode, await response.Content.ReadAsStringAsync(), response);
     }
+
+    /// <summary>Sends raw bytes, as the apps upload images.</summary>
+    public async Task<Reply> SendBytes(string path, string? token, byte[] body, string? contentType)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = new ByteArrayContent(body) };
+        if (contentType is not null) request.Content.Headers.TryAddWithoutValidation("Content-Type", contentType);
+        if (token is not null) request.Headers.TryAddWithoutValidation("Authorization", $"Bearer {token}");
+        var response = await Client.SendAsync(request);
+        return new Reply(response.StatusCode, await response.Content.ReadAsStringAsync(), response);
+    }
+
+    /// <summary>An access token for a business owner, signed like the sign-in routes sign them.</summary>
+    public string PartnerToken(string subject) => app.Services.GetRequiredService<TokenSigner>().Sign(AuthAudience.Partner, subject);
 
     /// <summary>Sends a request built directly on the server side, for headers HttpClient refuses to send (an empty Authorization).</summary>
     public async Task<(int Status, string Body)> SendRaw(string method, string path, Action<Microsoft.AspNetCore.Http.HttpContext> configure)
@@ -82,6 +103,7 @@ public sealed class TestApp : IAsyncDisposable
         Client.Dispose();
         await app.StopAsync();
         await app.DisposeAsync();
+        if (imageFolder is not null) Directory.Delete(imageFolder, recursive: true);
     }
 }
 

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Joeyy.Api.Images;
 using Joeyy.Api.Tests.Support;
 using Joeyy.Api.Web;
 
@@ -8,9 +9,11 @@ namespace Joeyy.Api.Tests;
 public sealed record TestCafe(Guid Id, string Name, string Tag);
 
 /// <summary>Numbers each link, so a test can tell a fresh one from a saved one. Keys containing "broken" fail.</summary>
-public sealed class TestImages : IImageLinks
+public sealed class TestImages : IImageStore
 {
     private int made;
+    public Task Put(string key, byte[] data, string contentType) => Task.CompletedTask;
+    public Task Remove(string key) => Task.CompletedTask;
     public Task<string> Url(string key) =>
         key.Contains("broken", StringComparison.Ordinal) ? throw new InvalidOperationException("storage is down") : Task.FromResult($"https://images.test/{key}?n={Interlocked.Increment(ref made)}");
 }
@@ -27,10 +30,10 @@ public sealed class WebFixture : IAsyncLifetime
     public async Task InitializeAsync()
     {
         Db = await TestDatabase.Create();
-        App = await Start(new WebServices { Tags = new StandTags(true), Images = Images, Origins = [Origin], ClaimUnknownStands = true });
+        App = await Start(new WebServices { Tags = new StandTags(true), Origins = [Origin], ClaimUnknownStands = true });
     }
 
-    public Task<TestApp> Start(WebServices web, TimeProvider? time = null) => TestApp.Start(Db.Pool, null, web: web, time: time);
+    public Task<TestApp> Start(WebServices web, TimeProvider? time = null) => TestApp.Start(Db.Pool, null, web: web, time: time, images: Images);
 
     /// <summary>A café with a published card and one stand.</summary>
     public async Task<TestCafe> Cafe(int punches = 10, int? minMinutes = null, string status = "active", string? tag = null)
@@ -240,7 +243,7 @@ public sealed class WebTests(WebFixture web) : IClassFixture<WebFixture>
         Assert.Equal("stamped", Outcome(await Browser().Tap(unknown, 2)));
 
         await Pair("+ interval '2 minutes'");
-        await using var live = await web.Start(new WebServices { Tags = new StandTags(true), Images = web.Images });
+        await using var live = await web.Start(new WebServices { Tags = new StandTags(true) });
         Assert.Equal("invalidTag", Outcome(await new TestBrowser(live).Tap($"dev-{Guid.NewGuid():N}", 1)));
         await web.Db.Execute("UPDATE businesses SET pairing_expires_at = NULL WHERE id = $1", cafe.Id);
     }
@@ -304,7 +307,7 @@ public sealed class WebTests(WebFixture web) : IClassFixture<WebFixture>
     public async Task RealChipsStampAndDevLinksAreRefusedInSunMode()
     {
         await web.Cafe(tag: "04DE5F1EACC040");
-        await using var app = await web.Start(new WebServices { Tags = new StandTags(false, new SunKeys(new byte[16], new byte[16])), Images = web.Images });
+        await using var app = await web.Start(new WebServices { Tags = new StandTags(false, new SunKeys(new byte[16], new byte[16])) });
         var browser = new TestBrowser(app);
         async Task<string> Tap(string cmac) => Outcome((await browser.Post("/taps", new { picc = "EF963FF7828658A599F3041510671E88", cmac })).Json);
         Assert.Equal("invalidTag", await Tap("94EED9EE65337087"));

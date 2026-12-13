@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Joeyy.Api.Images;
 using Joeyy.Api.Infrastructure;
 using Npgsql;
 
@@ -33,7 +34,7 @@ public static partial class WebEndpoints
     {
         var body = await Json.ReadBody(request, BodyLimit);
         if (body is null && request.HasJsonContentType()) throw new BodyError(400);
-        return body is { ValueKind: JsonValueKind.Object } value ? value : throw WebError.Invalid("invalidBody", "The request body couldn't be read.");
+        return body is { ValueKind: JsonValueKind.Object } value ? value : throw ApiError.Invalid("invalidBody", "The request body couldn't be read.");
     }
 
     /// <summary>
@@ -64,7 +65,7 @@ public static partial class WebEndpoints
         await next(context);
     });
 
-    public static void MapWeb(this WebApplication app, NpgsqlDataSource pool, WebServices services, TimeProvider? time = null)
+    public static void MapWeb(this WebApplication app, NpgsqlDataSource pool, WebServices services, IImageStore images, TimeProvider? time = null)
     {
         var clock = time ?? TimeProvider.System;
         var sessions = new WebSessions(pool, services.SecureCookie, clock);
@@ -72,8 +73,7 @@ public static partial class WebEndpoints
         var redeem = new WebRedeem(pool, clock);
         var wallet = services.Wallet;
         var log = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Joeyy.Web");
-        var covers = new CoverLinks(services.Images, log);
-        if (services.Images is LocalImageLinks local) local.Map(app);
+        var covers = new CoverLinks(images, log);
 
         async ValueTask<object?> Guard(EndpointFilterInvocationContext invocation, EndpointFilterDelegate next)
         {
@@ -84,7 +84,7 @@ public static partial class WebEndpoints
                 CheckOrigin(context.Request, services.Origins);
                 return await next(invocation);
             }
-            catch (WebError error) { return WebJson.Send(new { error = error.Code, code = error.Code, message = error.Message }, error.Status); }
+            catch (ApiError error) { return WebJson.Send(new { error = error.Code, code = error.Code, message = error.Message }, error.Status); }
             catch (BodyError error) { return WebJson.Send(new { error = "invalidBody", message = error.Message }, error.Status); }
             catch (Exception error)
             {
@@ -140,13 +140,13 @@ public static partial class WebEndpoints
                     return WebJson.Send(state);
                 }
             }
-            throw WebError.NotFound("No card here yet.");
+            throw ApiError.NotFound("No card here yet.");
         });
 
         web.MapPut("/me/cards/order", async (HttpContext context) =>
         {
             var body = await ObjectBody(context.Request);
-            if (!body.TryGetProperty("businessIds", out var list) || list.ValueKind != JsonValueKind.Array) throw WebError.Invalid("invalidBody", "businessIds must be a list.");
+            if (!body.TryGetProperty("businessIds", out var list) || list.ValueKind != JsonValueKind.Array) throw ApiError.Invalid("invalidBody", "businessIds must be a list.");
             if (await sessions.Load(context.Request) is { } session)
             {
                 // Malformed IDs are dropped; cards the list leaves out fall back to most recent visit.
@@ -161,11 +161,11 @@ public static partial class WebEndpoints
         web.MapPost("/cards/{cardId}/wallet", async (HttpContext context, string cardId) =>
         {
             var platform = Text(await ObjectBody(context.Request), "platform");
-            if (platform is not ("apple" or "google")) throw WebError.Invalid("invalidPlatform", "platform must be apple or google.");
-            var session = await sessions.Load(context.Request) ?? throw WebError.NotFound("No card here yet.");
+            if (platform is not ("apple" or "google")) throw ApiError.Invalid("invalidPlatform", "platform must be apple or google.");
+            var session = await sessions.Load(context.Request) ?? throw ApiError.NotFound("No card here yet.");
             // Google Wallet needs a Google Cloud issuer account, which JOEYY doesn't have yet.
             if (platform == "google" || wallet is null) return WebJson.Send(new { url = "" });
-            var serial = (Uuid(cardId) is { } id ? await wallet.PassFor(session.CustomerId, id) : null) ?? throw WebError.NotFound("No card here yet.");
+            var serial = (Uuid(cardId) is { } id ? await wallet.PassFor(session.CustomerId, id) : null) ?? throw ApiError.NotFound("No card here yet.");
             return WebJson.Send(new { url = $"{Prefix}/wallet/{serial}.pkpass" });
         });
 
@@ -174,7 +174,7 @@ public static partial class WebEndpoints
         {
             var serial = wallet is not null && file.EndsWith(".pkpass", StringComparison.OrdinalIgnoreCase) ? Uuid(file[..^7]) : null;
             var bytes = serial is { } id && await sessions.Load(context.Request) is { } session ? await wallet!.Render(id, session.CustomerId) : null;
-            if (bytes is null) throw WebError.NotFound("No Wallet card here.");
+            if (bytes is null) throw ApiError.NotFound("No Wallet card here.");
             context.Response.Headers.ContentDisposition = "attachment; filename=\"joeyy.pkpass\"";
             return Results.Bytes(bytes, WebWallet.MediaType);
         });
@@ -185,13 +185,13 @@ public static partial class WebEndpoints
             var intent = await sessions.Load(context.Request) is { } session && Uuid(Text(body, "rewardId")) is { } rewardId
                 ? await redeem.Open(session.CustomerId, rewardId)
                 : null;
-            return WebJson.Send(intent ?? throw WebError.NotFound("This reward is already used."));
+            return WebJson.Send(intent ?? throw ApiError.NotFound("This reward is already used."));
         });
 
         web.MapGet("/redeem-intents/{intentId}", async (HttpContext context, string intentId) =>
         {
             var found = await sessions.Load(context.Request) is { } session && Uuid(intentId) is { } id ? await redeem.Read(session.CustomerId, id) : null;
-            var (intent, redemption) = found ?? throw WebError.NotFound("This window has closed.");
+            var (intent, redemption) = found ?? throw ApiError.NotFound("This window has closed.");
             return WebJson.Send(new { intent, redemption });
         });
 
@@ -211,6 +211,6 @@ public static partial class WebEndpoints
         var origin = request.Headers.Origin.ToString();
         if (origin.Length == 0 || HttpMethods.IsGet(request.Method) || allowed.Contains(origin)) return;
         if (Uri.TryCreate(origin, UriKind.Absolute, out var uri) && uri.Authority == request.Headers.Host.ToString()) return;
-        throw new WebError(403, "forbiddenOrigin", "This site can't do that.");
+        throw new ApiError(403, "forbiddenOrigin", "This site can't do that.");
     }
 }

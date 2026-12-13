@@ -56,7 +56,7 @@ public sealed class StandTagsTests
     {
         static Dictionary<string, string?> Env(params (string, string)[] values) => values.ToDictionary(v => v.Item1, v => (string?)v.Item2);
         static void Refused(string mentions, params (string, string)[] values) =>
-            Assert.Contains(mentions, Assert.Throws<ConfigurationException>(() => WebServices.FromEnvironment(Env([("WEB_ROUTES", "1"), ("AZURE_STORAGE_ACCOUNT", "joeyytest"), .. values]))).Message);
+            Assert.Contains(mentions, Assert.Throws<ConfigurationException>(() => WebServices.FromEnvironment(Env([("WEB_ROUTES", "1"), .. values]))).Message);
 
         Assert.Null(WebServices.FromEnvironment(Env(("AUTH_MODE", "dev"))));
         Refused("SUN_META_READ_KEY", ("NODE_ENV", "production"));
@@ -66,12 +66,12 @@ public sealed class StandTagsTests
         Refused("32 hex", ("SUN_META_READ_KEY", "short"), ("SUN_FILE_READ_KEY", Zero));
         Refused("TAG_MODE", ("TAG_MODE", "reader"));
 
-        var live = WebServices.FromEnvironment(Env(("WEB_ROUTES", "1"), ("AZURE_STORAGE_ACCOUNT", "joeyytest"), ("NODE_ENV", "production"), ("SUN_META_READ_KEY", Zero), ("SUN_FILE_READ_KEY", Zero), ("WEB_ORIGINS", "https://a.test, https://b.test")))!;
+        var live = WebServices.FromEnvironment(Env(("WEB_ROUTES", "1"), ("NODE_ENV", "production"), ("SUN_META_READ_KEY", Zero), ("SUN_FILE_READ_KEY", Zero), ("WEB_ORIGINS", "https://a.test, https://b.test")))!;
         Assert.False(live.Tags.DevLinks);
         Assert.True(live.SecureCookie);
         Assert.False(live.ClaimUnknownStands);
         Assert.Equal(["https://a.test", "https://b.test"], live.Origins);
-        var dev = WebServices.FromEnvironment(Env(("WEB_ROUTES", "1"), ("AZURE_STORAGE_ACCOUNT", "joeyytest"), ("AUTH_MODE", "dev")))!;
+        var dev = WebServices.FromEnvironment(Env(("WEB_ROUTES", "1"), ("AUTH_MODE", "dev")))!;
         Assert.True(dev is { SecureCookie: false, ClaimUnknownStands: true, Tags.DevLinks: true });
     }
 }

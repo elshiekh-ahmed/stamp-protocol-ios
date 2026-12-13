@@ -4,14 +4,14 @@ using System.Web;
 using Azure.Core;
 using Azure.Core.Pipeline;
 using Azure.Storage.Blobs;
+using Joeyy.Api.Images;
 using Joeyy.Api.Infrastructure;
 using Joeyy.Api.Tests.Support;
-using Joeyy.Api.Web;
 
 namespace Joeyy.Api.Tests;
 
-/// <summary>Signed image links, without a database or Azure.</summary>
-public sealed class ImageLinksTests
+/// <summary>Storing images and signing links to them, without Azure.</summary>
+public sealed class ImageStoreTests
 {
     private const string Key = "businesses/11111111-1111-1111-1111-111111111111/cover/22222222-2222-2222-2222-222222222222.png";
 
@@ -51,7 +51,7 @@ public sealed class ImageLinksTests
     {
         var clock = new Clock();
         var storage = new FakeStorage(clock);
-        var links = new AzureImageLinks("joeyytest", "images", TimeSpan.FromMinutes(15), new FakeCredential(), clock, new BlobClientOptions { Transport = new HttpClientTransport(storage) });
+        var links = new AzureImageStore("joeyytest", "images", TimeSpan.FromMinutes(15), new FakeCredential(), clock, new BlobClientOptions { Transport = new HttpClientTransport(storage) });
         var made = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => links.Url(Key)));
         Assert.Equal(1, storage.KeysLent);
 
@@ -71,6 +71,55 @@ public sealed class ImageLinksTests
         Assert.Equal(2, storage.KeysLent);
     }
 
+    /// <summary>Records what the store asks of Azure.</summary>
+    private sealed class RecordingStorage : HttpMessageHandler
+    {
+        public List<(string Method, string Path, Dictionary<string, string> Headers, byte[] Body)> Requests { get; } = [];
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellation)
+        {
+            var headers = request.Headers.Concat(request.Content?.Headers ?? Enumerable.Empty<KeyValuePair<string, IEnumerable<string>>>())
+                .ToDictionary(header => header.Key.ToLowerInvariant(), header => string.Join(",", header.Value));
+            var body = request.Content is null ? [] : await request.Content.ReadAsByteArrayAsync(cancellation);
+            Requests.Add((request.Method.Method, request.RequestUri!.AbsolutePath, headers, body));
+            return new HttpResponseMessage(request.Method == HttpMethod.Put ? HttpStatusCode.Created : HttpStatusCode.Accepted);
+        }
+    }
+
+    [Fact]
+    public async Task AzureStoresPrivatelyWithTheNodeApisHeadersAndRemoves()
+    {
+        var storage = new RecordingStorage();
+        var store = new AzureImageStore("joeyytest", "images", TimeSpan.FromMinutes(15), new FakeCredential(), options: new BlobClientOptions { Transport = new HttpClientTransport(storage) });
+        await store.Put(Key, [1, 2, 3], "image/png");
+        await store.Remove(Key);
+
+        var (method, path, headers, body) = storage.Requests[0];
+        Assert.Equal(("PUT", $"/images/{Key}", "BlockBlob", "image/png", "private, max-age=86400, immutable"),
+            (method, path, headers["x-ms-blob-type"], headers["x-ms-blob-content-type"], headers["x-ms-blob-cache-control"]));
+        Assert.Equal([1, 2, 3], body);
+        Assert.Equal(("DELETE", $"/images/{Key}"), (storage.Requests[1].Method, storage.Requests[1].Path));
+    }
+
+    [Fact]
+    public async Task LocalStoresUnderItsFolderAndRefusesOtherNames()
+    {
+        var folder = Directory.CreateTempSubdirectory("joeyy-images-").FullName;
+        var store = new LocalImageStore(folder, "http://localhost", TimeSpan.FromMinutes(15));
+        await store.Put(Key, [1, 2, 3], "image/png");
+        Assert.Equal([1, 2, 3], await File.ReadAllBytesAsync(Path.Combine(folder, Key)));
+        await store.Remove(Key);
+        Assert.False(File.Exists(Path.Combine(folder, Key)));
+        // Removing what's already gone is fine, even when its folder never existed.
+        await store.Remove(Key.Replace("11111111-", "33333333-"));
+        foreach (var bad in new[] { "../secret.png", $"{Key}/../../x.png", Key.Replace(".png", ".gif"), Key.ToUpperInvariant() })
+        {
+            await Assert.ThrowsAsync<ArgumentException>(() => store.Put(bad, [1], "image/png"));
+            await Assert.ThrowsAsync<ArgumentException>(() => store.Remove(bad));
+        }
+        Directory.Delete(folder, recursive: true);
+    }
+
     [Fact]
     public async Task LocalLinksOpenOneImageUntilTheyExpire()
     {
@@ -80,8 +129,8 @@ public sealed class ImageLinksTests
         await File.WriteAllTextAsync(file, "photo");
         await using var db = await TestDatabase.Create();
         var clock = new Clock();
-        var links = new LocalImageLinks(folder, "http://localhost", TimeSpan.FromMinutes(15), clock);
-        await using var app = await TestApp.Start(db.Pool, null, web: new WebServices { Tags = new StandTags(true), Images = links });
+        var links = new LocalImageStore(folder, "http://localhost", TimeSpan.FromMinutes(15), clock);
+        await using var app = await TestApp.Start(db.Pool, null, images: links);
         var url = (await links.Url(Key))["http://localhost".Length..];
         var shown = await app.Get(url);
         Assert.Equal((200, "photo", "image/png"), (shown.Code, shown.Body, shown.Header("Content-Type")));
@@ -99,10 +148,10 @@ public sealed class ImageLinksTests
     [Fact]
     public void Settings()
     {
-        static IImageLinks From(params (string, string)[] values) => ImageLinks.FromEnvironment(values.ToDictionary(v => v.Item1, v => (string?)v.Item2));
+        static IImageStore From(params (string, string)[] values) => ImageStore.FromEnvironment(values.ToDictionary(v => v.Item1, v => (string?)v.Item2));
         static void Refused(string mentions, params (string, string)[] values) => Assert.Contains(mentions, Assert.Throws<ConfigurationException>(() => From(values)).Message);
-        Assert.IsType<AzureImageLinks>(From(("AZURE_STORAGE_ACCOUNT", "joeyytest")));
-        Assert.IsType<LocalImageLinks>(From(("IMAGE_STORE", "local"), ("IMAGE_DIRECTORY", "images")));
+        Assert.IsType<AzureImageStore>(From(("AZURE_STORAGE_ACCOUNT", "joeyytest")));
+        Assert.IsType<LocalImageStore>(From(("IMAGE_STORE", "local"), ("IMAGE_DIRECTORY", "images")));
         Refused("AZURE_STORAGE_ACCOUNT");
         Refused("AZURE_STORAGE_ACCOUNT", ("AZURE_STORAGE_ACCOUNT", "evil.example/"));
         Refused("AZURE_STORAGE_CONTAINER", ("AZURE_STORAGE_ACCOUNT", "joeyytest"), ("AZURE_STORAGE_CONTAINER", "a/b"));

@@ -61,7 +61,7 @@ public sealed class WebWalletTests : IClassFixture<WebFixture>, IAsyncLifetime
             };
         };
         wallet = new WebWallet(web.Db.Pool, config, token => push(token));
-        app = await web.Start(new WebServices { Tags = new StandTags(true), Images = web.Images, Wallet = wallet });
+        app = await web.Start(new WebServices { Tags = new StandTags(true), Wallet = wallet });
     }
 
     public async Task DisposeAsync()
@@ -441,7 +441,7 @@ public sealed class WebWalletTests : IClassFixture<WebFixture>, IAsyncLifetime
     {
         var logs = new CapturingLogs();
         var quiet = new WebWallet(web.Db.Pool, config, _ => Task.FromResult(false));
-        await using var logged = await TestApp.Start(web.Db.Pool, null, logs, web: new WebServices { Tags = new StandTags(true), Images = web.Images, Wallet = quiet });
+        await using var logged = await TestApp.Start(web.Db.Pool, null, logs, web: new WebServices { Tags = new StandTags(true), Wallet = quiet }, images: web.Images);
         var sent = await logged.Send(HttpMethod.Post, "/v1/web/passkit/v1/log", json: new { logs = new[] { "device secret-device-id pass 11111111-2222-3333-4444-555555555555" } });
         Assert.Equal(200, sent.Code);
         Assert.DoesNotContain(logs.Lines, line => line.Contains("secret-device-id", StringComparison.Ordinal) || line.Contains("11111111-2222", StringComparison.Ordinal));
