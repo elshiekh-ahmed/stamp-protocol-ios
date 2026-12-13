@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ApiError } from "../src/errors.ts";
-import { characterCount, contrast, parseBusiness, parseProgram, parseTheme } from "../src/validation.ts";
+import { characterCount, contrast, parseBusiness, parseProgram, parseTheme, timeZones } from "../src/validation.ts";
 import { validTheme } from "./helpers.ts";
 
 const code = (fn: () => unknown) => {
@@ -68,8 +68,17 @@ test("business rules match PartnerStore.saveBusiness", () => {
     assert.equal(code(() => parseBusiness({ name: "" })), "missingName");
     assert.equal(code(() => parseBusiness({ name: "x".repeat(41) })), "nameTooLong");
     assert.equal(code(() => parseBusiness({ name: "a", location: "x".repeat(121) })), "locationTooLong");
-    assert.equal(code(() => parseBusiness({ name: "a", timeZone: "Mars/Olympus" })), "invalidTimeZone");
-    assert.equal(parseBusiness({ name: "a", timeZone: "America/Los_Angeles" }).timeZone, "America/Los_Angeles");
+});
+
+test("time zones are IANA names and aliases, saved as sent", () => {
+    for (const zone of ["America/Los_Angeles", "Asia/Kolkata", "Asia/Calcutta", "Europe/Kyiv", "Europe/Kiev", "US/Pacific", "UTC"]) {
+        assert.equal(parseBusiness({ name: "a", timeZone: zone }).timeZone, zone);
+    }
+    for (const zone of ["Mars/Olympus", "asia/kolkata", "+05:30", "Pacific Standard Time", "Factory", "", 5]) {
+        assert.equal(code(() => parseBusiness({ name: "a", timeZone: zone })), "invalidTimeZone");
+    }
+    // Wallet art formats dates in the saved zone, so this Node must know every name on the list.
+    for (const zone of timeZones) assert.doesNotThrow(() => new Intl.DateTimeFormat("en-US", { timeZone: zone }), zone);
 });
 
 test("limits count characters the way Swift does", () => {

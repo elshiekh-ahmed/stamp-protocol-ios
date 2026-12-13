@@ -37,8 +37,8 @@ repo reuses `services/api/.dev/signing-key.json` so dev tokens survive restarts 
 
 `/v1/partner/*` (an owner's token) and `/v1/places` (no sign-in) are always on, like in the Node API: same paths,
 answers, SQL and locks. They need migration `0007_web` (stands). Input is checked with the Node API's rules and
-messages, counted and trimmed the JavaScript way. Time zones are checked against a fixed copy of Node's list
-(`Partner/TimeZones.txt`, from Node 24; the Node image runs Node 22, whose list can differ by a few names). `/v1/places` gets the website's CORS
+messages, counted and trimmed the JavaScript way. Time zones are checked against the list both APIs
+share, every IANA name and alias (`services/api/src/time-zones.txt`). `/v1/places` gets the website's CORS
 headers, from `WEB_ORIGINS` when `WEB_ROUTES=1` (none otherwise, since the website then uses the other backend).
 
 Known differences from Node, all for requests no app sends: paths and query names match regardless of case; text

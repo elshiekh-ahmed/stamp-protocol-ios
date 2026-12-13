@@ -28,11 +28,10 @@ public static partial class PartnerValidation
     private static readonly string[] Artworks = ["rail", "cloud", "stone"];
 
     /// <summary>
-    /// The time zones the Node API accepts: Node's Intl.supportedValuesOf("timeZone") plus UTC, copied from Node 24
-    /// (ICU 77.1, tzdata 2025b). A fixed list, so the answer doesn't depend on the machine. The Node API's image runs
-    /// Node 22, whose list can differ by a few names; regenerate this file if the two ever disagree.
+    /// Every IANA zone and alias, exact case: services/api/src/time-zones.txt, the Node API's list (how to refresh it
+    /// is in validation.ts). TimeZoneInfo alone won't do: it also takes Windows names such as "Pacific Standard Time".
     /// </summary>
-    private static readonly HashSet<string> TimeZones = LoadTimeZones();
+    internal static readonly HashSet<string> TimeZones = LoadTimeZones();
 
     private static HashSet<string> LoadTimeZones()
     {
