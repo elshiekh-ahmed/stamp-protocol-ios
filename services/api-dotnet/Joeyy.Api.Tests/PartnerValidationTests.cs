@@ -90,6 +90,8 @@ public sealed class PartnerValidationTests
         Assert.Equal(new BusinessInput("a", "", "UTC", true, null), Business(new { name = "a", logoKey = (string?)null }));
         Assert.Equal("unknownImage", Code(() => Business(new { name = "a", logoKey = 42 })));
         Assert.Equal("invalidBody", Code(() => PartnerValidation.ParseBusiness(Parse(new[] { 1 }))));
+        // Text that isn't valid Unicode is refused like a missing value, never a 500.
+        Assert.Equal("missingName", Code(() => PartnerValidation.ParseBusiness(JsonDocument.Parse("{\"name\":\"\\ud800\"}").RootElement)));
     }
 
     [Fact]
@@ -109,7 +111,7 @@ public sealed class PartnerValidationTests
         Assert.Equal(DateTimeOffset.Parse("2026-01-02T00:00:00Z"), At("2026-01-01T24:00Z"));
         Assert.Equal(DateTimeOffset.Parse("2026-01-01T00:00:00.123Z"), At("2026-01-01T00:00:00.123456789Z"));
         Assert.Equal(DateTimeOffset.MinValue, At("0000-01-01T00:00Z"));
-        foreach (var value in new[] { "2026-13-01T00:00Z", "2026-01-32T00:00Z", "2026-01-01T24:00:01Z", "2026-01-01T23:60Z", "2026-01-01T00:00+24:00" })
+        foreach (var value in new[] { "2026-13-01T00:00Z", "2026-01-32T00:00Z", "2026-01-01T24:00:01Z", "2026-01-01T24:00:00.0001Z", "2026-01-01T23:60Z", "2026-01-01T00:00+24:00" })
         {
             Assert.Equal("to is not a valid date.", Assert.Throws<ApiError>(() => At(value)).Message);
         }

@@ -35,7 +35,7 @@ iPhone app does not use this api for them yet.
 `/v1/partner/*` (an owner's token) and `/v1/places` (no sign-in) are always on, like in the Node API: same paths,
 answers, SQL and locks. They need migration `0007_web` (stands). Input is checked with the Node API's rules and
 messages, counted and trimmed the JavaScript way. Time zones are checked against a fixed copy of Node's list
-(`Partner/TimeZones.txt`, from Node 24), so both accept exactly the same names. `/v1/places` gets the website's CORS
+(`Partner/TimeZones.txt`, from Node 24; the Node image runs Node 22, whose list can differ by a few names). `/v1/places` gets the website's CORS
 headers, from `WEB_ORIGINS` when `WEB_ROUTES=1` (none otherwise, since the website then uses the other backend).
 
 ## The website's routes (`Web/`)
