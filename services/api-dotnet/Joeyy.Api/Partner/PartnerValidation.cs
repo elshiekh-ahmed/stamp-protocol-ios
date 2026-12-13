@@ -29,7 +29,8 @@ public static partial class PartnerValidation
 
     /// <summary>
     /// The time zones the Node API accepts: Node's Intl.supportedValuesOf("timeZone") plus UTC, copied from Node 24
-    /// (ICU 77.1, tzdata 2025b). A fixed list, so both backends accept exactly the same names on any machine.
+    /// (ICU 77.1, tzdata 2025b). A fixed list, so the answer doesn't depend on the machine. The Node API's image runs
+    /// Node 22, whose list can differ by a few names; regenerate this file if the two ever disagree.
     /// </summary>
     private static readonly HashSet<string> TimeZones = LoadTimeZones();
 
@@ -58,7 +59,13 @@ public static partial class PartnerValidation
     /// <summary>The property's value, or null when it's absent (JavaScript's undefined). JSON null is a value.</summary>
     private static JsonElement? Get(JsonElement body, string name) => body.TryGetProperty(name, out var value) ? value : null;
 
-    private static string? Text(JsonElement? value) => value is { ValueKind: JsonValueKind.String } text ? text.GetString() : null;
+    /// <summary>A JSON string's text. Null for any other value, or for text that isn't valid Unicode (a lone surrogate).</summary>
+    private static string? Text(JsonElement? value)
+    {
+        if (value is not { ValueKind: JsonValueKind.String } text) return null;
+        try { return text.GetString(); }
+        catch (InvalidOperationException) { return null; }
+    }
 
     private static bool IsNullOrAbsent(JsonElement? value) => value is null or { ValueKind: JsonValueKind.Null };
 
@@ -165,7 +172,7 @@ public static partial class PartnerValidation
         var millis = match.Groups[7].Success ? int.Parse(match.Groups[7].Value.PadRight(3, '0')[..3], CultureInfo.InvariantCulture) : 0;
         var zone = match.Groups[8].Value;
         var (zoneHours, zoneMinutes) = zone == "Z" ? (0, 0) : (int.Parse(zone.AsSpan(1, 2), CultureInfo.InvariantCulture), int.Parse(zone.AsSpan(4, 2), CultureInfo.InvariantCulture));
-        if (month is < 1 or > 12 || day is < 1 or > 31 || hour > 24 || (hour == 24 && minute + second + millis > 0) || minute > 59 || second > 59 || zoneHours > 23 || zoneMinutes > 59)
+        if (month is < 1 or > 12 || day is < 1 or > 31 || hour > 24 || (hour == 24 && (minute + second > 0 || match.Groups[7].Value.Trim('0').Length > 0)) || minute > 59 || second > 59 || zoneHours > 23 || zoneMinutes > 59)
         {
             throw ApiError.Invalid("invalidRange", $"{name} is not a valid date.");
         }
