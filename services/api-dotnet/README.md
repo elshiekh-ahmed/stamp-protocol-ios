@@ -38,6 +38,10 @@ messages, counted and trimmed the JavaScript way. Time zones are checked against
 (`Partner/TimeZones.txt`, from Node 24; the Node image runs Node 22, whose list can differ by a few names). `/v1/places` gets the website's CORS
 headers, from `WEB_ORIGINS` when `WEB_ROUTES=1` (none otherwise, since the website then uses the other backend).
 
+Known differences from Node, all for requests no app sends: paths and query names match regardless of case; text
+holding a lone surrogate (`"\ud800"`) is refused where Node saves it as U+FFFD; `from`/`to` instants in year 0000 or
+9999 are clamped, so a reversed range there isn't refused; padded or `+`/`/` cursors are refused.
+
 ## The website's routes (`Web/`)
 
 `/v1/web` taps, cards, redeem windows, cover photos and Apple Wallet, ported from `services/api/src/routes/web.ts` and
