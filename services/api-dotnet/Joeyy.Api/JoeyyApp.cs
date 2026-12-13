@@ -1,7 +1,9 @@
 using Joeyy.Api.Auth;
 using Joeyy.Api.Identity;
+using Joeyy.Api.Images;
 using Joeyy.Api.Infrastructure;
 using Joeyy.Api.Native;
+using Joeyy.Api.Partner;
 using Joeyy.Api.Web;
 using Npgsql;
 
@@ -10,7 +12,7 @@ namespace Joeyy.Api;
 /// <summary>Builds the web app. Used by Program.cs and by the tests (with an in-memory test server).</summary>
 public static class JoeyyApp
 {
-    public static WebApplication Build(WebApplicationBuilder builder, NpgsqlDataSource pool, NativeServices? native, bool runWorker = false, string? devKeyPath = null, WebServices? web = null, TimeProvider? time = null)
+    public static WebApplication Build(WebApplicationBuilder builder, NpgsqlDataSource pool, NativeServices? native, IImageStore images, bool runWorker = false, string? devKeyPath = null, WebServices? web = null, TimeProvider? time = null, ImageCleanup? imageCleanup = null)
     {
         // Wallet and /api/v1 paths contain device identifiers and push tokens, and verifier URLs contain
         // encrypted chip data, so framework request and HTTP-client logging stay off.
@@ -33,6 +35,12 @@ public static class JoeyyApp
         {
             builder.Services.AddSingleton(wallet);
             builder.Services.AddHostedService<WebWalletWorker>();
+        }
+
+        if (imageCleanup is not null)
+        {
+            builder.Services.AddSingleton(imageCleanup);
+            builder.Services.AddHostedService<ImageCleanupWorker>();
         }
 
         var app = builder.Build();
@@ -66,11 +74,13 @@ public static class JoeyyApp
         });
 
         app.MapJoeyyAuth();
+        app.MapPartner(pool, images);
+        if (images is LocalImageStore local) local.Map(app);
         if (native is not null) app.MapNative(native);
         if (web is not null)
         {
             app.UseWebCors(web);
-            app.MapWeb(pool, web, time);
+            app.MapWeb(pool, web, images, time);
             if (web.Wallet is not null)
             {
                 web.Wallet.Log = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Joeyy.WebWallet");
