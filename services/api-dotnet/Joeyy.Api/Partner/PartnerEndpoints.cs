@@ -111,7 +111,6 @@ public static class PartnerEndpoints
             throw error.Status switch
             {
                 413 => ImageProcessing.TooLarge(),
-                415 => ImageProcessing.UnsupportedType(),
                 _ => new ApiError(error.Status, "invalidBody", error.Message),
             };
         }
