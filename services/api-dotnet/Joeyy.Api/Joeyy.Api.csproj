@@ -30,6 +30,11 @@
     <EmbeddedResource Include="Web/Fonts/*.ttf" LogicalName="%(Filename)" />
   </ItemGroup>
 
+  <!-- The time zones the Node API accepts (see PartnerValidation). -->
+  <ItemGroup>
+    <EmbeddedResource Include="Partner/TimeZones.txt" LogicalName="TimeZones" />
+  </ItemGroup>
+
   <ItemGroup>
     <InternalsVisibleTo Include="Joeyy.Api.Tests" />
   </ItemGroup>
