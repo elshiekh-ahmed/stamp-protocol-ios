@@ -488,6 +488,37 @@
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
+		1620CA2E2F9B0DF8C493ACB5 /* Production */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = JOEYY/App/JOEYY.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CURRENT_PROJECT_VERSION = 6;
+				GENERATE_INFOPLIST_FILE = YES;
+				GOOGLE_IOS_CLIENT_ID = "";
+				INFOPLIST_FILE = JOEYY/App/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = JOEYY;
+				INFOPLIST_KEY_NFCReaderUsageDescription = "Scan a cafe loyalty tag to securely verify your visit and update your card.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
+				JOEYY_API_BASE_URL = "https://api.thejoeyy.site";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				LOYALTY_API_BASE_URL = "https://api.thejoeyy.site";
+				LOYALTY_PROTOTYPE_MODE = NO;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.joeyy.customer;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited)";
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Production;
+		};
 		246D53E4CA5A998CDC885A37 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -538,6 +569,23 @@
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/JOEYY.app/JOEYY";
 			};
 			name = Debug;
+		};
+		54839008DCAB82BDBD600DB2 /* Production */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.joeyy.JOEYYUITests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = JOEYY;
+			};
+			name = Production;
 		};
 		55B099C74613B0D495726752 /* Debug */ = {
 			isa = XCBuildConfiguration;
@@ -604,6 +652,64 @@
 			};
 			name = Debug;
 		};
+		8B80419D519B6E0DA7F359EE /* Production */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = D0844CFB32AFA74E3F34772A /* App.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Production;
+		};
 		8EF720483EFE961B46699BD7 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -629,8 +735,9 @@
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CURRENT_PROJECT_VERSION = 6;
 				GENERATE_INFOPLIST_FILE = YES;
+				GOOGLE_IOS_CLIENT_ID = "461007702405-0fe1j629n2a79j3n0ss2mkoso67l9gqq.apps.googleusercontent.com";
 				INFOPLIST_FILE = JOEYY/App/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = JOEYY;
+				INFOPLIST_KEY_CFBundleDisplayName = "JOEYY Dev";
 				INFOPLIST_KEY_NFCReaderUsageDescription = "Scan a cafe loyalty tag to securely verify your visit and update your card.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -642,11 +749,29 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 0.1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.joeyy.customer;
+				PRODUCT_BUNDLE_IDENTIFIER = com.joeyy.customer.dev;
 				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) JOEYY_DEV";
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Release;
+		};
+		C328770AEE055941889F6629 /* Production */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.joeyy.JOEYYTests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/JOEYY.app/JOEYY";
+			};
+			name = Production;
 		};
 		C45347A3BADDD206C0B0BDB8 /* Debug */ = {
 			isa = XCBuildConfiguration;
@@ -656,8 +781,9 @@
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CURRENT_PROJECT_VERSION = 6;
 				GENERATE_INFOPLIST_FILE = YES;
+				GOOGLE_IOS_CLIENT_ID = "461007702405-0fe1j629n2a79j3n0ss2mkoso67l9gqq.apps.googleusercontent.com";
 				INFOPLIST_FILE = JOEYY/App/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = JOEYY;
+				INFOPLIST_KEY_CFBundleDisplayName = "JOEYY Dev";
 				INFOPLIST_KEY_NFCReaderUsageDescription = "Scan a cafe loyalty tag to securely verify your visit and update your card.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -669,8 +795,9 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 0.1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.joeyy.customer;
+				PRODUCT_BUNDLE_IDENTIFIER = com.joeyy.customer.dev;
 				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) JOEYY_DEV";
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Debug;
@@ -740,6 +867,7 @@
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				55B099C74613B0D495726752 /* Debug */,
+				8B80419D519B6E0DA7F359EE /* Production */,
 				D460AF4E2528F31A52A7A168 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
@@ -749,6 +877,7 @@
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				246D53E4CA5A998CDC885A37 /* Debug */,
+				54839008DCAB82BDBD600DB2 /* Production */,
 				8EF720483EFE961B46699BD7 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
@@ -758,6 +887,7 @@
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				C45347A3BADDD206C0B0BDB8 /* Debug */,
+				1620CA2E2F9B0DF8C493ACB5 /* Production */,
 				BCA0B47BD0EC1026AF679941 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
@@ -767,6 +897,7 @@
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				521887586055412907A1CBD7 /* Debug */,
+				C328770AEE055941889F6629 /* Production */,
 				4D55428DD0CC68CA42C4E065 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;

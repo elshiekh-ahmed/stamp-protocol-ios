@@ -1,0 +1,85 @@
+# Dev and prod: the two JOEYY environments
+
+JOEYY now has two separate copies of everything: **dev** for the team to test in, and **prod** for real customers.
+Nothing a tester does in dev can touch a customer's card in prod.
+
+| | **Dev** (staging) | **Prod** (real customers) |
+|---|---|---|
+| Who uses it | The team and testers | Real customers and cafes |
+| iPhone app | **JOEYY Dev** (`com.joeyy.customer.dev`) | **JOEYY** (`com.joeyy.customer`) |
+| How the app reaches phones | TestFlight, internal testers (or the sideload IPA) | TestFlight external testers, then the App Store |
+| Sample cafes, sample cards, Norema Cafe | Yes | **No.** The app starts empty |
+| "Add demo stamp" / "Queue demo stamp" | Yes | **No.** A stamp only comes from tapping the cafe's stand |
+| Hidden "API server" field, test launch arguments | Yes | **No.** Prod always talks to prod |
+| Anonymous guest cards (prototype mode) | On | **Off.** The server refuses to start in prod with it on |
+| NFC chips | Factory test keys | Real, per-cafe keys |
+| Sign-in | Dev settings; Google in "Testing" mode | Live sign-in; published Google consent screen |
+| Azure resource group | `joeyy-dev-rg` | `joeyy-prod-rg` |
+| Backend address | `api-dev.thejoeyy.site` (today the Azure address) | `api.thejoeyy.site` |
+| Database | `joeyy-dev-pg` | `joeyy-prod-pg` (own server, backups, delete lock, Azure-only access) |
+| Secrets (signing keys, chip key, Wallet certificate) | `joeyy-dev-kv-…` | `joeyy-prod-kv-…`, its own copies, never dev's |
+| Sign-in email sender | Azure's free sender (about 10 emails an hour) | `no-reply@thejoeyy.site` |
+| Deploys | Automatic after every merge to `main` | Only when someone tags a release **and** a reviewer approves it |
+| Cost | Unchanged | About $35-80 a month (budget alert at $80 of $100) |
+
+The only thing the two share is the container registry. That is on purpose: prod runs the **exact same packaged
+version** that already ran in dev, rather than a fresh build that nobody tested.
+
+## How a change gets to customers
+
+```text
+ pull request ──► tests ──► merge to main ──► post-merge tests ──► dev updates itself
+                                                     │
+                                            "verified" tag moves
+                                                     │
+            tag v1.2.3 on a verified commit ──► reviewer approves ──► prod gets the same version
+```
+
+1. **Merge to `main`.** The tests run. If they pass, dev updates itself ("Deploy backend", dev job).
+2. **Try it in dev** with the JOEYY Dev app.
+3. **Database changes first.** If the release has a new migration: Actions → **Migrate database** → `dev`, check dev,
+   then run it again with `prod` (a reviewer approves).
+4. **Release.** Tag the verified commit, for example `git tag v1.2.3 verified && git push origin v1.2.3`. The prod
+   deploy waits for a reviewer's approval, then puts the same version live and checks that prod is really in
+   production mode (no prototype, no factory chip keys).
+5. **Undo.** Actions → **Deploy backend** → `prod`, with an older image tag. Prod switches back in a few minutes.
+
+Prod deploy approvers: **elshiekh-ahmed** (add more under Settings → Environments → production).
+
+## What is done and what is left
+
+Done in the code:
+- Prod described in `infra/` (`prod.bicepparam`, `foundation.bicep` with `envName = 'prod'`).
+- Approved prod deploys and migrations in GitHub Actions.
+- The JOEYY and JOEYY Dev apps from one Xcode project. The prod app is built without any demo tools, and a CI
+  job checks that.
+- The backend counts rate limits per phone, not per Azure proxy (`TRUST_PROXY`).
+
+Needs other people, in this order:
+
+| Step | Who | What |
+|---|---|---|
+| 1 | Omaru (subscription Owner) | `az group create -n joeyy-prod-rg -l westus`, and make the team Owner of it |
+| 2 | Jaren (Apple Developer account) | Register app IDs `com.joeyy.customer` and `com.joeyy.customer.dev` (Sign in with Apple, NFC, Associated Domains, Wallet). Make a prod Wallet pass type and certificate. Make an App Store Connect API key for CI. Set up the TestFlight groups |
+| 3 | Whoever controls DNS for `thejoeyy.site` | Add the records for `api`, `api-dev` and the email domain (Azure shows them) |
+| 4 | The team member porting sign-in to ASP.NET | Push it, so prod runs one backend app |
+| 5 | Team, then Google | Create a prod Google iOS client for `com.joeyy.customer` and submit the consent screen for review |
+| 6 | Team | `ENV_NAME=prod infra/owner-setup.sh`, the database login steps it prints, prod secrets, GitHub `production` environment |
+
+Before the first real customer (the next phase):
+- **Cards and stamps live on the server.** Today the customer's cards and the business side are stored only on the
+  phone. In prod they start empty, and only the Tap tab (which uses the server) adds real stamps. The next step
+  moves cards, rewards and the business side onto the server, tied to the signed-in account.
+- Program real chips with prod keys and register them to real cafes.
+- Replace the welcome screen's decorative sample cafe artwork.
+- Test a database restore from backup.
+
+## For developers
+
+- **Schemes:** `JOEYY` builds the dev app (Debug, Release). `JOEYY Prod` builds the prod app (Production). Prod
+  addresses are set in `project.yml`, so a local `Config/Local.xcconfig` never leaks into the prod app.
+- **Demo-only code** goes inside `#if JOEYY_DEV … #endif`. The dev app's configurations set that flag; Production
+  doesn't. `AppConfiguration.isDevBuild` is the same thing for ordinary `if`s.
+- **Check the prod app:** `bash .github/scripts/ios-prod-check.sh` from `apps/ios` (CI runs it on every iOS pull
+  request).
+- **Prod infra:** see "Production" in [infra/README.md](../infra/README.md).

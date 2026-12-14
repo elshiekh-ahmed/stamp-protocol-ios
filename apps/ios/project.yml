@@ -3,6 +3,13 @@ options:
   bundleIdPrefix: com.joeyy
   deploymentTarget:
     iOS: "18.0"
+# Two apps from one target. Debug and Release make the dev app, "JOEYY Dev" (com.joeyy.customer.dev), with demo
+# tools, talking to the dev servers. Production makes the prod app, "JOEYY" (com.joeyy.customer), without the
+# JOEYY_DEV flag: no sample data, no demo stamps, no server override. Both can be installed side by side.
+configs:
+  Debug: debug
+  Release: release
+  Production: release
 settings:
   base:
     SWIFT_VERSION: "6.0"
@@ -10,6 +17,7 @@ settings:
 configFiles:
   Debug: Config/App.xcconfig
   Release: Config/App.xcconfig
+  Production: Config/App.xcconfig
 targets:
   JOEYY:
     type: application
@@ -21,12 +29,15 @@ targets:
     # then differ from `xcodegen generate` on about half of all runs (CI compares them).
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.joeyy.customer
+        PRODUCT_BUNDLE_IDENTIFIER: com.joeyy.customer.dev
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) JOEYY_DEV"
+        # The Google OAuth iOS client "JOEYY iOS" (project joeyy-515223). Not a secret.
+        GOOGLE_IOS_CLIENT_ID: 461007702405-0fe1j629n2a79j3n0ss2mkoso67l9gqq.apps.googleusercontent.com
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         CODE_SIGN_ENTITLEMENTS: JOEYY/App/JOEYY.entitlements
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_FILE: JOEYY/App/Info.plist
-        INFOPLIST_KEY_CFBundleDisplayName: JOEYY
+        INFOPLIST_KEY_CFBundleDisplayName: JOEYY Dev
         INFOPLIST_KEY_NFCReaderUsageDescription: Scan a cafe loyalty tag to securely verify your visit and update your card.
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
@@ -35,14 +46,25 @@ targets:
         MARKETING_VERSION: "0.1.0"
         # TestFlight build number. TestFlight refuses a number it has already seen, so only ever go up.
         CURRENT_PROJECT_VERSION: 6
-      # Where the app reaches the API (AppConfiguration.apiBaseURL). Release builds, the IPA for
-      # sideloading, use the hosted dev API; release.yml can override it with the repository
-      # variable JOEYY_API_BASE_URL. The apiBaseURL user default overrides both.
+      # Where the app reaches the API (AppConfiguration.apiBaseURL). Release builds of the dev app, the IPA for
+      # sideloading, use the hosted dev API; release.yml can override it with the repository variable
+      # JOEYY_API_BASE_URL. In the dev app the apiBaseURL user default overrides both.
       configs:
         Debug:
           JOEYY_API_BASE_URL: http://localhost:8080
         Release:
           JOEYY_API_BASE_URL: https://joeyy-api-node.happycoast-32e2d60b.westus.azurecontainerapps.io
+        # The prod app. Its addresses are set here, not in the ignored Config/Local.xcconfig, so a developer's
+        # local settings can never leak into it.
+        Production:
+          PRODUCT_BUNDLE_IDENTIFIER: com.joeyy.customer
+          INFOPLIST_KEY_CFBundleDisplayName: JOEYY
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited)"
+          JOEYY_API_BASE_URL: https://api.thejoeyy.site
+          LOYALTY_API_BASE_URL: https://api.thejoeyy.site
+          LOYALTY_PROTOTYPE_MODE: NO
+          # The prod Google iOS client, once it exists (docs/environments.md). Empty switches Google sign-in off.
+          GOOGLE_IOS_CLIENT_ID: ""
   JOEYYTests:
     type: bundle.unit-test
     platform: iOS
@@ -65,9 +87,32 @@ targets:
       base:
         GENERATE_INFOPLIST_FILE: YES
 schemes:
+  # The dev app. Configurations are named so XcodeGen never picks Production for this scheme.
   JOEYY:
     build:
       targets:
         JOEYY: all
+    run:
+      config: Debug
     test:
+      config: Debug
       targets: [JOEYYTests, JOEYYUITests]
+    profile:
+      config: Release
+    analyze:
+      config: Debug
+    archive:
+      config: Release
+  # The prod app, for TestFlight and the App Store.
+  JOEYY Prod:
+    build:
+      targets:
+        JOEYY: all
+    run:
+      config: Production
+    profile:
+      config: Production
+    analyze:
+      config: Production
+    archive:
+      config: Production

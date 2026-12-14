@@ -70,12 +70,14 @@ struct BusinessWelcomeView: View {
                         ) {
                             settingUp = true
                         }
+                        #if JOEYY_DEV
                         BusinessDestination(
                             title: "Explore a sample", subtitle: "Norema Cafe, with fictional activity",
                             symbol: "cup.and.saucer", identifier: "business.sample"
                         ) {
                             store.loadNoremaSample()
                         }
+                        #endif
                         if accounts.account(for: .partner) == nil {
                             BusinessDestination(
                                 title: "Sign in", subtitle: "Google or a code by email",

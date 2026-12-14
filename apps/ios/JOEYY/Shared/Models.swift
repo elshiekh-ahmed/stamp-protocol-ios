@@ -65,7 +65,22 @@ struct Place: Identifiable, Hashable {
         )
     ]
 
+    /// The cafes the app knows about. The dev app has a built-in sample list. The prod app starts with none: real
+    /// cafes come from the server (the next phase), so customers only ever see real places and real stamps.
+    #if JOEYY_DEV
     static let catalog = samples + discoverable
+    #else
+    static let catalog: [Place] = []
+    #endif
+
+    /// The cafes shown under "Places to know" in Search.
+    static var discovery: [Place] {
+        #if JOEYY_DEV
+        return discoverable
+        #else
+        return []
+        #endif
+    }
 
     func matchesCollectionSearch(_ query: String) -> Bool {
         let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -308,7 +323,7 @@ final class LoyaltyStore {
                 storageError = "Saved cards could not be read: \(error.localizedDescription)"
                 canSaveMemberships = false
             }
-        } else {
+        } else if AppConfiguration.isDevBuild {
             // The new programs have new identities; old demo balances must not be reassigned.
             resetDemo()
         }

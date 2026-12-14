@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { APP_ID, CHIP_PATH, checkTapLink, tapLinkOrigin } from "./check-tap-link.mjs";
+import { APP_ID, CHIP_PATH, DEV_APP_ID, checkTapLink, tapLinkOrigin } from "./check-tap-link.mjs";
 
 const good = { applinks: { details: [{ appIDs: [APP_ID], components: [{ "/": CHIP_PATH }] }] } };
 const serve = (body, { status = 200, type = "application/json", headers = {} } = {}) => async (url, options) => {
@@ -67,7 +67,9 @@ test("octet-stream works in practice but earns a warning", async () => {
     assert.match(result.warnings[0], /not application\/json/);
 });
 
-test("the file committed for the website passes this check", async () => {
+test("the file committed for the website passes this check for the prod and the dev app", async () => {
     const committed = JSON.parse(readFileSync(new URL("../../web/public/.well-known/apple-app-site-association", import.meta.url), "utf8"));
-    assert.equal((await checkTapLink("https://try.example.com", serve(committed))).ok, true);
+    for (const appId of [APP_ID, DEV_APP_ID]) {
+        assert.equal((await checkTapLink("https://try.example.com", serve(committed), { appId })).ok, true, appId);
+    }
 });

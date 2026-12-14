@@ -88,15 +88,30 @@ protocol AuthAPI: Sendable {
 }
 
 enum AppConfiguration {
+    /// The dev app ("JOEYY Dev": the Debug and Release configurations) has demo tools: sample cafes and cards,
+    /// demo stamps, the Norema Cafe sample and the hidden API server field. The prod app ("JOEYY": the
+    /// Production configuration) is built without the JOEYY_DEV flag, so none of that is in it.
+    #if JOEYY_DEV
+    static let isDevBuild = true
+    #else
+    static let isDevBuild = false
+    #endif
+
     /// The user default that overrides the API address, set with the launch argument
     /// `-apiBaseURL <url>` or the hidden "API server" field (long-press the App setup footer on You).
+    /// Only the dev app reads it.
     static let apiBaseURLKey = "apiBaseURL"
     static let fallbackAPIBaseURL = URL(string: "http://localhost:8080")!
 
-    /// Where the apps reach the backend: the `apiBaseURL` user default, else the address the build
-    /// was made with (the `JOEYY_API_BASE_URL` build setting), else localhost.
+    /// Where the apps reach the backend: in the dev app the `apiBaseURL` user default, else the address the
+    /// build was made with (the `JOEYY_API_BASE_URL` build setting), else localhost. The prod app always uses
+    /// the address it was built with.
     static var apiBaseURL: URL {
-        resolveAPIBaseURL(override: UserDefaults.standard.string(forKey: apiBaseURLKey), built: builtInAPIBaseURLString)
+        #if JOEYY_DEV
+        return resolveAPIBaseURL(override: UserDefaults.standard.string(forKey: apiBaseURLKey), built: builtInAPIBaseURLString)
+        #else
+        return builtInAPIBaseURL
+        #endif
     }
 
     /// The address this build was made with, ignoring any override.
@@ -119,10 +134,15 @@ enum AppConfiguration {
         return url
     }
 
-    /// The Google OAuth iOS client "JOEYY iOS" (project joeyy-515223, bundle com.joeyy.customer). Not a secret.
-    /// Google redirects to its reversed form, which ASWebAuthenticationSession catches itself, so no
+    /// The Google OAuth iOS client for this build (the `GOOGLE_IOS_CLIENT_ID` build setting). Not a secret.
+    /// Dev: "JOEYY iOS" in project joeyy-515223. Prod: its own client, unset until it exists (Google sign-in is
+    /// then off). Google redirects to its reversed form, which ASWebAuthenticationSession catches itself, so no
     /// URL type is registered in Info.plist.
-    static let googleIOSClientID: String? = "461007702405-0fe1j629n2a79j3n0ss2mkoso67l9gqq.apps.googleusercontent.com"
+    static let googleIOSClientID: String? = {
+        let value = (Bundle.main.object(forInfoDictionaryKey: "GoogleIOSClientID") as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return value?.isEmpty == false ? value : nil
+    }()
 }
 
 struct HTTPAuthAPI: AuthAPI {
