@@ -15,6 +15,7 @@ The owner (Yesake, GitHub `Yesaket`) is not deeply technical. Explain things in 
 
 - `apps/ios/`: SwiftUI iOS app. `project.yml` is the XcodeGen source; **`JOEYY.xcodeproj` must equal `xcodegen generate`** (CI checks), and the build number lives in `project.yml` (`CURRENT_PROJECT_VERSION`, currently 4).
   - Source folders: `JOEYY/{App,Customer,Business,Shared}`. The **Tap tab** (NFC + Wallet) is in `JOEYY/Customer/Tap/`.
+  - **Two apps from one target** (`docs/environments.md`): scheme `JOEYY` (Debug, Release) builds **JOEYY Dev** (`com.joeyy.customer.dev`) with the `JOEYY_DEV` flag and demo tools; scheme `JOEYY Prod` (Production configuration) builds **JOEYY** (`com.joeyy.customer`) without them, with prod addresses set in `project.yml`. Put demo-only code in `#if JOEYY_DEV`; `.github/scripts/ios-prod-check.sh` (ios.yml "Prod app build") fails if demo text reaches the prod app.
   - The app talks to **two services**: `JOEYY_API_BASE_URL` → the shared Node API (`joeyy-api-node`: sign-in, places, partner); `LOYALTY_API_BASE_URL` (in `Config/App.xcconfig`, overridden by the git-ignored `Config/Local.xcconfig`) → the NFC/Wallet api (`joeyy-api`).
   - Release tooling: `Tools/archive-live-tap.mjs` (+ `check-native-service.mjs`) and `Config/`. Run them from `apps/ios`.
   - Every UI test must be listed in exactly one shard in `JOEYYUITests/shards.txt` (`node .github/scripts/ui-tests.mjs check`).
@@ -33,9 +34,9 @@ The owner (Yesake, GitHub `Yesaket`) is not deeply technical. Explain things in 
   - Private, at `127.0.0.1:5005`, endpoint `GET /api/tagtt?picc_data=..&cmac=..`.
 - `infra/`: Azure Bicep and scripts.
   - `foundation.bicep`: one-time Owner setup.
-  - `app.bicep`: Container App (`apiImageName` picks the Node or .NET image; `dev.bicepparam` sets .NET).
-  - `dev.bicepparam`, `owner-setup.sh`, `deploy.sh`, `README.md`. Rollback to Node: `infra/README.md` → "Going back to the Node backend" (last Node NFC image `joeyy-api:72959913a272`).
-- `.github/workflows/`: `ios.yml`, `web.yml`, `api.yml` (pull request gates), `post-merge.yml` (full tests after every merge, **auto-reverts a merge** whose unit, API or web tests fail), `api-dotnet.yml`, `release.yml`, `deploy-backend.yml` (auto-deploy of the .NET api; inactive until the `AZURE_*` variables exist).
+  - `app.bicep`: Container App (`apiImageName` picks the Node or .NET image; `dev.bicepparam` sets .NET). `foundation.bicep`, `app.bicep` take `envName` (`dev` keeps its original names; `prod` → `joeyy-prod-*` in `joeyy-prod-rg`).
+  - `dev.bicepparam`, `prod.bicepparam`, `registry-access.bicep`, `owner-setup.sh`, `deploy.sh` (`ENV_NAME=prod` promotes dev's images, never builds), `README.md` ("Production" section). Rollback to Node: `infra/README.md` → "Going back to the Node backend" (last Node NFC image `joeyy-api:72959913a272`).
+- `.github/workflows/`: `ios.yml`, `web.yml`, `api.yml` (pull request gates), `post-merge.yml` (full tests after every merge, **auto-reverts a merge** whose unit, API or web tests fail), `api-dotnet.yml`, `release.yml`, `deploy-backend.yml` (dev: auto-deploy of the .NET api, inactive until the `AZURE_*` variables exist; prod: on `v*` tags of verified commits, GitHub environment `production` with required approval, inactive until `PROD_DEPLOY_ENABLED=true`), `migrate-database.yml` (manual, per environment).
 - `docs/`: `README.md` is the index. For the owner: plain-English guides.
   - `azure-architecture.html`: interactive chart with two tabs: "Azure tour" (whole system) and "ASP.NET & containers" (inside the api container, Dockerfile, settings, deploy steps, known limits). Keep both in step with the code; it is the owner's main reference for how the flow works.
   - `azure-architecture-explained.md`: essay. `how-to-update.md`: how to update the app, containers and database.
@@ -52,11 +53,11 @@ The owner (Yesake, GitHub `Yesaket`) is not deeply technical. Explain things in 
 - **A second app, `joeyy-api-node`**, runs the shared Node API (sign-in etc.), `AUTH_MODE=live`, `TRUST_PROXY=1`, scales to zero. Same environment, registry, identity and **database** as `joeyy-api`. It has the NFC/Wallet part switched off, so it never re-signs Wallet passes.
 - **Database `joeyyRewards`** has migrations `0001`–`0003`, `0004_native_nfc`, `0005_native_prototype`, `0004_sign_in`, `0006_account_email` applied. The two `0004`s are harmless: migrations are tracked by full name.
 - **Not integrated yet:** the Tap tab's guest sessions are separate from the real sign-in (Apple/Google/code) that `main` added. Linking taps to a signed-in account is the next product step.
-- **There is no prod environment yet.** Prod would need:
-  - a separate resource group and database,
-  - real per-cafe chip keys,
-  - real sign-in for taps,
-  - prototype mode off (the code refuses prototype mode when `NODE_ENV=production`).
+- **Prod is described in code but not created yet** (`docs/environments.md` lists who does what). It needs:
+  - `joeyy-prod-rg` created by the subscription Owner, then `ENV_NAME=prod infra/owner-setup.sh`,
+  - the Apple app IDs, prod Wallet certificate and TestFlight setup (Jaren), DNS for `thejoeyy.site`, a prod Google client,
+  - real per-cafe chip keys, and server-backed customer cards and business data (today both live only on the phone),
+  - the ASP.NET sign-in port (prod uses `AUTH_MODE=live`; the code refuses prototype mode and dev sign-in when `NODE_ENV=production`).
 
 ## Azure (subscription dbaa0ed1-cf1e-4e64-aa37-b20d3d74198c, tenant 939f4731-d4d0-4cc5-b75e-decd2df66d0a)
 
@@ -111,8 +112,8 @@ Resource group `joeyy-dev-rg` (westus). The Entra group `joeyy-devs` is Owner on
    - `AZURE_TENANT_ID=939f4731-...`
    - `AZURE_SUBSCRIPTION_ID=dbaa0ed1-...`
 2. Link NFC taps to the real sign-in: let a signed-in user own the card, and let a guest card be claimed by an account without losing stamps.
-3. The .NET api's rate limits count the connection address; behind Azure's front door that is probably the proxy, so all phones may share one limit. The Node API has `TRUST_PROXY` for this; the .NET api does not yet read forwarded headers. Not yet checked.
+3. The .NET api reads `X-Forwarded-For` when `TRUST_PROXY=1` (set by `app.bicep`), so rate limits count phones, not Azure's proxy. Not yet checked live.
 4. Optional: the owner removes the temporary Postgres Entra admin `Yesaket2@gmail.com`. This needs the delete lock lifted briefly.
 5. Optional: stop the old Mac-local tunnel, the local api and the local verifier containers. They are no longer needed.
 6. **Tap opens the app (built, not live yet; branch `feature/tap-opens-app`):** the app claims `try.thejoeyy.site` links and adds the stamp by itself (`TapLink.swift`). Still needed: (a) whoever builds the website image (`joeyy-web-test`, its Dockerfile is not in the repo) publishes `apps/web/public/.well-known/apple-app-site-association`; check with `node apps/ios/Tools/check-tap-link.mjs https://try.thejoeyy.site`; (b) a new TestFlight build (6) that contains the Associated Domains entitlement; (c) test on a phone. Runbook: `docs/setup/tap-opens-app.md`.
-7. Future work: a prod environment, real chip keys, and the Google Wallet equivalent for Android. Also align the website's own tap page (`/t?picc=`) with the chip address (`/tagtt?picc_data=`).
+7. Future work: creating prod (see above and `docs/environments.md`), and the Google Wallet equivalent for Android. Also align the website's own tap page (`/t?picc=`) with the chip address (`/tagtt?picc_data=`).

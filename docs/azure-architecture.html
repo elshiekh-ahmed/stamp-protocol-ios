@@ -331,7 +331,7 @@
       <div class="card"><h3>Three anti-cheat checks</h3><p>1) A forged or edited link fails decryption. 2) Every tap has a higher read number, so old links are refused. 3) A retry with the same request ID never adds a second stamp.</p></div>
       <div class="card"><h3>Code never “moves into” Azure by hand</h3><p>Code lives in GitHub. A build packages it and Azure runs the package. Merging to <code>main</code> is the deploy button.</p></div>
       <div class="card"><h3>Badges instead of passwords</h3><p>The app and GitHub prove who they are with Azure managed identities, so no database password or deploy password exists to leak.</p></div>
-      <div class="card"><h3>Still a prototype</h3><p>Anonymous “guest” cards (no sign-in yet) and factory test keys on the chips. Before real customers: turn prototype mode off, connect real accounts, program chips with real keys.</p></div>
+      <div class="card"><h3>Still a prototype (dev)</h3><p>Dev runs anonymous “guest” cards (no sign-in yet) and factory test keys on the chips. Prod is a separate copy in <code>joeyy-prod-rg</code> (its own app, database, keys and email sender; same registry) with prototype mode off, real chip keys and live sign-in. It is described in <code>infra/</code> but not created yet; see <code>docs/environments.md</code>.</p></div>
     </div>
   </section>
 </div>
@@ -579,7 +579,8 @@ ENTRYPOINT ["dotnet", "Joeyy.Api.dll"]                   <span class="c"># 10. w
       <tr><td class="path"><code>HOST</code> + <code>PORT</code></td><td><code>0.0.0.0</code> + <code>8080</code></td><td>What the web server listens on inside the container.</td></tr>
       <tr><td class="path"><code>IMAGE_STORE</code> + <code>AZURE_STORAGE_ACCOUNT</code></td><td><code>azure</code> + the storage account</td><td>Where uploaded logos and cover photos go. Without them the api refuses to start.</td></tr>
       <tr><td class="path"><code>IMAGE_CLEANUP</code></td><td><code>off</code></td><td>The hourly job that deletes images nothing uses. Only one backend at a time can run it against a database (a database lock makes sure).</td></tr>
-      <tr><td class="path">Shared with Node</td><td class="wrap"><code>AUTH_MODE</code> <code>AZURE_TOKEN_CREDENTIALS</code></td><td>Read the same way the Node api reads them. <code>NODE_ENV</code> is still read, for the production check.</td></tr>
+      <tr><td class="path"><code>TRUST_PROXY</code></td><td><code>1</code></td><td>Take the phone’s address from <code>X-Forwarded-For</code> (added by Azure’s front door), so rate limits count each phone.</td></tr>
+      <tr><td class="path">Shared with Node</td><td class="wrap"><code>AUTH_MODE</code> <code>AZURE_TOKEN_CREDENTIALS</code></td><td>Read the same way the Node api reads them. <code>NODE_ENV</code> is still read, for the production check. Prod sets <code>AUTH_MODE=live</code> with <code>AUTH_ISSUER</code> and <code>AUTH_SIGNING_KEY</code> (from its own Key Vault).</td></tr>
     </table></div>
   </section>
 
@@ -592,7 +593,8 @@ ENTRYPOINT ["dotnet", "Joeyy.Api.dll"]                   <span class="c"># 10. w
       <li><b>Azure starts it, tests it, switches.</b> The new revision must pass the startup probe on <code>/healthz</code>. Only then does it get 100% of the traffic and the old one is shut down. If the new one never becomes healthy, the old one keeps serving.</li>
       <li><b>The script confirms.</b> It polls <code>/api/v1/healthz</code> until it says <code>ok</code> and prints “Live”.</li>
     </ol>
-    <div class="note"><b>Not part of a deploy:</b> database changes. New SQL files are applied by a person with <code>dotnet Joeyy.Api.dll migrate</code> (or <code>npm run migrate</code>) <i>before</i> deploying code that needs them.</div>
+    <div class="note"><b>Prod is a promotion, not a build:</b> <code>ENV_NAME=prod infra/deploy.sh</code> (run by GitHub on a <code>v*</code> tag, after a reviewer approves) skips step 2 and points <code>joeyy-prod-api</code> at the image dev already built, using <code>prod.bicepparam</code>. It also fails unless the health check reports no prototype mode and no factory keys.</div>
+    <div class="note"><b>Not part of a deploy:</b> database changes. New SQL files are applied with Actions → Migrate database (dev first, then prod after approval), or by a person with <code>dotnet Joeyy.Api.dll migrate</code> (or <code>npm run migrate</code>), <i>before</i> deploying code that needs them.</div>
     <div class="note"><b>Going back to Node:</b> the last Node image is <code>joeyy-api:72959913a272</code>. One command puts it back in a few minutes; it is written in <code>infra/README.md</code> under “Going back to the Node backend”.</div>
   </section>
 
@@ -614,11 +616,11 @@ ENTRYPOINT ["dotnet", "Joeyy.Api.dll"]                   <span class="c"># 10. w
   <section class="explain">
     <h2>Known limits and things to watch</h2>
     <div class="cards">
-      <div class="card"><h3>Rate limits may be shared by everyone</h3><p>The limits (120 requests a minute; 10 guest or sign-in starts per 15 minutes) count by the caller’s connection address. Behind Azure’s front door that address is probably Azure’s own proxy, not each phone, so all phones may share one allowance. Node behaved the same. <b>Not yet checked.</b> Fine for a few testers; to fix before real customers.</p></div>
+      <div class="card"><h3>Rate limits count each phone</h3><p>The limits (120 requests a minute; 10 guest or sign-in starts per 15 minutes) count by the caller’s address. Behind Azure’s front door the connection comes from Azure’s proxy, so the app sets <code>TRUST_PROXY=1</code> and the api uses the phone’s address that the proxy adds (<code>X-Forwarded-For</code>). <b>Not yet checked live.</b></p></div>
       <div class="card"><h3>One copy on purpose</h3><p>One replica keeps the rate limit simple and the worker predictable. The worker’s database locks mean two copies wouldn’t double-send pushes, but the limits would then be per copy.</p></div>
       <div class="card"><h3>Sign-in isn’t here yet</h3><p>Sign-in still exists only in the Node code. The ASP.NET api answers the business owner’s routes (<code>/v1/partner/…</code>: business, images, card versions, dashboard, stands) and <code>/v1/places</code> the same way Node does, for tokens Node issued.</p></div>
       <div class="card"><h3>Pass images drawn differently</h3><p>Node drew the strip with <code>sharp</code>; .NET draws it with SkiaSharp. Same layout and sizes, but tiny pixel differences in the circles and text are possible.</p></div>
-      <div class="card"><h3>Still a prototype</h3><p>Anonymous guest cards (each phone has its own card) and factory test keys on the chips. Real accounts, real chip keys and a prod environment are still ahead.</p></div>
+      <div class="card"><h3>Still a prototype (dev)</h3><p>Dev has anonymous guest cards (each phone has its own card) and factory test keys on the chips. Prod (<code>prod.bicepparam</code>) runs the same image with <code>NODE_ENV=production</code>, prototype mode off, provisioned chip keys and <code>AUTH_MODE=live</code>; its deploy refuses to finish if the health check says otherwise. Not created yet.</p></div>
     </div>
   </section>
 

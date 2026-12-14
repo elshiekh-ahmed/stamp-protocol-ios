@@ -12,6 +12,7 @@ Cross-cutting documentation for the JOEYY monorepo. Docs that belong to one part
 | [azure-architecture.html](azure-architecture.html) | Interactive tour of how a scan flows through Azure, plus a tab on the ASP.NET api, containers, the Dockerfile, settings and deploys (open the file in a browser) |
 | [azure-architecture-explained.md](azure-architecture-explained.md) | The same Azure architecture as a plain-English essay |
 | [how-to-update.md](how-to-update.md) | How to update the app, the containers and the database, step by step |
+| [environments.md](environments.md) | Dev and prod: the two apps, the two Azure environments, how a change reaches customers, and what's left to do |
 
 ## Elsewhere
 

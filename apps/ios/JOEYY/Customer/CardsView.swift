@@ -545,10 +545,17 @@ struct SearchView: View {
                         prompt: "Business name or client ID", query: $query, identifier: "search.query"
                     )
                     if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        DiscoveryGallery(
-                            title: "Places to know", places: Place.discoverable,
-                            identifier: "discovery.gallery", cardPrefix: "discover"
-                        )
+                        if Place.discovery.isEmpty {
+                            ContentUnavailableView(
+                                "No cafes yet", systemImage: "cup.and.saucer",
+                                description: Text("Cafes that use JOEYY will show up here.")
+                            )
+                        } else {
+                            DiscoveryGallery(
+                                title: "Places to know", places: Place.discovery,
+                                identifier: "discovery.gallery", cardPrefix: "discover"
+                            )
+                        }
                     } else if matches.isEmpty {
                         ContentUnavailableView("No matching business", systemImage: "magnifyingglass")
                     } else {
