@@ -1,0 +1,34 @@
+using 'app.bicep'
+
+// The production backend: what real customers use. Secrets live in the prod Key Vault (see infra/README.md).
+// Nothing here is shared with dev except the container registry, which holds the images dev already tested.
+param envName = 'prod'
+param imageTag = readEnvironmentVariable('IMAGE_TAG')
+param registryName = readEnvironmentVariable('REGISTRY_NAME')
+param registryResourceGroup = 'joeyy-dev-rg'
+param keyVaultName = readEnvironmentVariable('KEY_VAULT_NAME')
+param publicBaseURL = readEnvironmentVariable('PUBLIC_BASE_URL', '')
+param customDomainName = readEnvironmentVariable('CUSTOM_DOMAIN', '')
+param customDomainCertificateName = readEnvironmentVariable('CUSTOM_DOMAIN_CERTIFICATE', '')
+
+param apiImageName = 'joeyy-api-dotnet'
+
+// Real customers: no anonymous guest cards, no factory chip keys, real sign-in. NODE_ENV becomes production, so
+// the api also refuses dev sign-in, made-up tap data and local image storage.
+param prototypeMode = '0'
+param nfcKeyMode = 'provisioned'
+param authMode = 'live'
+
+// The prod Wallet pass type (its own Apple certificate, not the prototype's). Required: deploys fail without it.
+param passTypeId = readEnvironmentVariable('PASS_TYPE_ID')
+param teamId = 'S23DT2V34P'
+
+// Public IDs, not secrets. Empty switches that sign-in method off.
+param appleAudiences = readEnvironmentVariable('APPLE_AUDIENCES', '')
+param googleClientIds = readEnvironmentVariable('GOOGLE_CLIENT_IDS', '')
+param signInMethods = readEnvironmentVariable('SIGN_IN_METHODS', '')
+param emailEndpoint = readEnvironmentVariable('ACS_EMAIL_ENDPOINT', '')
+param emailFrom = readEnvironmentVariable('EMAIL_FROM', '')
+
+// The app's own database login (created once by a PostgreSQL Entra admin; see infra/README.md).
+param databaseUser = 'joeyy-prod-api-identity'

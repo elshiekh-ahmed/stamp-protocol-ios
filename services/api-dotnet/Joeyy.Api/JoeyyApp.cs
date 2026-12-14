@@ -6,6 +6,7 @@ using Joeyy.Api.Native;
 using Joeyy.Api.Partner;
 using Joeyy.Api.Places;
 using Joeyy.Api.Web;
+using Microsoft.AspNetCore.HttpOverrides;
 using Npgsql;
 
 namespace Joeyy.Api;
@@ -13,7 +14,9 @@ namespace Joeyy.Api;
 /// <summary>Builds the web app. Used by Program.cs and by the tests (with an in-memory test server).</summary>
 public static class JoeyyApp
 {
-    public static WebApplication Build(WebApplicationBuilder builder, NpgsqlDataSource pool, NativeServices? native, IImageStore images, bool runWorker = false, string? devKeyPath = null, WebServices? web = null, TimeProvider? time = null, ImageCleanup? imageCleanup = null)
+    /// <param name="trustProxy">Behind a load balancer (Azure Container Apps), take the client's address from the
+    /// last X-Forwarded-For entry the proxy added, so rate limits count phones rather than the proxy.</param>
+    public static WebApplication Build(WebApplicationBuilder builder, NpgsqlDataSource pool, NativeServices? native, IImageStore images, bool runWorker = false, string? devKeyPath = null, WebServices? web = null, TimeProvider? time = null, ImageCleanup? imageCleanup = null, bool trustProxy = false)
     {
         // Wallet and /api/v1 paths contain device identifiers and push tokens, and verifier URLs contain
         // encrypted chip data, so framework request and HTTP-client logging stay off.
@@ -45,6 +48,15 @@ public static class JoeyyApp
         }
 
         var app = builder.Build();
+
+        if (trustProxy)
+        {
+            var forwarded = new ForwardedHeadersOptions { ForwardedHeaders = ForwardedHeaders.XForwardedFor, ForwardLimit = 1 };
+            // The proxy's own address is not fixed, so trust whichever hop connects (the app is not reachable directly).
+            forwarded.KnownIPNetworks.Clear();
+            forwarded.KnownProxies.Clear();
+            app.UseForwardedHeaders(forwarded);
+        }
 
         // Every response gets its own ID for support; client-supplied IDs are not trusted.
         app.Use(async (context, next) =>

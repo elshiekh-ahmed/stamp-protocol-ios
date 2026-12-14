@@ -39,7 +39,7 @@ public sealed class TestApp : IAsyncDisposable
     }
 
     /// <summary>Without <paramref name="images"/>, images go to a new folder that's deleted with the app.</summary>
-    public static async Task<TestApp> Start(NpgsqlDataSource pool, NativeServices? native, ILoggerProvider? logs = null, WebServices? web = null, TimeProvider? time = null, IImageStore? images = null)
+    public static async Task<TestApp> Start(NpgsqlDataSource pool, NativeServices? native, ILoggerProvider? logs = null, WebServices? web = null,     TimeProvider? time = null, IImageStore? images = null, bool trustProxy = false)
     {
         var imageFolder = images is null ? Directory.CreateTempSubdirectory("joeyy-images-").FullName : null;
         images ??= new LocalImageStore(imageFolder!, "http://localhost", TimeSpan.FromMinutes(15));
@@ -52,7 +52,7 @@ public sealed class TestApp : IAsyncDisposable
             builder.Logging.AddProvider(logs);
             builder.Logging.SetMinimumLevel(LogLevel.Trace);
         }
-        var app = JoeyyApp.Build(builder, pool, native, images, web: web, time: time);
+        var app = JoeyyApp.Build(builder, pool, native, images, web: web, time: time, trustProxy: trustProxy);
         await app.StartAsync();
         return new TestApp(app, imageFolder);
     }

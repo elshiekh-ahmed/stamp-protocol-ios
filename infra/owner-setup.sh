@@ -1,24 +1,40 @@
 #!/usr/bin/env bash
-# ONE-TIME Azure setup for hosting the JOEYY backend. Must be run by a subscription Owner.
+# ONE-TIME Azure setup for hosting one JOEYY environment. Must be run by an Owner of its resource group.
 #   az login --tenant 939f4731-d4d0-4cc5-b75e-decd2df66d0a
-#   infra/owner-setup.sh
-# Safe to re-run. Creates: container registry, Key Vault, Container Apps environment, log workspace,
-# the backend's managed identity, and a GitHub Actions deploy identity (OIDC, no stored password).
-# Also lets the joeyy-devs group deploy, and adds the backend identity to joeyy-devs so it can use
-# the database and image storage exactly like a team member does.
+#   infra/owner-setup.sh                      dev  (joeyy-dev-rg)
+#   ENV_NAME=prod infra/owner-setup.sh        prod (joeyy-prod-rg; a subscription Owner creates the group first)
+# Safe to re-run. Creates: Key Vault, Container Apps environment, log workspace, the backend's managed identity,
+# and a GitHub Actions deploy identity (OIDC, no stored password). Dev also creates the shared container registry.
+# Prod also creates its own PostgreSQL server, image storage, email sender and a monthly budget alert.
+# Dev also adds the backend identity to joeyy-devs so it can use the database and image storage like a team
+# member does. Prod's identity gets its own database login instead (printed at the end).
+#
+# Prod settings (environment variables): BUDGET_EMAILS (comma-separated, for cost alerts) and EMAIL_DOMAIN
+# (e.g. thejoeyy.site; empty uses an Azure-managed sender limited to about 10 emails an hour).
 set -euo pipefail
 cd "$(dirname "$0")"
 
-RG=${RG:-joeyy-dev-rg}
+ENV_NAME=${ENV_NAME:-dev}
+case $ENV_NAME in
+  dev) RG=${RG:-joeyy-dev-rg} ;;
+  prod) RG=${RG:-joeyy-prod-rg} ;;
+  *) echo "ENV_NAME must be dev or prod." >&2; exit 1 ;;
+esac
 TEAM_GROUP=${TEAM_GROUP:-joeyy-devs}
 REPO=${GITHUB_REPOSITORY:-jarenadams21/stamp-protocol-ios}
 
 echo "Registering Azure services (first time can take a few minutes)…"
-for ns in Microsoft.App Microsoft.ContainerRegistry Microsoft.KeyVault Microsoft.OperationalInsights Microsoft.ManagedIdentity; do
+namespaces=(Microsoft.App Microsoft.ContainerRegistry Microsoft.KeyVault Microsoft.OperationalInsights Microsoft.ManagedIdentity)
+[[ $ENV_NAME == prod ]] && namespaces+=(Microsoft.DBforPostgreSQL Microsoft.Storage Microsoft.Communication Microsoft.Consumption)
+for ns in "${namespaces[@]}"; do
   if [[ $(az provider show -n "$ns" --query registrationState -o tsv) != Registered ]]; then
-    az provider register --namespace "$ns" --wait --only-show-errors
+    az provider register --namespace "$ns" --wait --only-show-errors ||
+      { echo "Could not register $ns. A subscription Owner must run: az provider register --namespace $ns" >&2; exit 1; }
   fi
 done
+
+az group show -n "$RG" -o none 2>/dev/null ||
+  { echo "Resource group $RG doesn't exist. A subscription Owner creates it: az group create -n $RG -l westus" >&2; exit 1; }
 
 group_id=$(az ad group show --group "$TEAM_GROUP" --query id -o tsv)
 # GitHub's OIDC token subject for this repo (new repos use immutable owner/repo IDs).
@@ -26,18 +42,26 @@ subject_prefix=$(curl -fsS "https://api.github.com/repos/$REPO/actions/oidc/cust
   python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("sub_claim_prefix") or "")')
 [[ -n $subject_prefix ]] || subject_prefix="repo:$REPO"
 
+params=(envName="$ENV_NAME" teamGroupObjectId="$group_id" teamGroupName="$TEAM_GROUP" githubSubjectPrefix="$subject_prefix")
+if [[ $ENV_NAME == prod ]]; then
+  registry=$(az deployment group show -g joeyy-dev-rg -n joeyy-foundation --query properties.outputs.registryName.value -o tsv)
+  emails=$(python3 -c 'import json,os; print(json.dumps([e.strip() for e in os.environ.get("BUDGET_EMAILS","").split(",") if e.strip()]))')
+  params+=(sharedRegistryName="$registry" emailDomain="${EMAIL_DOMAIN:-}" budgetEmails="$emails")
+fi
+
 echo "Creating shared resources in ${RG}…"
-az deployment group create -g "$RG" -n joeyy-foundation -f foundation.bicep \
-  -p teamGroupObjectId="$group_id" githubSubjectPrefix="$subject_prefix" --only-show-errors -o none
+az deployment group create -g "$RG" -n joeyy-foundation -f foundation.bicep -p "${params[@]}" --only-show-errors -o none
 out() { az deployment group show -g "$RG" -n joeyy-foundation --query "properties.outputs.$1.value" -o tsv; }
 
 principal=$(out apiIdentityPrincipalId)
-if [[ $(az ad group member check --group "$group_id" --member-id "$principal" --query value -o tsv) != true ]]; then
+if [[ $ENV_NAME == dev ]] &&
+   [[ $(az ad group member check --group "$group_id" --member-id "$principal" --query value -o tsv) != true ]]; then
   az ad group member add --group "$group_id" --member-id "$principal" ||
     echo "Could not add the app identity to $TEAM_GROUP (needs Entra group owner). Use the database-login step in infra/README.md instead." >&2
 fi
 
-cat <<EOF
+if [[ $ENV_NAME == dev ]]; then
+  cat <<EOF
 
 Done. Shared setup is ready.
   Registry:        $(out registryServer)
@@ -52,3 +76,42 @@ Add these to GitHub → $REPO → Settings → Secrets and variables → Actions
 Wait ~10 minutes for Azure to apply the new access rights, then a $TEAM_GROUP member can run
 infra/deploy.sh --upload-secrets (see infra/README.md).
 EOF
+else
+  cat <<EOF
+
+Done. Prod setup is ready.
+  Key Vault:       $(out keyVaultName)
+  Environment:     $(out environmentName)
+  Database:        $(out databaseHost) (database joeyyRewards)
+  Image storage:   $(out imageStorageAccountName)
+  Email endpoint:  $(out emailEndpoint)
+  Email sender:    $(out emailFrom)
+
+1. Set up the database's roles once. As a member of $TEAM_GROUP (the database's Entra admin), connect to the
+   postgres database on $(out databaseHost) and run:
+     SELECT * FROM pgaadauth_create_principal_with_oid('$(out apiIdentityName)', '$principal', 'service', false, false);
+     CREATE ROLE joeyyadmin NOLOGIN;
+     GRANT joeyyadmin TO "$TEAM_GROUP";
+   Then connect to the joeyyRewards database and run:
+     GRANT USAGE, CREATE ON SCHEMA public TO joeyyadmin;
+     GRANT USAGE ON SCHEMA public TO "$(out apiIdentityName)";
+     ALTER DEFAULT PRIVILEGES FOR ROLE joeyyadmin IN SCHEMA public
+       GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO "$(out apiIdentityName)";
+     ALTER DEFAULT PRIVILEGES FOR ROLE joeyyadmin IN SCHEMA public
+       GRANT USAGE, SELECT ON SEQUENCES TO "$(out apiIdentityName)";
+   Migrations run as joeyyadmin (MIGRATION_ROLE=joeyyadmin), so every table they create, now or later, is
+   readable and writable by the app but only changeable in shape by the team.
+
+2. In GitHub → $REPO → Settings → Environments → production (required reviewers on), add these variables:
+  PROD_AZURE_CLIENT_ID      $(out deployerClientId)
+  PROD_ACS_EMAIL_ENDPOINT   $(out emailEndpoint)
+  PROD_EMAIL_FROM           $(out emailFrom)
+  PROD_PASS_TYPE_ID         the prod Wallet pass type ID
+   Let the deploy identity run migrations too (in the postgres database, as in step 1):
+     SELECT * FROM pgaadauth_create_principal_with_oid('joeyy-prod-github-deployer', '$(out deployerPrincipalId)', 'service', false, false);
+     GRANT joeyyadmin TO "joeyy-prod-github-deployer";
+   Then set the repository variable PROD_DEPLOY_ENABLED to true.
+
+3. Upload prod's own secrets: ENV_NAME=prod infra/deploy.sh --upload-secrets (see infra/README.md).
+EOF
+fi
