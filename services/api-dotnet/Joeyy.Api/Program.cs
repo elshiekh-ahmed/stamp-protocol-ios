@@ -61,7 +61,8 @@ try
     }
 
     var cleanup = unusedFor is { } keep ? new ImageCleanup(pool, images, keep) : null;
-    var app = JoeyyApp.Build(builder, pool, native, images, runWorker: true, devKeyPath: devKeyPath, web: web, imageCleanup: cleanup);
+    var trustProxy = env.GetValueOrDefault("TRUST_PROXY") is "1" or "true";
+    var app = JoeyyApp.Build(builder, pool, native, images, runWorker: true, devKeyPath: devKeyPath, web: web, imageCleanup: cleanup, trustProxy: trustProxy);
     await app.RunAsync();
     return 0;
 }
