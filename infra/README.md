@@ -18,10 +18,15 @@ iPhone app / Apple Wallet ──HTTPS──►  Container App "joeyy-api"
 | `services/api-dotnet/Dockerfile` | Packages the ASP.NET NFC/Wallet api (what runs as `joeyy-api`) | Azure (during deploy) |
 | `services/api/Dockerfile` | Packages the shared Node API (also deployed separately as `joeyy-api-node`; its NFC/Wallet part is the rollback option) | Only when going back to Node |
 | `services/verifier/` | Packages the pinned SDM verifier (`nfc-developer/sdm-backend`, MIT) | Azure (during deploy) |
-| `infra/foundation.bicep` + `owner-setup.sh` | One-time shared setup, including access rights | Subscription **Owner**, once |
-| `infra/app.bicep` + `dev.bicepparam` | The running app and its settings | Anyone in `joeyy-devs`, or GitHub Actions |
-| `infra/deploy.sh` | Builds the current commit in Azure, deploys it and waits for it to be healthy | Anyone in `joeyy-devs`, or GitHub Actions |
-| `.github/workflows/deploy-backend.yml` | Deploys automatically after the "API (.NET)" tests pass on `main` | GitHub |
+| `infra/foundation.bicep` + `owner-setup.sh` | One-time setup of an environment (`envName` dev or prod), including access rights | Resource group **Owner**, once per environment |
+| `infra/registry-access.bicep` | Lets each environment's identities use the shared registry in `joeyy-dev-rg` | Part of the foundation |
+| `infra/app.bicep` + `dev.bicepparam` / `prod.bicepparam` | The running app and each environment's settings | Anyone in `joeyy-devs`, or GitHub Actions |
+| `infra/deploy.sh` | Dev: builds the current commit in Azure and deploys it. Prod (`ENV_NAME=prod`): deploys the images dev built. Waits until healthy | Anyone in `joeyy-devs`, or GitHub Actions |
+| `.github/workflows/deploy-backend.yml` | Dev: deploys after the "API (.NET)" tests pass on `main`. Prod: on a `v*` tag, after approval | GitHub |
+| `.github/workflows/migrate-database.yml` | Applies new migrations to dev or (after approval) prod | GitHub, run by hand |
+
+There are two environments: **dev** (`joeyy-dev-rg`, this page's examples) and **prod** (`joeyy-prod-rg`, see
+[Production](#production) below). The plain-English overview is [docs/environments.md](../docs/environments.md).
 
 ## 1. One-time setup (subscription Owner)
 
@@ -88,12 +93,63 @@ To make that permanent, set `apiImageName = 'joeyy-api'` in `dev.bicepparam` and
 
 ## Notes
 
-- **Prototype settings**: anonymous scanning is on, and the chips use factory test keys.
-  - Before real customers use it, set `prototypeMode = '0'` and `nfcKeyMode = 'provisioned'` in `dev.bicepparam`.
-  - Then program the chips with real keys.
-  - ⚠️ `prototypeMode = '0'` also sets `NODE_ENV=production`, and the api **refuses to start** with `AUTH_MODE=dev`
-    in production. In the same change, switch `AUTH_MODE` in `app.bicep` to `live` and give it `AUTH_ISSUER` and
-    `AUTH_SIGNING_KEY` (store the key in Key Vault). See "Sign-in settings" in `services/api-dotnet/README.md`.
+- **Prototype settings (dev only)**: anonymous scanning is on, and the chips use factory test keys. Prod
+  (`prod.bicepparam`) has both off, runs `NODE_ENV=production` and `AUTH_MODE=live`, and `infra/deploy.sh` refuses a
+  prod that reports otherwise.
 - **Wallet passes remember the server address they were created with.** If the address changes later (for example, to a custom domain), set `PUBLIC_BASE_URL` and re-add the passes.
 - **Logs**: `az containerapp logs show -g joeyy-dev-rg -n joeyy-api --container api --tail 50`
-- **Cost**: one always-on, small app (0.75 vCPU) plus a Basic registry. The app stays on because the Wallet update worker must keep running. Key Vault and logs cost only a few cents at this scale.
+- **Cost**: one always-on, small app (0.75 vCPU) plus a Basic registry. The app stays on because the Wallet update worker must keep running. Key Vault and logs cost only a few cents at this scale. Prod adds about $35-80 a month (its own app, a B1ms PostgreSQL server, logs and storage).
+- **Rate limits** count the phone's address: `TRUST_PROXY=1` makes the api read the address Azure's front door adds
+  to `X-Forwarded-For`.
+
+## Production
+
+Prod is a second, separate copy in **`joeyy-prod-rg`**: its own Container App (`joeyy-prod-api`), PostgreSQL server
+(`joeyy-prod-pg`), Key Vault, identities, image storage (`joeyyprodimages`), email sender and logs. It pulls images
+from the dev registry, so it runs exactly what dev ran. It never builds its own.
+
+### One-time setup
+
+1. **A subscription Owner** creates the group and makes the team Owner of it:
+   `az group create -n joeyy-prod-rg -l westus`.
+2. **An Owner of `joeyy-prod-rg`** runs the foundation:
+   ```sh
+   ENV_NAME=prod BUDGET_EMAILS=you@example.com EMAIL_DOMAIN=thejoeyy.site infra/owner-setup.sh
+   ```
+   It prints the database steps (an app login with read/write rights only, the `joeyyadmin` role that owns the
+   tables, and a login for the deploy identity so GitHub can run migrations) and the GitHub variables to add.
+   With `EMAIL_DOMAIN`, add the DNS records Azure shows for the domain, then verify it in the portal.
+3. **Prod's own secrets.** Never upload dev's files: prod has its own Wallet pass certificate and chip key, and a new
+   sign-in signing key (`npm run auth:key` in `services/api`):
+   ```sh
+   ENV_NAME=prod SIGNER_CERT_PATH=… SIGNER_KEY_PATH=… WWDR_CERT_PATH=… SDM_ENV_FILE=… \
+   AUTH_SIGNING_KEY_FILE=… infra/deploy.sh --upload-secrets
+   ```
+4. **GitHub.** Settings → Environments → `production`: required reviewers (elshiekh-ahmed), and the variables
+   `PROD_AZURE_CLIENT_ID`, `PROD_PASS_TYPE_ID`, `PROD_ACS_EMAIL_ENDPOINT`, `PROD_EMAIL_FROM`, and, once they exist,
+   `PROD_GOOGLE_CLIENT_IDS`, `PROD_APPLE_AUDIENCES` (`com.joeyy.customer`), `PROD_SIGN_IN_METHODS`. Prod variables all
+   start with `PROD_`, so a missing one never falls back to a dev value. Then set the repository variable
+   `PROD_DEPLOY_ENABLED` to `true`.
+5. **Migrate**, then **deploy**: Actions → Migrate database → `prod`; Actions → Deploy backend → `prod`.
+
+### Every release
+
+Tag a commit that passed post-merge validation (`git tag v1.2.3 verified && git push origin v1.2.3`). The prod job
+waits for approval, then deploys the images built for the newest backend change at or before that commit. Run
+**Migrate database** for dev, then prod, *before* the release when it has new migrations. Migrations must keep the
+running version working (add first; remove in a later release).
+
+**Roll back**: Actions → Deploy backend → `prod`, with `imageTag` set to an earlier 12-character commit.
+
+### Permanent addresses
+
+Wallet passes and sign-in tokens remember the address they were made with, so set the final one before real use.
+For each app (`joeyy-api` in dev, `joeyy-prod-api` in prod):
+
+1. Add the DNS records Azure asks for (a CNAME to the app's Azure address, and a `asuid.` TXT record).
+2. Bind it once with a free managed certificate:
+   `az containerapp hostname add` then `az containerapp hostname bind --validation-method CNAME` (both with `-g`, `-n`,
+   `--hostname`, and `--environment` for the bind).
+3. Tell the deploys about it, or the next Bicep deploy removes it: `PROD_CUSTOM_DOMAIN`, `PROD_CUSTOM_DOMAIN_CERTIFICATE`
+   (the certificate's name from `az containerapp env certificate list`) and `PROD_PUBLIC_BASE_URL`, or the `DEV_`
+   equivalents as repository variables. Existing dev Wallet passes must be added again once after dev moves.
