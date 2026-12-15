@@ -110,15 +110,19 @@ from the dev registry, so it runs exactly what dev ran. It never builds its own.
 
 ### One-time setup
 
-1. **A subscription Owner** creates the group and makes the team Owner of it:
+1. **A subscription Owner** creates the group and makes a prod admin Owner of it (done 2026-12-15):
    `az group create -n joeyy-prod-rg -l westus`.
 2. **An Owner of `joeyy-prod-rg`** runs the foundation:
    ```sh
    ENV_NAME=prod BUDGET_EMAILS=you@example.com EMAIL_DOMAIN=thejoeyy.site infra/owner-setup.sh
    ```
-   It prints the database steps (an app login with read/write rights only, the `joeyyadmin` role that owns the
+   Prod is administered by the Entra group **`joeyy-prod-admins`** (people only), which the script creates with you
+   in it if it doesn't exist. It never uses `joeyy-devs`, because dev's running app is a member of that group. The
+   group gets Contributor on the resource group, Key Vault secrets access, and is the database's Entra admin.
+   The script prints the database steps (an app login with read/write rights only, the `joeyyadmin` role that owns the
    tables, and a login for the deploy identity so GitHub can run migrations) and the GitHub variables to add.
-   With `EMAIL_DOMAIN`, add the DNS records Azure shows for the domain, then verify it in the portal.
+   With `EMAIL_DOMAIN`, add the DNS records Azure shows for the domain, then verify it in the portal. Without it,
+   prod starts on Azure's free sender (about 10 emails an hour); the domain can be added later by running again.
 3. **Prod's own secrets.** Never upload dev's files: prod has its own Wallet pass certificate and chip key, and a new
    sign-in signing key (`npm run auth:key` in `services/api`):
    ```sh

@@ -20,8 +20,19 @@ case $ENV_NAME in
   prod) RG=${RG:-joeyy-prod-rg} ;;
   *) echo "ENV_NAME must be dev or prod." >&2; exit 1 ;;
 esac
-TEAM_GROUP=${TEAM_GROUP:-joeyy-devs}
+# The Entra group that administers this environment. Prod has its own small group: joeyy-devs also contains dev's
+# running app (so it can reach the dev database), and that must never get rights on prod.
+if [[ $ENV_NAME == prod ]]; then
+  TEAM_GROUP=${TEAM_GROUP:-joeyy-prod-admins}
+  [[ $TEAM_GROUP != joeyy-devs ]] ||
+    { echo "Prod can't be administered by joeyy-devs: dev's app is a member of it. Use joeyy-prod-admins." >&2; exit 1; }
+else
+  TEAM_GROUP=${TEAM_GROUP:-joeyy-devs}
+fi
 REPO=${GITHUB_REPOSITORY:-jarenadams21/stamp-protocol-ios}
+# A working Python (on Windows, "python3" can be the Microsoft Store placeholder).
+for PY in python3 python py; do "$PY" -c '' 2>/dev/null && break; PY=; done
+[[ -n $PY ]] || { echo "Install Python 3 first." >&2; exit 1; }
 
 echo "Registering Azure services (first time can take a few minutes)…"
 namespaces=(Microsoft.App Microsoft.ContainerRegistry Microsoft.KeyVault Microsoft.OperationalInsights Microsoft.ManagedIdentity)
@@ -36,16 +47,30 @@ done
 az group show -n "$RG" -o none 2>/dev/null ||
   { echo "Resource group $RG doesn't exist. A subscription Owner creates it: az group create -n $RG -l westus" >&2; exit 1; }
 
-group_id=$(az ad group show --group "$TEAM_GROUP" --query id -o tsv)
+if ! group_id=$(az ad group show --group "$TEAM_GROUP" --query id -o tsv 2>/dev/null) || [[ -z $group_id ]]; then
+  [[ $ENV_NAME == prod ]] || { echo "Entra group $TEAM_GROUP not found." >&2; exit 1; }
+  echo "Creating the Entra group $TEAM_GROUP, with you as its first member…"
+  group_id=$(az ad group create --display-name "$TEAM_GROUP" --mail-nickname "$TEAM_GROUP" \
+      --description "Admins of the JOEYY production environment (joeyy-prod-rg)" --query id -o tsv) ||
+    { echo "Could not create $TEAM_GROUP. Ask a tenant admin to create it and add you, then run this again." >&2; exit 1; }
+  me=$(az ad signed-in-user show --query id -o tsv)
+  az ad group member add --group "$group_id" --member-id "$me" --only-show-errors
+fi
+# Prod's group must never contain an app identity (only people), so nothing running can administer prod.
+if [[ $ENV_NAME == prod ]] &&
+   [[ -n $(az ad group member list --group "$group_id" --query "[?\"@odata.type\" != '#microsoft.graph.user'].id" -o tsv) ]]; then
+  echo "$TEAM_GROUP contains something other than people (an app identity?). Remove it, then run this again." >&2
+  exit 1
+fi
 # GitHub's OIDC token subject for this repo (new repos use immutable owner/repo IDs).
 subject_prefix=$(curl -fsS "https://api.github.com/repos/$REPO/actions/oidc/customization/sub" |
-  python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("sub_claim_prefix") or "")')
+  "$PY" -c 'import json,sys; d=json.load(sys.stdin); print(d.get("sub_claim_prefix") or "")')
 [[ -n $subject_prefix ]] || subject_prefix="repo:$REPO"
 
 params=(envName="$ENV_NAME" teamGroupObjectId="$group_id" teamGroupName="$TEAM_GROUP" githubSubjectPrefix="$subject_prefix")
 if [[ $ENV_NAME == prod ]]; then
   registry=$(az deployment group show -g joeyy-dev-rg -n joeyy-foundation --query properties.outputs.registryName.value -o tsv)
-  emails=$(python3 -c 'import json,os; print(json.dumps([e.strip() for e in os.environ.get("BUDGET_EMAILS","").split(",") if e.strip()]))')
+  emails=$("$PY" -c 'import json,os; print(json.dumps([e.strip() for e in os.environ.get("BUDGET_EMAILS","").split(",") if e.strip()]))')
   params+=(sharedRegistryName="$registry" emailDomain="${EMAIL_DOMAIN:-}" budgetEmails="$emails")
 fi
 

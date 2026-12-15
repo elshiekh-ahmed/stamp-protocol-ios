@@ -59,7 +59,7 @@ Needs other people, in this order:
 
 | Step | Who | What |
 |---|---|---|
-| 1 | Omaru (subscription Owner) | `az group create -n joeyy-prod-rg -l westus`, and make the team Owner of it |
+| 1 | Omaru (subscription Owner) | `az group create -n joeyy-prod-rg -l westus`, and make elshiekh-ahmed Owner of it (done 2026-12-15). Prod is administered by its own `joeyy-prod-admins` group, never `joeyy-devs` (dev's app is in that group) |
 | 2 | Jaren (Apple Developer account) | Register app IDs `com.joeyy.customer` and `com.joeyy.customer.dev` (Sign in with Apple, NFC, Associated Domains, Wallet). Make a prod Wallet pass type and certificate. Make an App Store Connect API key for CI. Set up the TestFlight groups |
 | 3 | Whoever controls DNS for `thejoeyy.site` | Add the records for `api`, `api-dev` and the email domain (Azure shows them) |
 | 4 | The team member porting sign-in to ASP.NET | Push it, so prod runs one backend app |
