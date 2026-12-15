@@ -20,8 +20,8 @@ public sealed record WebServices
     public WebWallet? Wallet { get; init; }
 
     /// <summary>
-    /// Null unless WEB_ROUTES=1. Keep it off outside development until sign-in is ported: these routes don't do
-    /// that yet, and the Node API does.
+    /// Null unless WEB_ROUTES=1. Email sign-in is ported, phone codes aren't: before serving the website from here,
+    /// keep phone sign-in off on the website and copy the Node API's SIGN_IN_HASH_PEPPER and email settings.
     /// </summary>
     public static WebServices? FromEnvironment(IReadOnlyDictionary<string, string?> env)
     {
