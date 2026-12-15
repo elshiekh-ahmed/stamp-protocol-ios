@@ -47,17 +47,25 @@ done
 az group show -n "$RG" -o none 2>/dev/null ||
   { echo "Resource group $RG doesn't exist. A subscription Owner creates it: az group create -n $RG -l westus" >&2; exit 1; }
 
+principal_type=Group
 if ! group_id=$(az ad group show --group "$TEAM_GROUP" --query id -o tsv 2>/dev/null) || [[ -z $group_id ]]; then
   [[ $ENV_NAME == prod ]] || { echo "Entra group $TEAM_GROUP not found." >&2; exit 1; }
   echo "Creating the Entra group $TEAM_GROUP, with you as its first member…"
-  group_id=$(az ad group create --display-name "$TEAM_GROUP" --mail-nickname "$TEAM_GROUP" \
-      --description "Admins of the JOEYY production environment (joeyy-prod-rg)" --query id -o tsv) ||
-    { echo "Could not create $TEAM_GROUP. Ask a tenant admin to create it and add you, then run this again." >&2; exit 1; }
-  me=$(az ad signed-in-user show --query id -o tsv)
-  az ad group member add --group "$group_id" --member-id "$me" --only-show-errors
+  if group_id=$(az ad group create --display-name "$TEAM_GROUP" --mail-nickname "$TEAM_GROUP" \
+      --description "Admins of the JOEYY production environment (joeyy-prod-rg)" --query id -o tsv 2>/dev/null); then
+    az ad group member add --group "$group_id" --member-id "$(az ad signed-in-user show --query id -o tsv)" --only-show-errors
+  else
+    # Guests usually can't create groups. Then you alone administer prod; a group can replace you later
+    # (a directory admin creates joeyy-prod-admins, then run this again).
+    echo "Could not create $TEAM_GROUP (guests usually can't). Making you prod's admin instead."
+    group_id=$(az ad signed-in-user show --query id -o tsv)
+    TEAM_GROUP=$(az ad signed-in-user show --query userPrincipalName -o tsv)
+    principal_type=User
+    [[ -n $group_id && -n $TEAM_GROUP ]] || { echo "Could not read your own account." >&2; exit 1; }
+  fi
 fi
 # Prod's group must never contain an app identity (only people), so nothing running can administer prod.
-if [[ $ENV_NAME == prod ]] &&
+if [[ $ENV_NAME == prod && $principal_type == Group ]] &&
    [[ -n $(az ad group member list --group "$group_id" --query "[?\"@odata.type\" != '#microsoft.graph.user'].id" -o tsv) ]]; then
   echo "$TEAM_GROUP contains something other than people (an app identity?). Remove it, then run this again." >&2
   exit 1
@@ -67,7 +75,7 @@ subject_prefix=$(curl -fsS "https://api.github.com/repos/$REPO/actions/oidc/cust
   "$PY" -c 'import json,sys; d=json.load(sys.stdin); print(d.get("sub_claim_prefix") or "")')
 [[ -n $subject_prefix ]] || subject_prefix="repo:$REPO"
 
-params=(envName="$ENV_NAME" teamGroupObjectId="$group_id" teamGroupName="$TEAM_GROUP" githubSubjectPrefix="$subject_prefix")
+params=(envName="$ENV_NAME" teamGroupObjectId="$group_id" teamGroupName="$TEAM_GROUP" teamPrincipalType="$principal_type" githubSubjectPrefix="$subject_prefix")
 if [[ $ENV_NAME == prod ]]; then
   registry=$(az deployment group show -g joeyy-dev-rg -n joeyy-foundation --query properties.outputs.registryName.value -o tsv)
   emails=$("$PY" -c 'import json,os; print(json.dumps([e.strip() for e in os.environ.get("BUDGET_EMAILS","").split(",") if e.strip()]))')

@@ -25,6 +25,10 @@ param teamGroupObjectId string = ''
 @description('Display name of that group. Prod: it becomes the database\'s Entra admin.')
 param teamGroupName string = 'joeyy-devs'
 
+@description('Prod only: User when a single person administers prod instead of a group (a guest cannot create groups).')
+@allowed(['Group', 'User'])
+param teamPrincipalType string = 'Group'
+
 @description('Prod only: the shared registry (created by the dev foundation) and its resource group.')
 param sharedRegistryName string = ''
 param sharedRegistryResourceGroup string = 'joeyy-dev-rg'
@@ -206,7 +210,7 @@ resource databaseAdmin 'Microsoft.DBforPostgreSQL/flexibleServers/administrators
   parent: database
   name: teamGroupObjectId
   properties: {
-    principalType: 'Group'
+    principalType: teamPrincipalType
     principalName: teamGroupName
     tenantId: subscription().tenantId
   }
@@ -327,7 +331,7 @@ resource teamContributor 'Microsoft.Authorization/roleAssignments@2022-04-01' = 
   properties: {
     roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.contributor)
     principalId: teamGroupObjectId
-    principalType: 'Group'
+    principalType: teamPrincipalType
   }
 }
 
@@ -337,7 +341,7 @@ resource teamSecrets 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (
   properties: {
     roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.keyVaultSecretsOfficer)
     principalId: teamGroupObjectId
-    principalType: 'Group'
+    principalType: teamPrincipalType
   }
 }
 
