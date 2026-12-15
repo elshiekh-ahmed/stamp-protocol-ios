@@ -63,10 +63,27 @@ settings below.
   whichever backend made the edit, and only if that backend runs the Wallet). `Passes/` signs both this pass and the iOS one, and `Native/ApplePush.cs`
   sends both kinds of push, each with its own Apple certificate.
 - **Only one backend may run the website's Wallet against a database:** set `WALLET_*` on one of them only.
-- `WebSignIn.Complete` puts a browser on an account and merges its guest stamps and passes. No route calls it yet:
-  the email `verify` route should check the code, call it in the same transaction with the account's subject, then
-  call `WebWallet.Kick`. The subject must come from the Node API's `SIGN_IN_HASH_PEPPER`, or people get new, empty
-  accounts.
+- **Sign-in** (`WebAccountEndpoints.cs`): `email/start` and `email/verify`, `sign-out`, `PUT me/profile` and
+  `DELETE me`, with the Node API's answers, limits and messages. `verify` checks the code and calls
+  `WebSignIn.Complete` in the same transaction, which puts the browser on the account and merges its guest stamps and
+  passes. Phone codes aren't ported yet: `phone/*` answers `503 signInUnavailable`, so keep phone off on the website
+  while it is served from here. Apple and Google sign-in on the website aren't built on either backend yet.
+
+## Email sign-in codes (`SignIn/`)
+
+`SignInCodes` sends and checks the 6-digit email codes in `auth_codes`, the same table, hashes and limits as
+`services/api/src/signIn.ts`, so a code asked for on one backend is accepted by the other. A code lasts 10 minutes and
+allows 5 wrong guesses; an address gets one code per 30 seconds and 5 per hour; one IP may ask for 10 codes and make
+60 sign-in requests per hour. It is shared, so the apps' `/v1/auth/email/*` routes can use it when they are ported.
+
+| Setting | What it does |
+|---|---|
+| `SIGN_IN_HASH_PEPPER` | Secret key for the hashes. **Must be the same value as the Node API's**: the hash is also the account's ID (`email:<hash>`), so a different value sends returning people to new, empty accounts. Needed (32+ characters) once email is on outside dev. Dev uses a fixed value. |
+| `SIGN_IN_METHODS` | As in Node, for example `google,email`. Unset: email is on in dev, and outside dev when the two settings below are present. |
+| `ACS_EMAIL_ENDPOINT` (or `ACS_ENDPOINT`), `EMAIL_FROM` | Azure Communication Services Email, signed in with the app's managed identity (no key). Without them, dev writes codes to the log instead. |
+
+The api refuses to start with email on but not set up. Register your own `ICodeSender` before `AddSignInCodes()` to
+replace the sender (the tests keep codes in memory).
 
 ## Images (`Images/`, `Partner/`)
 

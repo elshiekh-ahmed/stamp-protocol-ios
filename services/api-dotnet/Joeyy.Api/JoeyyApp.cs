@@ -5,6 +5,7 @@ using Joeyy.Api.Infrastructure;
 using Joeyy.Api.Native;
 using Joeyy.Api.Partner;
 using Joeyy.Api.Places;
+using Joeyy.Api.SignIn;
 using Joeyy.Api.Web;
 using Npgsql;
 
@@ -25,6 +26,8 @@ public static class JoeyyApp
             kestrel.Limits.MaxRequestBodySize = 64 * 1024;
         });
         builder.Services.AddIdTokenVerification();
+        builder.Services.AddSingleton(pool);
+        builder.Services.AddSignInCodes();
         if (native is not null && runWorker)
         {
             builder.Services.AddSingleton(native);

@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Joeyy.Api.Images;
 using Joeyy.Api.Infrastructure;
+using Joeyy.Api.SignIn;
 using Npgsql;
 
 namespace Joeyy.Api.Web;
@@ -201,6 +202,8 @@ public static partial class WebEndpoints
             if (await sessions.Load(context.Request) is { } session && Uuid(intentId) is { } id) await redeem.Cancel(session.CustomerId, id);
             return Results.StatusCode(204);
         });
+
+        MapAccount(web, pool, sessions, wallet, app.Services.GetRequiredService<SignInCodes>(), clock);
     }
 
     /// <summary>
