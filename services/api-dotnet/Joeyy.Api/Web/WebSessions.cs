@@ -29,7 +29,7 @@ public sealed record WebSession(
     }
 
     /// <summary>"s•••@icloud.com"</summary>
-    private static string MaskEmail(string email) => Regex.Replace(email, "^(.)[^@]*", "$1•••", RegexOptions.CultureInvariant);
+    internal static string MaskEmail(string email) => Regex.Replace(email, "^(.)[^@]*", "$1•••", RegexOptions.CultureInvariant);
 }
 
 /// <summary>
@@ -99,6 +99,19 @@ public sealed partial class WebSessions(NpgsqlDataSource pool, bool secureCookie
 
     public async Task<WebSession> Read(NpgsqlConnection db, Guid id) => (await db.QueryFirst($"{Select} WHERE s.id = $1", Map, id))!;
 
-    public void SetCookie(HttpResponse response, string token) =>
-        response.Headers.SetCookie = $"{Cookie}={token}; Path=/v1/web; HttpOnly; SameSite=Lax; Max-Age={(long)Lifetime.TotalSeconds}{(secureCookie ? "; Secure" : "")}";
+    public void SetCookie(HttpResponse response, string token) => Write(response, token, (long)Lifetime.TotalSeconds);
+
+    /// <summary>Tells the browser to forget its cookie.</summary>
+    public void ClearCookie(HttpResponse response) => Write(response, "", 0);
+
+    private void Write(HttpResponse response, string value, long maxAge) =>
+        response.Headers.SetCookie = $"{Cookie}={value}; Path=/v1/web; HttpOnly; SameSite=Lax; Max-Age={maxAge}{(secureCookie ? "; Secure" : "")}";
+
+    /// <summary>Ends this browser's session, whatever state it's in. The customer and its cards stay.</summary>
+    public async Task End(HttpRequest request)
+    {
+        if (Token(request) is not { } token) return;
+        await using var db = await pool.OpenConnectionAsync();
+        await db.Execute("DELETE FROM web_sessions WHERE token_hash = $1", Hash(token));
+    }
 }
