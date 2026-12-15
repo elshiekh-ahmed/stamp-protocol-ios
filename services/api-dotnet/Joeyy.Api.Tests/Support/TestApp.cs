@@ -39,12 +39,16 @@ public sealed class TestApp : IAsyncDisposable
     }
 
     /// <summary>Without <paramref name="images"/>, images go to a new folder that's deleted with the app.</summary>
-    public static async Task<TestApp> Start(NpgsqlDataSource pool, NativeServices? native, ILoggerProvider? logs = null, WebServices? web = null, TimeProvider? time = null, IImageStore? images = null)
+    /// <param name="settings">Extra configuration, as environment variables would give it (for example SIGN_IN_METHODS).</param>
+    /// <param name="services">Registers replacements before the app's own services, for example a fake email sender.</param>
+    public static async Task<TestApp> Start(NpgsqlDataSource pool, NativeServices? native, ILoggerProvider? logs = null, WebServices? web = null, TimeProvider? time = null, IImageStore? images = null,
+        Dictionary<string, string?>? settings = null, Action<IServiceCollection>? services = null)
     {
         var imageFolder = images is null ? Directory.CreateTempSubdirectory("joeyy-images-").FullName : null;
         images ??= new LocalImageStore(imageFolder!, "http://localhost", TimeSpan.FromMinutes(15));
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Testing" });
-        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Auth:Mode"] = "dev" });
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>(settings ?? []) { ["Auth:Mode"] = "dev" });
+        services?.Invoke(builder.Services);
         builder.WebHost.UseTestServer();
         builder.Logging.ClearProviders();
         if (logs is not null)
