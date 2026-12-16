@@ -20,3 +20,8 @@ param nfcKeyMode = 'factory-test'
 
 // The app's own database login (created once by a PostgreSQL Entra admin, member of joeyy-devs).
 param databaseUser = 'joeyy-api-identity'
+
+// Sign-in: shares Node's issuer and Key Vault signing key (auth-signing-key), with only Google enabled here.
+param authIssuer = 'https://joeyy-api-node.happycoast-32e2d60b.westus.azurecontainerapps.io'
+param signInMethods = 'google'
+param googleClientIds = '461007702405-0fe1j629n2a79j3n0ss2mkoso67l9gqq.apps.googleusercontent.com'

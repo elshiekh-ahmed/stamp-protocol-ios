@@ -5,8 +5,9 @@ using Joeyy.Api.Infrastructure;
 using Joeyy.Api.Native;
 using Joeyy.Api.Partner;
 using Joeyy.Api.Places;
+using Joeyy.Api.SignIn;
 using Joeyy.Api.Web;
-using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Npgsql;
 
 namespace Joeyy.Api;
@@ -14,9 +15,7 @@ namespace Joeyy.Api;
 /// <summary>Builds the web app. Used by Program.cs and by the tests (with an in-memory test server).</summary>
 public static class JoeyyApp
 {
-    /// <param name="trustProxy">Behind a load balancer (Azure Container Apps), take the client's address from the
-    /// last X-Forwarded-For entry the proxy added, so rate limits count phones rather than the proxy.</param>
-    public static WebApplication Build(WebApplicationBuilder builder, NpgsqlDataSource pool, NativeServices? native, IImageStore images, bool runWorker = false, string? devKeyPath = null, WebServices? web = null, TimeProvider? time = null, ImageCleanup? imageCleanup = null, bool trustProxy = false)
+    public static WebApplication Build(WebApplicationBuilder builder, NpgsqlDataSource pool, NativeServices? native, IImageStore images, bool runWorker = false, string? devKeyPath = null, WebServices? web = null, TimeProvider? time = null, ImageCleanup? imageCleanup = null)
     {
         // Wallet and /api/v1 paths contain device identifiers and push tokens, and verifier URLs contain
         // encrypted chip data, so framework request and HTTP-client logging stay off.
@@ -27,6 +26,8 @@ public static class JoeyyApp
             kestrel.AddServerHeader = false;
             kestrel.Limits.MaxRequestBodySize = 64 * 1024;
         });
+        builder.Services.TryAddSingleton(pool);
+        if (time is not null) builder.Services.AddSingleton(time);
         builder.Services.AddIdTokenVerification();
         if (native is not null && runWorker)
         {
@@ -34,6 +35,8 @@ public static class JoeyyApp
             builder.Services.AddHostedService<NativeWorkerService>();
         }
         builder.Services.AddJoeyyAuth(devKeyPath);
+        builder.Services.AddSignInCodes();
+        builder.Services.AddJoeyySignIn(runCleanupWorker: runWorker);
 
         if (web?.Wallet is { } wallet && runWorker)
         {
@@ -49,21 +52,21 @@ public static class JoeyyApp
 
         var app = builder.Build();
 
-        if (trustProxy)
-        {
-            var forwarded = new ForwardedHeadersOptions { ForwardedHeaders = ForwardedHeaders.XForwardedFor, ForwardLimit = 1 };
-            // The proxy's own address is not fixed, so trust whichever hop connects (the app is not reachable directly).
-            forwarded.KnownIPNetworks.Clear();
-            forwarded.KnownProxies.Clear();
-            app.UseForwardedHeaders(forwarded);
-        }
-
         // Every response gets its own ID for support; client-supplied IDs are not trusted.
         app.Use(async (context, next) =>
         {
             context.Response.Headers["x-request-id"] = Guid.NewGuid().ToString();
             await next(context);
         });
+        // The real client address first (TRUST_PROXY), so routing, rate limits and logs all see it.
+        app.UseProxyForwarding();
+        // Explicit, because the rate limiter needs the matched endpoint's RequireRateLimiting policy.
+        app.UseRouting();
+        // CORS before authentication, authorization and rate limits, so a browser's OPTIONS preflight always gets
+        // its 204 (Microsoft's middleware order; Fastify answers it in onRequest, also first).
+        // Always on: /v1/places has the website's CORS even when the website routes are off (no origins then).
+        app.UseWebCors(web?.Origins ?? []);
+        app.UseRateLimiter();
         app.UseAuthentication();
         app.UseAuthorization();
 
@@ -86,8 +89,8 @@ public static class JoeyyApp
             }
         });
 
-        app.UseWebCors(web?.Origins ?? []);
         app.MapJoeyyAuth();
+        app.MapJoeyySignIn();
         app.MapPartner(pool, images, web?.Wallet);
         app.MapPlaces(pool, images);
         if (images is LocalImageStore local) local.Map(app);

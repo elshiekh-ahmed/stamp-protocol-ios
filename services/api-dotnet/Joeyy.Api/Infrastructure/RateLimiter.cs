@@ -10,6 +10,12 @@ public sealed class RateLimiter(int limit, TimeSpan window, TimeProvider? time =
 
     public void Check(string key)
     {
+        if (TryHit(key) is not null) throw new HttpError(429, "Too many requests. Try again later.");
+    }
+
+    /// <summary>Counts a hit. Null when it's allowed, otherwise the seconds to wait before trying again.</summary>
+    public int? TryHit(string key)
+    {
         var now = clock.GetUtcNow().ToUnixTimeMilliseconds();
         lock (gate)
         {
@@ -19,12 +25,12 @@ public sealed class RateLimiter(int limit, TimeSpan window, TimeProvider? time =
             }
             if (!entries.TryGetValue(key, out var entry))
             {
-                if (entries.Count >= MaxKeys) throw new HttpError(429, "Too many requests. Try again later.");
+                if (entries.Count >= MaxKeys) return (int)Math.Ceiling(window.TotalSeconds);
                 entry = (0, now + (long)window.TotalMilliseconds);
             }
             entry.Count++;
             entries[key] = entry;
-            if (entry.Count > limit) throw new HttpError(429, "Too many requests. Try again later.");
+            return entry.Count > limit ? (int)Math.Ceiling((entry.Until - now) / 1000.0) : null;
         }
     }
 }

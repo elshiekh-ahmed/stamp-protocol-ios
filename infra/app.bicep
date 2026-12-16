@@ -43,14 +43,16 @@ param prototypeMode string = '1'
 @allowed(['factory-test', 'provisioned'])
 param nfcKeyMode string = 'factory-test'
 
-@description('dev signs tokens with a throwaway key and is refused when NODE_ENV=production. live needs the auth-signing-key secret in Key Vault.')
-@allowed(['dev', 'live'])
-param authMode string = 'dev'
+@description('Sign-in methods switched on in this api (SIGN_IN_METHODS): apple, google, email. Empty leaves it unset.')
+param signInMethods string = 'google'
 
-@description('Sign-in settings, used once sign-in runs in the ASP.NET api. Empty leaves each one unset (that method off).')
-param appleAudiences string = ''
+@description('Comma-separated Google OAuth client IDs accepted by POST /v1/auth/google (public identifiers, not secrets). Empty: Google is off.')
 param googleClientIds string = ''
-param signInMethods string = ''
+
+@description('Apple bundle or Services IDs (APPLE_AUDIENCES). Empty: Apple is off.')
+param appleAudiences string = ''
+
+@description('Email-code sign-in: the Communication Services endpoint and sender. Setting the endpoint also loads the sign-in-pepper secret (SIGN_IN_HASH_PEPPER).')
 param emailEndpoint string = ''
 param emailFrom string = ''
 
@@ -58,6 +60,9 @@ param databaseHost string = 'joeyy-${envName}-pg.postgres.database.azure.com'
 param databaseName string = 'joeyyRewards'
 param databaseUser string = 'joeyy-devs'
 param imageStorageAccountName string = 'joeyy${envName}images'
+
+@description('Token issuer (AUTH_ISSUER). Dev: must match the shared Node API (empty uses https://joeyy-api-node.<environment-domain>). Prod: empty uses this app\'s own address.')
+param authIssuer string = ''
 
 resource environment 'Microsoft.App/managedEnvironments@2024-03-01' existing = {
   name: environmentName
@@ -74,21 +79,21 @@ resource apiIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-3
 }
 
 var origin = empty(publicBaseURL) ? 'https://${appName}.${environment.properties.defaultDomain}' : publicBaseURL
+var issuer = !empty(authIssuer) ? authIssuer : (envName == 'dev' ? 'https://joeyy-api-node.${environment.properties.defaultDomain}' : origin)
 var vaultSecret = '${vault.properties.vaultUri}secrets/'
-var live = authMode == 'live'
-var secretNames = concat(['signer-cert', 'signer-key', 'wwdr-cert', 'sdm-master-key'], live ? ['auth-signing-key'] : [])
+var email = !empty(emailEndpoint)
+var secretNames = concat(['signer-cert', 'signer-key', 'wwdr-cert', 'sdm-master-key', 'auth-signing-key'], email ? ['sign-in-pepper'] : [])
 var optionalSettings = {
-  APPLE_AUDIENCES: appleAudiences
-  GOOGLE_CLIENT_IDS: googleClientIds
   SIGN_IN_METHODS: signInMethods
+  GOOGLE_CLIENT_IDS: googleClientIds
+  APPLE_AUDIENCES: appleAudiences
   ACS_EMAIL_ENDPOINT: emailEndpoint
   EMAIL_FROM: emailFrom
 }
-var optionalEnv = filter(map(items(optionalSettings), item => { name: item.key, value: item.value }), setting => !empty(setting.value))
-var authEnv = live ? [
-  { name: 'AUTH_ISSUER', value: origin }
-  { name: 'AUTH_SIGNING_KEY', secretRef: 'auth-signing-key' }
-] : []
+var optionalEnv = concat(
+  filter(map(items(optionalSettings), item => { name: item.key, value: item.value }), setting => !empty(setting.value)),
+  email ? [{ name: 'SIGN_IN_HASH_PEPPER', secretRef: 'sign-in-pepper' }] : []
+)
 var customDomains = empty(customDomainName) ? [] : [
   {
     name: customDomainName
@@ -155,9 +160,12 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = {
             { name: 'PGUSER', value: databaseUser }
             { name: 'AZURE_CLIENT_ID', value: apiIdentity.properties.clientId }
             { name: 'AZURE_TOKEN_CREDENTIALS', value: 'prod' }
-            // AUTH_MODE=dev is refused when NODE_ENV=production (by both the Node and the ASP.NET api), so prod
-            // uses live, with AUTH_ISSUER and AUTH_SIGNING_KEY (from Key Vault) added below.
-            { name: 'AUTH_MODE', value: authMode }
+            // Live sign-in in every environment. Dev shares the Node API's issuer and Key Vault signing key, so tokens
+            // and refresh sessions work across both backends. Prod has its own key, and issues tokens as itself.
+            // SIGN_IN_METHODS, the client IDs and email settings are added below when set.
+            { name: 'AUTH_MODE', value: 'live' }
+            { name: 'AUTH_ISSUER', value: issuer }
+            { name: 'AUTH_SIGNING_KEY', secretRef: 'auth-signing-key' }
             { name: 'IMAGE_STORE', value: 'azure' }
             { name: 'AZURE_STORAGE_ACCOUNT', value: imageStorageAccountName }
             { name: 'IMAGE_CLEANUP', value: 'off' }
@@ -172,7 +180,7 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = {
             { name: 'SIGNER_CERT_PATH', value: '/secrets/signer-cert' }
             { name: 'SIGNER_KEY_PATH', value: '/secrets/signer-key' }
             { name: 'WWDR_CERT_PATH', value: '/secrets/wwdr-cert' }
-          ], authEnv, optionalEnv)
+          ], optionalEnv)
           probes: [
             {
               type: 'Startup'

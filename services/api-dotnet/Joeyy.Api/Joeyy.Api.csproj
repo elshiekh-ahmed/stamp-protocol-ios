@@ -11,6 +11,7 @@
 
   <!-- Versions are pinned and were at least two weeks old when chosen (Nov and Dec 2026). -->
   <ItemGroup>
+    <PackageReference Include="Azure.Communication.Email" Version="1.1.0" />
     <PackageReference Include="Azure.Identity" Version="1.21.0" />
     <PackageReference Include="Azure.Storage.Blobs" Version="12.30.2" />
     <PackageReference Include="BouncyCastle.Cryptography" Version="2.7.0" />

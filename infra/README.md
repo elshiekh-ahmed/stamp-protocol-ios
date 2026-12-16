@@ -94,8 +94,9 @@ To make that permanent, set `apiImageName = 'joeyy-api'` in `dev.bicepparam` and
 ## Notes
 
 - **Prototype settings (dev only)**: anonymous scanning is on, and the chips use factory test keys. Prod
-  (`prod.bicepparam`) has both off, runs `NODE_ENV=production` and `AUTH_MODE=live`, and `infra/deploy.sh` refuses a
-  prod that reports otherwise.
+  (`prod.bicepparam`) has both off and runs `NODE_ENV=production`, and `infra/deploy.sh` refuses a prod that reports
+  otherwise. Both environments run `AUTH_MODE=live` with the Key Vault secret `auth-signing-key`; dev's `AUTH_ISSUER`
+  matches `joeyy-api-node`, prod's is its own address. See "Sign-in settings" in `services/api-dotnet/README.md`.
 - **Wallet passes remember the server address they were created with.** If the address changes later (for example, to a custom domain), set `PUBLIC_BASE_URL` and re-add the passes.
 - **Logs**: `az containerapp logs show -g joeyy-dev-rg -n joeyy-api --container api --tail 50`
 - **Cost**: one always-on, small app (0.75 vCPU) plus a Basic registry. The app stays on because the Wallet update worker must keep running. Key Vault and logs cost only a few cents at this scale. Prod adds about $35-80 a month (its own app, a B1ms PostgreSQL server, logs and storage).
@@ -123,17 +124,18 @@ from the dev registry, so it runs exactly what dev ran. It never builds its own.
    tables, and a login for the deploy identity so GitHub can run migrations) and the GitHub variables to add.
    With `EMAIL_DOMAIN`, add the DNS records Azure shows for the domain, then verify it in the portal. Without it,
    prod starts on Azure's free sender (about 10 emails an hour); the domain can be added later by running again.
-3. **Prod's own secrets.** Never upload dev's files: prod has its own Wallet pass certificate and chip key, and a new
-   sign-in signing key (`npm run auth:key` in `services/api`):
+3. **Prod's own secrets** (done 2026-12-16). Never upload dev's files: prod has its own Wallet pass certificate, chip
+   key, sign-in signing key and sign-in pepper. From Cloud Shell, with the Wallet zip uploaded:
    ```sh
-   ENV_NAME=prod SIGNER_CERT_PATH=… SIGNER_KEY_PATH=… WWDR_CERT_PATH=… SDM_ENV_FILE=… \
-   AUTH_SIGNING_KEY_FILE=… infra/deploy.sh --upload-secrets
+   infra/prod-secrets.sh ~/"JOEYY Apple Wallet Details.zip"   # or --keys-only to add only missing generated keys
    ```
+   It checks the certificate, fetches Apple's WWDR certificate, and creates `sdm-master-key`, `auth-signing-key` and
+   `sign-in-pepper` only if they're missing (replacing them would break chips, sessions or email accounts).
 4. **GitHub.** Settings → Environments → `production` (created 2026-12-16, no required reviewers yet), and the variables
-   `PROD_AZURE_CLIENT_ID`, `PROD_PASS_TYPE_ID`, `PROD_ACS_EMAIL_ENDPOINT`, `PROD_EMAIL_FROM`, and, once they exist,
-   `PROD_GOOGLE_CLIENT_IDS`, `PROD_APPLE_AUDIENCES` (`com.joeyy.customer`), `PROD_SIGN_IN_METHODS`. Prod variables all
-   start with `PROD_`, so a missing one never falls back to a dev value. Then set the repository variable
-   `PROD_DEPLOY_ENABLED` to `true`.
+   `PROD_AZURE_CLIENT_ID`, `PROD_PASS_TYPE_ID`, `PROD_ACS_EMAIL_ENDPOINT`, `PROD_EMAIL_FROM`, `PROD_SIGN_IN_METHODS`
+   (`email` for now), and, once they exist, `PROD_GOOGLE_CLIENT_IDS`, `PROD_APPLE_AUDIENCES` (`com.joeyy.customer`).
+   Prod variables all start with `PROD_`, so a missing one never falls back to a dev value. Then set the repository
+   variable `PROD_DEPLOY_ENABLED` to `true`.
 5. **Migrate**, then **deploy**: Actions → Migrate database → `prod`; Actions → Deploy backend → `prod`.
 
 ### Every release
