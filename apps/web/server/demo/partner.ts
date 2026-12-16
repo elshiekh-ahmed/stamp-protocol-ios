@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import type { Artwork, Typeface } from '../../src/api/types';
 import {
   PartnerError,
@@ -117,7 +118,8 @@ export function partnerFor(authorization: string | undefined): Partner {
 // ---------- Business ----------
 
 const characters = (text: string) => [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text)].length;
-const timeZones = new Set([...Intl.supportedValuesOf('timeZone'), 'UTC']);
+// The shared list services/api and api-dotnet check against (see services/api/src/validation.ts).
+const timeZones = new Set(readFileSync(new URL('../../../../services/api/src/time-zones.txt', import.meta.url), 'utf8').split('\n').filter(Boolean));
 
 function slug(name: string) {
   const base = name.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24) || 'place';

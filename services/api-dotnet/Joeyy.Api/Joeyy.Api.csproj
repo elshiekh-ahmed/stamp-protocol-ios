@@ -31,9 +31,9 @@
     <EmbeddedResource Include="Web/Fonts/*.ttf" LogicalName="%(Filename)" />
   </ItemGroup>
 
-  <!-- The time zones the Node API accepts (see PartnerValidation). -->
+  <!-- The time zones both APIs accept, kept with the Node API (see PartnerValidation). -->
   <ItemGroup>
-    <EmbeddedResource Include="Partner/TimeZones.txt" LogicalName="TimeZones" />
+    <EmbeddedResource Include="../../api/src/time-zones.txt" LogicalName="TimeZones" />
   </ItemGroup>
 
   <ItemGroup>
