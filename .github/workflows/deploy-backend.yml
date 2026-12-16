@@ -1,30 +1,48 @@
 name: Deploy backend
 
-# Ships the ASP.NET NFC/Wallet api (services/api-dotnet) and the verifier to Azure Container Apps after the
-# "API (.NET)" tests pass on main.
-# One-time setup: infra/owner-setup.sh, then add the AZURE_* repository variables it prints.
+# Ships the ASP.NET NFC/Wallet api (services/api-dotnet) and the verifier to Azure Container Apps.
+#   Dev:  automatically after the "API (.NET)" tests pass on main (builds the images).
+#   Prod: when a v* tag is pushed on a commit that passed post-merge validation, after a reviewer approves the
+#         "production" environment. Prod never rebuilds: it runs the images dev already built and ran.
+#   Either can also be run by hand: Actions → Deploy backend → Run workflow.
+# One-time setup: infra/owner-setup.sh (ENV_NAME=prod for prod), then add the variables it prints (infra/README.md).
 on:
   workflow_run:
     workflows: ["API (.NET)"]
     types: [completed]
     branches: [main]
+  push:
+    tags: ['v*']
   workflow_dispatch:
+    inputs:
+      target:
+        description: Environment
+        type: choice
+        options: [dev, prod]
+        default: dev
+      imageTag:
+        description: "Prod only: image tag to run (12-character commit). Empty: the newest image built for this commit's backend. Use an older one to roll back."
+        type: string
+        default: ''
 
 permissions:
   id-token: write
   contents: read
-
-concurrency:
-  group: deploy-backend
-  cancel-in-progress: false
+  statuses: read
 
 jobs:
-  deploy:
+  dev:
     if: >-
       vars.AZURE_CLIENT_ID != '' &&
-      (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
+      ((github.event_name == 'workflow_dispatch' && inputs.target == 'dev') ||
+       (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success'))
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # No `environment:` here: the dev deploy identity trusts pushes to main by branch, and an environment would
+    # change the token's subject.
+    concurrency:
+      group: deploy-backend-dev
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
         with:
@@ -35,3 +53,55 @@ jobs:
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
       - run: infra/deploy.sh
+        env:
+          PUBLIC_BASE_URL: ${{ vars.DEV_PUBLIC_BASE_URL }}
+          CUSTOM_DOMAIN: ${{ vars.DEV_CUSTOM_DOMAIN }}
+          CUSTOM_DOMAIN_CERTIFICATE: ${{ vars.DEV_CUSTOM_DOMAIN_CERTIFICATE }}
+
+  prod:
+    # PROD_DEPLOY_ENABLED is a repository variable, set to true once prod exists (until then v* tags only
+    # publish the app).
+    if: >-
+      vars.PROD_DEPLOY_ENABLED == 'true' &&
+      ((github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) ||
+       (github.event_name == 'workflow_dispatch' && inputs.target == 'prod'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Needs a reviewer's approval (Settings → Environments → production). Prod settings are PROD_* variables, so a
+    # missing one never falls back to a dev value. The prod deploy identity trusts only this environment.
+    environment: production
+    concurrency:
+      group: deploy-backend-prod
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Deploy only a verified commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          STATE=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/status" \
+            --jq '[.statuses[] | select(.context == "Post-merge validation")][0].state // "missing"')
+          if [ "$STATE" != "success" ]; then
+            echo "::error::$GITHUB_SHA has no passing post-merge validation ($STATE). Deploy a verified commit, such as the one the 'verified' tag points to."
+            exit 1
+          fi
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.PROD_AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - run: infra/deploy.sh
+        env:
+          ENV_NAME: prod
+          IMAGE_TAG: ${{ inputs.imageTag }}
+          PASS_TYPE_ID: ${{ vars.PROD_PASS_TYPE_ID }}
+          PUBLIC_BASE_URL: ${{ vars.PROD_PUBLIC_BASE_URL }}
+          CUSTOM_DOMAIN: ${{ vars.PROD_CUSTOM_DOMAIN }}
+          CUSTOM_DOMAIN_CERTIFICATE: ${{ vars.PROD_CUSTOM_DOMAIN_CERTIFICATE }}
+          APPLE_AUDIENCES: ${{ vars.PROD_APPLE_AUDIENCES }}
+          GOOGLE_CLIENT_IDS: ${{ vars.PROD_GOOGLE_CLIENT_IDS }}
+          SIGN_IN_METHODS: ${{ vars.PROD_SIGN_IN_METHODS }}
+          ACS_EMAIL_ENDPOINT: ${{ vars.PROD_ACS_EMAIL_ENDPOINT }}
+          EMAIL_FROM: ${{ vars.PROD_EMAIL_FROM }}

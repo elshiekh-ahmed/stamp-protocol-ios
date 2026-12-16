@@ -111,17 +111,24 @@ struct BusinessSettingsView: View {
                 }
 
                 Section {
+                    #if JOEYY_DEV
                     Button("Load Norema Cafe sample") { confirmingSample = true }
                         .frame(minHeight: 44)
                         .accessibilityIdentifier("settings.sample")
+                    #endif
                     Button("Start over", role: .destructive) { confirmingStartOver = true }
                         .frame(minHeight: 44)
                         .accessibilityIdentifier("settings.startOver")
                 } header: {
-                    Text("Sample data").foregroundStyle(.tint)
+                    Text(AppConfiguration.isDevBuild ? "Sample data" : "Business data").foregroundStyle(.tint)
                 } footer: {
+                    #if JOEYY_DEV
                     Text("Business preview \(versionLabel). Business data stays on this device. Live customer activity and Wallet passes aren't connected yet. Norema Cafe activity is fictional.")
                         .foregroundStyle(Color.muted)
+                    #else
+                    Text("Business preview \(versionLabel). Business data stays on this device. Live customer activity and Wallet passes aren't connected yet.")
+                        .foregroundStyle(Color.muted)
+                    #endif
                 }
             }
             .scrollContentBackground(.hidden)
@@ -131,11 +138,13 @@ struct BusinessSettingsView: View {
             .sheet(isPresented: $reportingBug) {
                 BugReportView(screen: tracker.current)
             }
+            #if JOEYY_DEV
             .confirmationDialog("Load the Norema Cafe sample?", isPresented: $confirmingSample, titleVisibility: .visible) {
                 Button("Replace with sample", role: .destructive) { store.loadNoremaSample() }
             } message: {
                 Text("Replaces this device's business, card versions, and activity with fictional Norema Cafe data.")
             }
+            #endif
             .confirmationDialog("Start over?", isPresented: $confirmingStartOver, titleVisibility: .visible) {
                 Button("Delete business and activity", role: .destructive) { store.startOver() }
             } message: {

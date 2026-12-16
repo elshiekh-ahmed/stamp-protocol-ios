@@ -106,6 +106,7 @@ struct ProfileView: View {
                 } header: {
                     Text("App setup").foregroundStyle(.tint)
                 } footer: {
+                    #if JOEYY_DEV
                     Text("Local demo. Rewards are not valid in store. Businesses are unaffiliated.")
                         .foregroundStyle(Color.muted)
                         .accessibilityIdentifier("settings.demoDisclosure")
@@ -114,8 +115,10 @@ struct ProfileView: View {
                             serverText = AppConfiguration.apiBaseURL.absoluteString
                             editingServer = true
                         }
+                    #endif
                 }
             }
+            #if JOEYY_DEV
             .alert("API server", isPresented: $editingServer) {
                 TextField("https://…", text: $serverText)
                     .textInputAutocapitalization(.never)
@@ -137,6 +140,7 @@ struct ProfileView: View {
             } message: {
                 Text("Built-in: \(AppConfiguration.builtInAPIBaseURL.absoluteString)\nChanges apply the next time you open the app.")
             }
+            #endif
             .scrollContentBackground(.hidden)
             .background(Color.paper.ignoresSafeArea())
             .toolbarVisibility(.hidden, for: .navigationBar)

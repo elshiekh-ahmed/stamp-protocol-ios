@@ -1,5 +1,5 @@
 # Quarantined UI tests: failing on main or flaky. Tracked in
-# https://github.com/jarenadams21/stamp-protocol-ios/issues/9
+# https://github.com/elshiekh-ahmed/stamp-protocol-ios/issues/9
 #
 # The pull request gate and post-merge validation skip these, so they can't block a merge or trigger
 # a rollback. The nightly run still runs them. Fix a test, confirm it passes nightly (or in a manual

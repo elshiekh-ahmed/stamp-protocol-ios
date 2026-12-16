@@ -13,7 +13,13 @@ struct JOEYYApp: App {
     @AppStorage("accent") private var accent = AppAccent.orange.rawValue
 
     init() {
+        // Test launch arguments (-ui-testing, -reset-demo and the fixtures) work only in the dev app. The prod app
+        // ignores them, so it always uses real sign-in, real storage and no sample data.
+        #if JOEYY_DEV
         let arguments = ProcessInfo.processInfo.arguments
+        #else
+        let arguments: [String] = []
+        #endif
         let defaults: UserDefaults
         if arguments.contains("-ui-testing"),
            let testDefaults = UserDefaults(suiteName: "com.joeyy.ui-tests") {
@@ -62,9 +68,11 @@ struct JOEYYApp: App {
             fileURL: PartnerStore.fileURL(testing: arguments.contains("-ui-testing")),
             reset: arguments.contains("-ui-testing") && arguments.contains("-reset-demo")
         )
+        #if JOEYY_DEV
         if arguments.contains("-ui-testing") && arguments.contains("-business-sample") {
             business.loadNoremaSample()
         }
+        #endif
         _business = State(initialValue: business)
         // UI tests never touch the Keychain or the network: nothing is signed in, and nothing is kept.
         let testing = arguments.contains("-ui-testing")

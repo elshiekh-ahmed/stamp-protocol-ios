@@ -15,6 +15,9 @@
 	<string>$(LOYALTY_TAP_LINK_HOST)</string>
 	<key>LoyaltyPrototypeMode</key>
 	<string>$(LOYALTY_PROTOTYPE_MODE)</string>
+	<!-- The Google OAuth iOS client for this build (GOOGLE_IOS_CLIENT_ID; empty switches Google sign-in off). -->
+	<key>GoogleIOSClientID</key>
+	<string>$(GOOGLE_IOS_CLIENT_ID)</string>
 	<!-- Only standard operating-system encryption and HTTPS. Revisit if custom on-device encryption is added. -->
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
