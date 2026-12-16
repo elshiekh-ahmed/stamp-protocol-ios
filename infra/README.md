@@ -129,7 +129,7 @@ from the dev registry, so it runs exactly what dev ran. It never builds its own.
    ENV_NAME=prod SIGNER_CERT_PATH=… SIGNER_KEY_PATH=… WWDR_CERT_PATH=… SDM_ENV_FILE=… \
    AUTH_SIGNING_KEY_FILE=… infra/deploy.sh --upload-secrets
    ```
-4. **GitHub.** Settings → Environments → `production`: required reviewers (elshiekh-ahmed), and the variables
+4. **GitHub.** Settings → Environments → `production` (created 2026-12-16, no required reviewers yet), and the variables
    `PROD_AZURE_CLIENT_ID`, `PROD_PASS_TYPE_ID`, `PROD_ACS_EMAIL_ENDPOINT`, `PROD_EMAIL_FROM`, and, once they exist,
    `PROD_GOOGLE_CLIENT_IDS`, `PROD_APPLE_AUDIENCES` (`com.joeyy.customer`), `PROD_SIGN_IN_METHODS`. Prod variables all
    start with `PROD_`, so a missing one never falls back to a dev value. Then set the repository variable
