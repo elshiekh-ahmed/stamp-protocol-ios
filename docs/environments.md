@@ -19,7 +19,7 @@ Nothing a tester does in dev can touch a customer's card in prod.
 | Database | `joeyy-dev-pg` | `joeyy-prod-pg` (own server, backups, delete lock, Azure-only access) |
 | Secrets (signing keys, chip key, Wallet certificate) | `joeyy-dev-kv-…` | `joeyy-prod-kv-…`, its own copies, never dev's |
 | Sign-in email sender | Azure's free sender (about 10 emails an hour) | `no-reply@thejoeyy.site` |
-| Deploys | Automatic after every merge to `main` | Only when someone tags a release **and** a reviewer approves it |
+| Deploys | Automatic after every merge to `main` | Only when someone tags a release (an approval step is planned) |
 | Cost | Unchanged | About $35-80 a month (budget alert at $80 of $100) |
 
 The only thing the two share is the container registry. That is on purpose: prod runs the **exact same packaged
@@ -44,7 +44,9 @@ version** that already ran in dev, rather than a fresh build that nobody tested.
    production mode (no prototype, no factory chip keys).
 5. **Undo.** Actions → **Deploy backend** → `prod`, with an older image tag. Prod switches back in a few minutes.
 
-Prod deploy approvers: **elshiekh-ahmed** (add more under Settings → Environments → production).
+Prod deploy approvers: **none for now** (set 2026-12-16). Anyone on the team with write access can deploy to prod
+without an approval. Planned: require a review from a "JOEYY Developer" team (Settings → Environments → production
+→ Required reviewers).
 
 ## What is done and what is left
 
