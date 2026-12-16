@@ -54,14 +54,6 @@ public sealed partial class SignInSessionTests(SignInDatabase database) : IClass
         kit.Dispose();
     }
 
-    /// <summary>A clock that starts at the real time (the fake providers sign with it) and can be moved forward.</summary>
-    private sealed class MovableTime : TimeProvider
-    {
-        private TimeSpan offset;
-        public override DateTimeOffset GetUtcNow() => DateTimeOffset.UtcNow + offset;
-        public void Advance(TimeSpan by) => offset += by;
-    }
-
     [GeneratedRegex(@"^[A-Za-z0-9_-]{43}\z")]
     private static partial Regex RefreshShape();
 
