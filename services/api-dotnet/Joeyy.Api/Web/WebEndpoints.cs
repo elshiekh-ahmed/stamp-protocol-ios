@@ -204,6 +204,7 @@ public static partial class WebEndpoints
         });
 
         MapAccount(web, pool, sessions, wallet, app.Services.GetRequiredService<SignInCodes>(), clock);
+        MapProviders(app, web, pool, sessions, services, clock, log);
     }
 
     /// <summary>
