@@ -51,7 +51,7 @@ holding a lone surrogate (`"\ud800"`) is refused where Node saves it as U+FFFD; 
 `src/wallet/`. Same answers, rows, cookie and locks as the Node API, on the same database. The website calls one API
 address; that backend serves all `/v1/web` traffic and is the one with `WALLET_*` set (marking passes
 and reporting Wallet status only happen where Wallet runs). Don't serve live website traffic from the other.
-**Off unless `WEB_ROUTES=1`**, which needs migrations `0007_web` and `0008_web_wallet`. The other settings are the
+**Off unless `WEB_ROUTES=1`**, which needs migrations `0007_web` and `0008_web_wallet` (and `0009` for Apple sign-in). The other settings are the
 Node API's: `AUTH_MODE=dev`, `TAG_MODE`, `SUN_META_READ_KEY`, `SUN_FILE_READ_KEY`, `WEB_ORIGINS`, and the image
 settings below.
 
@@ -70,7 +70,38 @@ settings below.
   `DELETE me`, with the Node API's answers, limits and messages. `verify` checks the code and calls
   `WebSignIn.Complete` in the same transaction, which puts the browser on the account and merges its guest stamps and
   passes. Phone codes aren't ported yet: `phone/*` answers `503 signInUnavailable`, so keep phone off on the website
-  while it is served from here. Apple and Google sign-in on the website aren't built on either backend yet.
+  while it is served from here.
+- **Sign in with Apple** (`WebProviderEndpoints.cs`, `AppleWebSignIn.cs`), below. Google on the website isn't built
+  yet: `auth/google/start` sends the diner back with `error=failed`.
+
+### Sign in with Apple on the website
+
+Only this backend has it (Node never did). The flow, from `apps/web/docs/identity-and-api.md`:
+
+1. `GET /v1/web/auth/apple/start?return_to=/c/…` gives the browser a session if it has none, seals the state, a nonce,
+   the session's ID and where to return into a cookie (`joeyy_web_signin`, 10 minutes, `SameSite=None; Secure`, ASP.NET
+   Data Protection), and redirects to Apple with `SHA-256(nonce)`.
+2. Apple POSTs `code` and `state` to `/v1/web/auth/apple/callback`. That POST comes from Apple's site, so the session
+   cookie (`SameSite=Lax`) isn't sent; the sealed cookie is, and the state must match it. **A callback without that
+   cookie is refused**, so nobody can finish, in their own browser, a sign-in started in someone else's. The code is
+   swapped at Apple's token endpoint (client secret: a 5-minute ES256 JWT signed with the `.p8` key), the ID token goes
+   through the same `IIdTokenVerifier` as the app's (`aud` = the Services ID, nonce, age), and `WebSignIn.Complete`
+   signs the session in to `apple:<sub>`, the same account the iOS app uses, merging the guest's stamps.
+3. The diner lands on `<page>/signed-in?next=…` (`&error=cancelled` or `&error=failed`), and the page reads
+   `GET /v1/web/auth/result` once (a second sealed cookie, 2 minutes, only for the same session).
+
+| Setting | What it does |
+|---|---|
+| `APPLE_WEB_SERVICES_ID` | The website's Services ID (`com.joeyy.web`). Switches it on; the verifier then also accepts it as an Apple audience. |
+| `APPLE_TEAM_ID` | The team that owns the Services ID and key (`S23DT2V34P`). |
+| `APPLE_SIGN_IN_KEY_ID` | The key's 10-character ID (Apple's Keys page). |
+| `APPLE_SIGN_IN_KEY` | **Secret.** The `.p8` file's contents (PEM; `\n` for line breaks is fine). Keep it in Key Vault. |
+| `PUBLIC_BASE_URL` | This API's https address. The return URL is `<it>/v1/web/auth/apple/callback` and must be listed on the Services ID exactly. |
+
+Also needs migration `0009_web_provider_sign_in` (the api refuses to start without it once Apple is on), Apple in
+`SIGN_IN_METHODS` if that's set, and the website built with `VITE_SIGN_IN_PROVIDERS=apple`. The api checks the settings
+at startup. Data Protection keys live in the container: a restart or a second replica fails only sign-ins that were
+halfway through at Apple.
 
 ## Email sign-in codes (`SignIn/`)
 
