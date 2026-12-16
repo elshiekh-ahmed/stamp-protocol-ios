@@ -67,8 +67,21 @@ else
     IMAGE_TAG=$(git log -1 --first-parent --format=%H -- services/api-dotnet services/api/db/migrations services/verifier .dockerignore | cut -c1-12)
   fi
   export IMAGE_TAG
+  # Asks the registry itself (pull rights only), because `az acr` would also look the registry up in joeyy-dev-rg,
+  # which prod's deploy identity can't read.
+  server="$REGISTRY_NAME.azurecr.io"
+  aad=$(az account get-access-token --query accessToken -o tsv)
+  refresh=$(curl -fsS -X POST "https://$server/oauth2/exchange" \
+    --data-urlencode grant_type=access_token --data-urlencode "service=$server" --data-urlencode "access_token=$aad" |
+    sed -n 's/.*"refresh_token":"\([^"]*\)".*/\1/p')
+  [[ -n $refresh ]] || { echo "Could not sign in to the registry $server." >&2; exit 1; }
   for image in joeyy-api-dotnet joeyy-verifier; do
-    if ! az acr manifest show -r "$REGISTRY_NAME" -n "$image:$IMAGE_TAG" --only-show-errors -o none 2>/dev/null; then
+    token=$(curl -fsS -X POST "https://$server/oauth2/token" --data-urlencode grant_type=refresh_token \
+      --data-urlencode "service=$server" --data-urlencode "scope=repository:$image:pull" --data-urlencode "refresh_token=$refresh" |
+      sed -n 's/.*"access_token":"\([^"]*\)".*/\1/p')
+    if ! curl -fsS -o /dev/null -I -H "Authorization: Bearer $token" \
+        -H "Accept: application/vnd.docker.distribution.manifest.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json" \
+        "https://$server/v2/$image/manifests/$IMAGE_TAG"; then
       echo "$image:$IMAGE_TAG is not in $REGISTRY_NAME, so dev never ran it. Deploy that commit to dev first" >&2
       echo "(Actions → Deploy backend → Run workflow on main), then try again." >&2
       exit 1

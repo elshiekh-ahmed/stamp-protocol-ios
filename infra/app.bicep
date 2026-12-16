@@ -20,8 +20,6 @@ param apiImageName string = 'joeyy-api'
 
 param environmentName string = 'joeyy-${envName}-env'
 param registryName string
-@description('The registry is shared: it lives in joeyy-dev-rg for both environments.')
-param registryResourceGroup string = resourceGroup().name
 param keyVaultName string
 param apiIdentityName string = envName == 'dev' ? 'joeyy-api-identity' : 'joeyy-${envName}-api-identity'
 
@@ -67,10 +65,9 @@ param authIssuer string = ''
 resource environment 'Microsoft.App/managedEnvironments@2024-03-01' existing = {
   name: environmentName
 }
-resource registry 'Microsoft.ContainerRegistry/registries@2023-07-01' existing = {
-  name: registryName
-  scope: resourceGroup(registryResourceGroup)
-}
+// The registry is shared and lives in joeyy-dev-rg. Its address is built from its name rather than read from the
+// resource, so prod's deploy identity needs only AcrPull there, not read access to dev's resource group.
+var registryServer = '${registryName}${az.environment().suffixes.acrLoginServer}'
 resource vault 'Microsoft.KeyVault/vaults@2023-07-01' existing = {
   name: keyVaultName
 }
@@ -121,7 +118,7 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = {
         customDomains: customDomains
       }
       registries: [
-        { server: registry.properties.loginServer, identity: apiIdentity.id }
+        { server: registryServer, identity: apiIdentity.id }
       ]
       secrets: [for name in secretNames: {
         name: name
@@ -146,7 +143,7 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = {
       containers: [
         {
           name: 'api'
-          image: '${registry.properties.loginServer}/${apiImageName}:${imageTag}'
+          image: '${registryServer}/${apiImageName}:${imageTag}'
           resources: { cpu: json('0.5'), memory: '1Gi' }
           volumeMounts: [ { volumeName: 'wallet-signing', mountPath: '/secrets' } ]
           env: concat([
@@ -197,7 +194,7 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = {
         }
         {
           name: 'verifier'
-          image: '${registry.properties.loginServer}/joeyy-verifier:${imageTag}'
+          image: '${registryServer}/joeyy-verifier:${imageTag}'
           resources: { cpu: json('0.25'), memory: '0.5Gi' }
           env: [
             { name: 'MASTER_KEY', secretRef: 'sdm-master-key' }
