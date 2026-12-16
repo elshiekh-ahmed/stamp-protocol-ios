@@ -1,18 +1,21 @@
 using System.Globalization;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Threading.RateLimiting;
 using Joeyy.Api.Identity;
 using Joeyy.Api.Infrastructure;
+using Joeyy.Api.SignIn;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
+using Npgsql;
 
 namespace Joeyy.Api.Auth;
 
 /// <summary>
-/// /v1/auth: Apple and Google sign-in, refresh, sign-out, and the list of methods. Same paths, bodies, status codes
-/// and error codes as services/api/src/signIn.ts. Text and email codes (/phone/*, /email/*) answer 503
-/// signInUnavailable here until ported from Node.
+/// /v1/auth: Apple and Google sign-in, email codes, refresh, sign-out, and the list of methods. Same paths, bodies,
+/// status codes and error codes as services/api/src/signIn.ts. Text codes (/phone/*) answer 503 signInUnavailable
+/// here until ported from Node.
 /// </summary>
 public static partial class SignInEndpoints
 {
@@ -24,6 +27,12 @@ public static partial class SignInEndpoints
     private static ApiError Unauthorized() => new(401, "unauthorized", "Sign in again.");
     private static ApiError SignInFailed() => new(401, "signInFailed", "Sign-in didn't work. Try again.");
     private static ApiError SignInUnavailable() => new(503, "signInUnavailable", "This sign-in option isn't available yet.");
+    private static ApiError InvalidEmail() => new(400, "invalidEmail", "Enter a valid email address.");
+    private static ApiError InvalidCode() => new(400, "invalidCode", "That code is wrong or has expired. Ask for a new one.");
+
+    /// <summary>Node's /^\d{6}$/: six ASCII digits, nothing after them.</summary>
+    [GeneratedRegex(@"^[0-9]{6}\z", RegexOptions.CultureInvariant)]
+    private static partial Regex SixDigits();
 
     /// <summary>
     /// Adds sign-in: the SIGN_IN_METHODS check, the account and session store, the per-IP limit, and (when
@@ -79,10 +88,14 @@ public static partial class SignInEndpoints
     public static IEndpointRouteBuilder MapJoeyySignIn(this IEndpointRouteBuilder endpoints)
     {
         var auth = endpoints.MapGroup("/v1/auth").AllowAnonymous().AddEndpointFilter(Guard);
+        // CODE_STARTS_PER_IP_PER_HOUR in signIn.ts, on top of the 60 above. Checked inside the handler, after the
+        // address, as Node does, so a typo doesn't use up one of the hour's code requests. Per replica, in memory.
+        var codeStartsPerIp = new Infrastructure.RateLimiter(
+            SignInCodes.CodeStartsPerIpPerHour, TimeSpan.FromHours(1), endpoints.ServiceProvider.GetRequiredService<TimeProvider>());
 
         // Which sign-in buttons the apps and website should show.
-        auth.MapGet("/methods", ([FromServices] IOptions<SignInMethods> methods, [FromServices] IIdTokenVerifier idTokens) =>
-            Json.Send(new { methods = methods.Value.Advertised(idTokens).ToArray() }));
+        auth.MapGet("/methods", ([FromServices] IOptions<SignInMethods> methods, [FromServices] IOptions<SignInOptions> codes, [FromServices] IIdTokenVerifier idTokens) =>
+            Json.Send(new { methods = Advertised(methods.Value, codes.Value, idTokens).ToArray() }));
 
         auth.MapPost("/apple", (HttpContext context, [FromServices] IOptions<SignInMethods> methods, [FromServices] IIdTokenVerifier idTokens, [FromServices] SignInStore store) =>
             ProviderSignIn(context, IdentityProvider.Apple, "identityToken", methods.Value, idTokens, store))
@@ -106,14 +119,72 @@ public static partial class SignInEndpoints
             return Results.StatusCode(StatusCodes.Status204NoContent);
         }).RequireRateLimiting(RateLimitPolicy);
 
+        // One-time codes by email. The same code table, hashes and account IDs as Node, so a code sent by one backend
+        // can be checked by the other, and an address reaches the same account on both.
+        auth.MapPost("/email/start", async (HttpContext context, [FromServices] SignInCodes codes) =>
+        {
+            if (!codes.EmailEnabled) throw SignInUnavailable();
+            var address = ParseEmail(ObjectBody(await ReadBody(context)));
+            if (codeStartsPerIp.TryHit(ClientKey(context)) is { } limited)
+            {
+                context.Response.Headers.RetryAfter = limited.ToString(CultureInfo.InvariantCulture);
+                throw new ApiError(429, "tooManyRequests", "Too many tries. Wait a bit and try again.");
+            }
+            // Not cancelled if the app hangs up: once the email is on its way, its code must be saved.
+            var sent = await codes.SendEmail(address);
+            if (sent.WaitSeconds is { } wait)
+            {
+                context.Response.Headers.RetryAfter = wait.ToString(CultureInfo.InvariantCulture);
+                throw new ApiError(429, "tooManyRequests", "A code was sent recently. Wait a bit before asking for another.");
+            }
+            return Json.Send(
+                new { expiresIn = (int)SignInCodes.CodeLifetime.TotalSeconds, resendAfter = (int)SignInCodes.ResendAfter.TotalSeconds },
+                StatusCodes.Status202Accepted);
+        }).RequireRateLimiting(RateLimitPolicy);
+
+        auth.MapPost("/email/verify", async (HttpContext context, [FromServices] SignInCodes codes, [FromServices] SignInStore store, [FromServices] NpgsqlDataSource pool) =>
+        {
+            if (!codes.EmailEnabled) throw SignInUnavailable();
+            var body = ObjectBody(await ReadBody(context));
+            var audience = ParseRole(body);
+            var address = ParseEmail(body);
+            var code = body.StringProperty("code");
+            if (code is null || !SixDigits().IsMatch(code)) throw InvalidCode();
+            var key = codes.TargetHash("email", address);
+
+            // One transaction that commits even when the code is wrong, so every guess is counted. The address is
+            // proven by the code, so it is saved on the account. codes.Use takes no cancellation token on purpose: hanging
+            // up must not stop a wrong guess from being counted.
+            var session = await pool.Transaction<AuthSession?>(async (db, ct) =>
+                await codes.Use(db, key, code) ? await store.SignInAsync(db, audience, $"email:{key}", address, ct) : null,
+                context.RequestAborted);
+            return session is null ? throw InvalidCode() : Json.Send(session);
+        }).RequireRateLimiting(RateLimitPolicy);
+
         Func<IResult> unavailable = () => throw SignInUnavailable();
-        foreach (var path in new[] { "/email/start", "/email/verify", "/phone/start", "/phone/verify" })
+        foreach (var path in new[] { "/phone/start", "/phone/verify" })
         {
             auth.MapPost(path, unavailable).RequireRateLimiting(RateLimitPolicy);
         }
 
         return endpoints;
     }
+
+    /// <summary>
+    /// GET /methods, in Node's order: SIGN_IN_METHODS as written, or apple, google, email when it is unset. Apple and
+    /// Google need their client IDs. Phone is never listed, because its routes aren't ported.
+    /// </summary>
+    private static IEnumerable<string> Advertised(SignInMethods methods, SignInOptions codes, IIdTokenVerifier idTokens)
+    {
+        var providers = methods.Advertised(idTokens).ToHashSet();
+        foreach (var name in (codes.Methods ?? SignInOptions.KnownMethods).Distinct())
+        {
+            if (providers.Contains(name) || (name == "email" && codes.EmailEnabled)) yield return name;
+        }
+    }
+
+    /// <summary>parseEmail() in signIn.ts: trimmed and lowercased, else invalidEmail.</summary>
+    private static string ParseEmail(JsonElement body) => EmailAddress.Parse(body.StringProperty("email")) ?? throw InvalidEmail();
 
     /// <summary>
     /// The checks run in Node's order: method on, then the body, then client IDs set, then the token. A method that

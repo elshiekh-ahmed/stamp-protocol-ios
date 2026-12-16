@@ -56,15 +56,17 @@ public sealed class SignInRoutesTests : IAsyncLifetime
         var app = await Start();
         var reply = await app.Get("/v1/auth/methods");
         Assert.Equal(200, reply.Code);
-        JsonAssert.Equal(new { methods = new[] { "apple", "google" } }, reply.Json);
+        // Dev mode turns email on when SIGN_IN_METHODS is unset, as in Node.
+        JsonAssert.Equal(new { methods = new[] { "apple", "google", "email" } }, reply.Json);
         Assert.Equal("no-store", reply.Header("Cache-Control"));
         Assert.NotNull(reply.Header("x-request-id"));
     }
 
     [Theory]
-    [InlineData(null, null, null, new string[0])]
-    [InlineData(null, SignInKit.AppleAudience, null, new[] { "apple" })]
+    [InlineData(null, null, null, new[] { "email" })]
+    [InlineData(null, SignInKit.AppleAudience, null, new[] { "apple", "email" })]
     [InlineData("google,apple,google", SignInKit.AppleAudience, SignInKit.GoogleAudience, new[] { "google", "apple" })]
+    [InlineData("email,google", SignInKit.AppleAudience, SignInKit.GoogleAudience, new[] { "email", "google" })]
     [InlineData("", SignInKit.AppleAudience, SignInKit.GoogleAudience, new string[0])]
     [InlineData("apple", null, SignInKit.GoogleAudience, new string[0])]
     public async Task SignInMethodsPicksAndOrdersTheButtons(string? methods, string? apple, string? google, string[] expected)
@@ -104,11 +106,54 @@ public sealed class SignInRoutesTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task CodeMethodsInSignInMethodsStartCleanlyWithoutAdvertisingThemOnAuth()
+    public async Task EmailIsAdvertisedButPhoneIsNotBecauseItIsNotPorted()
     {
         var app = await Start(SignInKit.Settings((SignInMethods.Setting, "apple,email,phone")));
-        JsonAssert.Equal(new { methods = new[] { "apple" } }, (await app.Get("/v1/auth/methods")).Json);
-        ApiError(await app.Post("/v1/auth/email/start", json: new { email = "diner@example.com" }), 503, "signInUnavailable");
+        JsonAssert.Equal(new { methods = new[] { "apple", "email" } }, (await app.Get("/v1/auth/methods")).Json);
+        ApiError(await app.Post("/v1/auth/phone/start", json: new { phoneNumber = "+14155550100" }), 503, "signInUnavailable");
+    }
+
+    [Fact]
+    public async Task WithEmailOffItsRoutesAnswer503WhateverWasSent()
+    {
+        var app = await Start(SignInKit.Settings((SignInMethods.Setting, "google")));
+        JsonAssert.Equal(new { methods = new[] { "google" } }, (await app.Get("/v1/auth/methods")).Json);
+        ApiError(await app.Post("/v1/auth/email/start", json: new { }), 503, "signInUnavailable");
+        ApiError(await app.Post("/v1/auth/email/verify", json: new { role = "admin" }), 503, "signInUnavailable");
+    }
+
+    [Fact]
+    public async Task EmailFieldsAreCheckedInNodesOrderBeforeTheDatabase()
+    {
+        // The pool here can't connect, so each of these must answer before reaching the database.
+        var app = await Start();
+        ApiError(await app.Send(HttpMethod.Post, "/v1/auth/email/start"), 400, "invalidBody");
+        ApiError(await app.Post("/v1/auth/email/start", json: new { email = "not-an-address" }), 400, "invalidEmail", "Enter a valid email address.");
+        ApiError(await app.Post("/v1/auth/email/start", json: new { email = 42 }), 400, "invalidEmail");
+
+        const string address = "diner@example.com";
+        ApiError(await app.Post("/v1/auth/email/verify", json: new { role = "admin", email = "nope", code = "x" }),
+            400, "invalidRole", "role must be \"customer\" or \"partner\".");
+        ApiError(await app.Post("/v1/auth/email/verify", json: new { role = "customer", email = "nope", code = "x" }), 400, "invalidEmail");
+        foreach (var code in new object?[] { null, "12345", "1234567", "12 345", "12345a", "١٢٣٤٥٦", 123456, "123456\n" })
+        {
+            ApiError(await app.Post("/v1/auth/email/verify", json: new { role = "partner", email = address, code }),
+                400, "invalidCode", "That code is wrong or has expired. Ask for a new one.");
+        }
+    }
+
+    [Fact]
+    public async Task ABadAddressDoesNotUseUpTheHoursCodeRequests()
+    {
+        var app = await Start();
+        for (var i = 0; i < 20; i++)
+        {
+            Assert.Equal(400, (await app.From("203.0.113.9", "POST", "/v1/auth/email/start", """{"email":"typo"}""")).Status);
+        }
+        // The eleventh well-formed request would be refused if typos counted; this one reaches the (absent) database.
+        var wellFormed = await app.From("203.0.113.9", "POST", "/v1/auth/email/start", """{"email":"diner@example.com"}""");
+        Assert.Equal(500, wellFormed.Status);
+        Assert.Equal("internal", JsonDocument.Parse(wellFormed.Body).RootElement.GetProperty("error").GetString());
     }
 
     [Fact]
@@ -212,7 +257,7 @@ public sealed class SignInRoutesTests : IAsyncLifetime
     public async Task UnportedCodeRoutesAnswer503SignInUnavailable()
     {
         var app = await Start();
-        foreach (var path in new[] { "/v1/auth/email/start", "/v1/auth/email/verify", "/v1/auth/phone/start", "/v1/auth/phone/verify" })
+        foreach (var path in new[] { "/v1/auth/phone/start", "/v1/auth/phone/verify" })
         {
             ApiError(await app.Post(path, json: new { }), 503, "signInUnavailable", "This sign-in option isn't available yet.");
         }
@@ -270,6 +315,19 @@ public sealed class SignInRoutesTests : IAsyncLifetime
         Assert.Equal(204, (await app.From("203.0.113.8", "POST", SignOut, "{}")).Status);
         // ::ffff:203.0.113.7 is the same phone.
         Assert.Equal(429, (await app.From("::ffff:203.0.113.7", "POST", SignOut, "{}")).Status);
+    }
+
+    [Fact]
+    public async Task EmailCodesShareTheSixtyWithTheOtherSignInRoutes()
+    {
+        var app = await Start();
+        string[] paths = ["/v1/auth/email/start", "/v1/auth/email/verify", "/v1/auth/google", "/v1/auth/refresh"];
+        // Each is refused for its body, so none reaches the database, but each counts.
+        for (var i = 0; i < SignInEndpoints.PostsPerIpPerHour; i++)
+        {
+            Assert.Equal(400, (await app.From("203.0.113.10", "POST", paths[i % paths.Length], "[]")).Status);
+        }
+        foreach (var path in paths) Assert.Equal(429, (await app.From("203.0.113.10", "POST", path, "[]")).Status);
     }
 
     // TRUST_PROXY -------------------------------------------------------------------------------

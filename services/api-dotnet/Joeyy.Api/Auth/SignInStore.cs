@@ -56,15 +56,21 @@ public sealed partial class SignInStore(NpgsqlDataSource pool, TokenSigner signe
     /// this call, so no database transaction waits on Apple or Google.
     /// </summary>
     public Task<AuthSession> SignInAsync(AuthAudience audience, VerifiedIdentity identity, CancellationToken cancellationToken) =>
-        pool.Transaction(async (db, ct) =>
+        pool.Transaction((db, ct) => SignInAsync(db, audience, identity.Subject, identity.Email, ct), cancellationToken);
+
+    /// <summary>
+    /// The same, inside the caller's transaction, for an account already proven another way (an emailed code).
+    /// <paramref name="subject"/> must be exactly what Node makes ("email:&lt;hash&gt;"), or it opens a new, empty account.
+    /// </summary>
+    public async Task<AuthSession> SignInAsync(NpgsqlConnection db, AuthAudience audience, string subject, string? email, CancellationToken cancellationToken)
+    {
+        var now = clock.GetUtcNow();
+        await using (var upsert = db.Command(audience == AuthAudience.Customer ? UpsertCustomer : UpsertOwner, subject, email, now))
         {
-            var now = clock.GetUtcNow();
-            await using (var upsert = db.Command(audience == AuthAudience.Customer ? UpsertCustomer : UpsertOwner, identity.Subject, identity.Email, now))
-            {
-                await upsert.ExecuteNonQueryAsync(ct);
-            }
-            return await IssueSessionAsync(db, audience, identity.Subject, Guid.NewGuid(), now, ct);
-        }, cancellationToken);
+            await upsert.ExecuteNonQueryAsync(cancellationToken);
+        }
+        return await IssueSessionAsync(db, audience, subject, Guid.NewGuid(), now, cancellationToken);
+    }
 
     /// <summary>
     /// Swaps a refresh token for a new session in the same family. Null means "sign in again": unknown, malformed,

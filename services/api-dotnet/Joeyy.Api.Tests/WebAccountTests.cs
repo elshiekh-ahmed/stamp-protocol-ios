@@ -15,11 +15,14 @@ public sealed class MemoryCodeSender : ICodeSender
 {
     private readonly List<(string To, string Code)> sent = [];
     public bool Failing { get; set; }
+    /// <summary>Never answers, like a stalled provider, until it is cancelled.</summary>
+    public bool Stalled { get; set; }
     public string Label => "memory";
 
     public Task SendCode(string to, string code, CancellationToken cancellationToken = default)
     {
         if (Failing) throw new InvalidOperationException($"Provider unavailable for {to}");
+        if (Stalled) return Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
         lock (sent) sent.Add((to, code));
         return Task.CompletedTask;
     }
