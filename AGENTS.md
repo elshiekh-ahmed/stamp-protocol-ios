@@ -11,7 +11,7 @@ JOEYY is a cafe loyalty app.
 
 The owner (Yesake, GitHub `Yesaket`) is not deeply technical. Explain things in plain language, keep answers short, and show steps.
 
-## Repo layout (monorepo: github.com/jarenadams21/stamp-protocol-ios)
+## Repo layout (monorepo: github.com/elshiekh-ahmed/stamp-protocol-ios)
 
 - `apps/ios/`: SwiftUI iOS app. `project.yml` is the XcodeGen source; **`JOEYY.xcodeproj` must equal `xcodegen generate`** (CI checks), and the build number lives in `project.yml` (`CURRENT_PROJECT_VERSION`, currently 4).
   - Source folders: `JOEYY/{App,Customer,Business,Shared}`. The **Tap tab** (NFC + Wallet) is in `JOEYY/Customer/Tap/`.
@@ -97,7 +97,7 @@ Resource group `joeyy-dev-rg` (westus). The Entra group `joeyy-devs` is Owner on
 ## Gotchas
 
 - **A merge to `main` that breaks unit, API or web tests is reverted automatically** (`post-merge.yml`). Run the gates locally first. A UI test that fails twice only notifies.
-- The GitHub OIDC subject uses immutable IDs: `repo:jarenadams21@94200103/stamp-protocol-ios@1437938662:ref:refs/heads/main`. Do not add `environment:` to the deploy job, because it changes the subject.
+- The GitHub OIDC subject uses immutable IDs: `repo:elshiekh-ahmed@103141888/stamp-protocol-ios@1437938662:ref:refs/heads/main`. Do not add `environment:` to the deploy job, because it changes the subject.
 - `.bicepparam` cannot be combined with `-f`. Deploy with `-p infra/dev.bicepparam` only.
 - Never run two **NFC/Wallet-enabled** backends with different addresses on one database: each re-signs Wallet passes to its own address.
 - In bash, use `${VAR}…`, not `$VAR…`. A Unicode character right after a variable name causes unbound-variable errors.

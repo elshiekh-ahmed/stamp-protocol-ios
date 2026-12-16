@@ -2,7 +2,7 @@
 
 ## Where the code lives
 
-There is **one GitHub repo** for everything: `github.com/jarenadams21/stamp-protocol-ios`.
+There is **one GitHub repo** for everything: `github.com/elshiekh-ahmed/stamp-protocol-ios`.
 On your Mac it's at `~/Projects/stamp-protocol-ios`.
 
 | Folder | What it is |

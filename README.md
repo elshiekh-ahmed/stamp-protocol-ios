@@ -100,7 +100,7 @@ pushed with the workflow token, so they don't start another run, and are never r
 
 **3. Quarantine.** Tests that already fail on `main` are listed in
 [`quarantine.txt`](apps/ios/JOEYYUITests/quarantine.txt) and tracked in
-[#9](https://github.com/jarenadams21/stamp-protocol-ios/issues/9). The gate and post-merge validation
+[#9](https://github.com/elshiekh-ahmed/stamp-protocol-ios/issues/9). The gate and post-merge validation
 skip them; the nightly run still runs them. Fix one, confirm it passes nightly, and remove it from both.
 
 **4. Nightly (09:00 UTC).** The full suite on `main`, including quarantined tests, for trends and

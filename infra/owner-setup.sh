@@ -29,7 +29,7 @@ if [[ $ENV_NAME == prod ]]; then
 else
   TEAM_GROUP=${TEAM_GROUP:-joeyy-devs}
 fi
-REPO=${GITHUB_REPOSITORY:-jarenadams21/stamp-protocol-ios}
+REPO=${GITHUB_REPOSITORY:-elshiekh-ahmed/stamp-protocol-ios}
 # A working Python (on Windows, "python3" can be the Microsoft Store placeholder).
 for PY in python3 python py; do "$PY" -c '' 2>/dev/null && break; PY=; done
 [[ -n $PY ]] || { echo "Install Python 3 first." >&2; exit 1; }

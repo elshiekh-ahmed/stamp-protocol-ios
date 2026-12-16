@@ -519,7 +519,7 @@ GitHub Actions runs these in two stages (see [Continuous integration](../../READ
 
 Every UI test must appear in exactly one shard in `JOEYYUITests/shards.txt` (the gate fails otherwise);
 put a new test in the shortest shard. Tests that already fail are listed in
-`JOEYYUITests/quarantine.txt` (tracked in [#9](https://github.com/jarenadams21/stamp-protocol-ios/issues/9))
+`JOEYYUITests/quarantine.txt` (tracked in [#9](https://github.com/elshiekh-ahmed/stamp-protocol-ios/issues/9))
 and skipped everywhere except nightly. Logs and JSON results are uploaded for every job, and
 `.xcresult` bundles for failed ones. A failed project check also uploads the regenerated
 `project.pbxproj` as the `xcodeproj` artifact.

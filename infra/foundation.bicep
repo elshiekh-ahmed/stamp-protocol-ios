@@ -14,7 +14,7 @@ param envName string = 'dev'
 param location string = resourceGroup().location
 
 @description('GitHub OIDC subject prefix for the repository allowed to deploy. Newer repos use immutable IDs; see GET /repos/OWNER/REPO/actions/oidc/customization/sub.')
-param githubSubjectPrefix string = 'repo:jarenadams21@94200103/stamp-protocol-ios@1437938662'
+param githubSubjectPrefix string = 'repo:elshiekh-ahmed@103141888/stamp-protocol-ios@1437938662'
 
 @description('Dev: the branch whose pushes GitHub Actions may deploy. Prod deploys are trusted only from the GitHub environment "production", which needs an approval.')
 param deployBranch string = 'main'
