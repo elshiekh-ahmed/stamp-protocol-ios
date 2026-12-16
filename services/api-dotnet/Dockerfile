@@ -11,6 +11,7 @@ COPY services/api-dotnet/Joeyy.Api/Joeyy.Api.csproj services/api-dotnet/Joeyy.Ap
 RUN dotnet restore services/api-dotnet/Joeyy.Api/Joeyy.Api.csproj -a "${TARGETARCH:-amd64}"
 COPY services/api-dotnet/Joeyy.Api/ services/api-dotnet/Joeyy.Api/
 COPY services/api/db/migrations/ services/api/db/migrations/
+COPY services/api/src/time-zones.txt services/api/src/
 RUN dotnet publish services/api-dotnet/Joeyy.Api/Joeyy.Api.csproj -c Release -a "${TARGETARCH:-amd64}" --self-contained false -o /app --no-restore \
     && test -f /app/migrations/0005_native_prototype.sql
 

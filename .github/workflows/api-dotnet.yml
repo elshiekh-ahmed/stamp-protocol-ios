@@ -11,6 +11,7 @@ on:
       - services/api-dotnet/**
       - services/api/db/migrations/**
       - services/verifier/**
+      - services/api/src/time-zones.txt
       - apps/ios/Tools/**
       - .dockerignore
       - .github/workflows/api-dotnet.yml
@@ -18,6 +19,7 @@ on:
     paths:
       - services/api-dotnet/**
       - services/api/db/migrations/**
+      - services/api/src/time-zones.txt
       - apps/ios/Tools/**
       - .dockerignore
       - .github/workflows/api-dotnet.yml
@@ -65,7 +67,7 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: services/api-dotnet/global.json
-      - run: sudo apt-get install -y --no-install-recommends fonts-dejavu-core
+      - run: sudo apt-get install -y --no-install-recommends fonts-dejavu-core tzdata-legacy
       - run: dotnet build -warnaserror
       - run: dotnet test --no-build
 

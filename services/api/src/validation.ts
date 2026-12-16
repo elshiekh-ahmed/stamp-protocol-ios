@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { invalid } from "./errors.ts";
 import { isImageKey } from "./images.ts";
 
@@ -64,8 +65,11 @@ export function characterCount(text: string): number {
     return count;
 }
 
-const timeZones = new Set(Intl.supportedValuesOf("timeZone"));
-timeZones.add("UTC");
+// Every IANA zone and alias (Asia/Kolkata and Asia/Calcutta alike), exact case, shared with the .NET API.
+// Intl alone won't do: supportedValuesOf leaves out the aliases, and DateTimeFormat also takes "asia/kolkata" and
+// "+05:30". Refresh from a newer tz database (macOS and Debian's tzdata ship tzdata.zi):
+//   awk '$1=="Z"&&$2!="Factory"{print $2} $1=="L"{print $3}' /usr/share/zoneinfo/tzdata.zi | LC_ALL=C sort > src/time-zones.txt
+export const timeZones = new Set(readFileSync(new URL("time-zones.txt", import.meta.url), "utf8").split("\n").filter(Boolean));
 
 export function parseBusiness(body: unknown): BusinessInput {
     if (!isObject(body)) throw invalid("invalidBody", "Send a JSON object.");
