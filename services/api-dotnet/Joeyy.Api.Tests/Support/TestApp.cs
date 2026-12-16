@@ -95,6 +95,9 @@ public sealed class TestApp : IAsyncDisposable
 
     public string CustomerToken(string subject) => app.Services.GetRequiredService<TokenSigner>().Sign(AuthAudience.Customer, subject);
 
+    /// <summary>The app's services, to check how something was configured.</summary>
+    public IServiceProvider Services => app.Services;
+
     /// <summary>Calls the API as the signed-in owner <paramref name="subject"/>, like asPartner in the Node tests.</summary>
     public Task<Reply> Partner(string subject, HttpMethod method, string path, object? json = null) => Send(method, path, PartnerToken(subject), json);
 

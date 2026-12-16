@@ -97,7 +97,10 @@ public sealed partial class WebSessions(NpgsqlDataSource pool, bool secureCookie
         return (await Read(db, id), token);
     }
 
-    public async Task<WebSession> Read(NpgsqlConnection db, Guid id) => (await db.QueryFirst($"{Select} WHERE s.id = $1", Map, id))!;
+    public async Task<WebSession> Read(NpgsqlConnection db, Guid id) => (await Find(db, id))!;
+
+    /// <summary>The session with this ID, or null if it has ended.</summary>
+    public Task<WebSession?> Find(NpgsqlConnection db, Guid id) => db.QueryFirst($"{Select} WHERE s.id = $1", Map, id);
 
     public void SetCookie(HttpResponse response, string token) => Write(response, token, (long)Lifetime.TotalSeconds);
 

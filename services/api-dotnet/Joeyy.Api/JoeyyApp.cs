@@ -36,6 +36,7 @@ public static class JoeyyApp
         }
         builder.Services.AddJoeyyAuth(devKeyPath);
         builder.Services.AddSignInCodes();
+        builder.Services.AddAppleWebSignIn();
         builder.Services.AddJoeyySignIn(runCleanupWorker: runWorker);
 
         if (web?.Wallet is { } wallet && runWorker)
