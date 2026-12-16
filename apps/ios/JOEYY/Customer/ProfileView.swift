@@ -131,6 +131,7 @@ struct ProfileView: View {
                 }
                 Button("Use built-in") {
                     UserDefaults.standard.removeObject(forKey: AppConfiguration.apiBaseURLKey)
+                    UserDefaults.standard.removeObject(forKey: AppConfiguration.signInBaseURLKey)
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {

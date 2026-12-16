@@ -38,6 +38,15 @@ param databaseName string = 'joeyyRewards'
 param databaseUser string = 'joeyy-devs'
 param imageStorageAccountName string = 'joeyydevimages'
 
+@description('Token issuer (AUTH_ISSUER). Must match the shared Node API so both backends accept each other\'s tokens. Empty uses https://joeyy-api-node.<environment-domain>.')
+param authIssuer string = ''
+
+@description('Sign-in methods switched on in this api (SIGN_IN_METHODS). Only apple and google exist in the ASP.NET api so far.')
+param signInMethods string = 'google'
+
+@description('Comma-separated Google OAuth client IDs accepted by POST /v1/auth/google (public identifiers, not secrets).')
+param googleClientIds string
+
 resource environment 'Microsoft.App/managedEnvironments@2024-03-01' existing = {
   name: environmentName
 }
@@ -52,8 +61,9 @@ resource apiIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-3
 }
 
 var origin = empty(publicBaseURL) ? 'https://${appName}.${environment.properties.defaultDomain}' : publicBaseURL
+var issuer = empty(authIssuer) ? 'https://joeyy-api-node.${environment.properties.defaultDomain}' : authIssuer
 var vaultSecret = '${vault.properties.vaultUri}secrets/'
-var secretNames = ['signer-cert', 'signer-key', 'wwdr-cert', 'sdm-master-key']
+var secretNames = ['signer-cert', 'signer-key', 'wwdr-cert', 'sdm-master-key', 'auth-signing-key']
 
 resource app 'Microsoft.App/containerApps@2024-03-01' = {
   name: appName
@@ -110,10 +120,16 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = {
             { name: 'PGUSER', value: databaseUser }
             { name: 'AZURE_CLIENT_ID', value: apiIdentity.properties.clientId }
             { name: 'AZURE_TOKEN_CREDENTIALS', value: 'prod' }
-            // AUTH_MODE=dev is refused when NODE_ENV=production (by both the Node and the ASP.NET api).
-            // prototypeMode = '0' sets NODE_ENV=production, so switch this to live (with AUTH_ISSUER and
-            // AUTH_SIGNING_KEY from Key Vault) in the same change, or the api will not start.
-            { name: 'AUTH_MODE', value: 'dev' }
+            // Shares the Node API's issuer and RSA signing key (Key Vault secret auth-signing-key), so tokens and
+            // refresh sessions work across both backends. Only Google sign-in runs here; email codes stay on Node.
+            { name: 'AUTH_MODE', value: 'live' }
+            { name: 'AUTH_ISSUER', value: issuer }
+            { name: 'AUTH_SIGNING_KEY', secretRef: 'auth-signing-key' }
+            { name: 'SIGN_IN_METHODS', value: signInMethods }
+            { name: 'GOOGLE_CLIENT_IDS', value: googleClientIds }
+            // Requests reach the container only through the Container Apps ingress, which appends the phone's address to
+            // X-Forwarded-For. Trusting that one hop lets rate limits see each phone instead of the ingress.
+            { name: 'TRUST_PROXY', value: '1' }
             { name: 'IMAGE_STORE', value: 'azure' }
             { name: 'AZURE_STORAGE_ACCOUNT', value: imageStorageAccountName }
             { name: 'IMAGE_CLEANUP', value: 'off' }

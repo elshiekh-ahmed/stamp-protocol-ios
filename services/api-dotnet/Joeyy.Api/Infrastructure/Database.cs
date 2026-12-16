@@ -75,6 +75,28 @@ public static class Database
         }
     }
 
+    /// <summary>
+    /// Like <see cref="Transaction{T}(NpgsqlDataSource, Func{NpgsqlConnection, Task{T}})"/>, passing
+    /// <paramref name="cancellationToken"/> to the connection and to <paramref name="work"/>. Once the work has
+    /// finished it is committed even if the caller cancels, and a rollback is never cancelled.
+    /// </summary>
+    public static async Task<T> Transaction<T>(this NpgsqlDataSource source, Func<NpgsqlConnection, CancellationToken, Task<T>> work, CancellationToken cancellationToken)
+    {
+        await using var connection = await source.OpenConnectionAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        try
+        {
+            var result = await work(connection, cancellationToken);
+            await transaction.CommitAsync(CancellationToken.None);
+            return result;
+        }
+        catch
+        {
+            try { await transaction.RollbackAsync(CancellationToken.None); } catch { /* the original error matters more */ }
+            throw;
+        }
+    }
+
     public static Task Transaction(this NpgsqlDataSource source, Func<NpgsqlConnection, Task> work) =>
         source.Transaction<bool>(async connection => { await work(connection); return true; });
 
