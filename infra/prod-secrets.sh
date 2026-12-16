@@ -20,7 +20,7 @@ TEAM=S23DT2V34P
 VAULT=$(az deployment group show -g "$RG" -n joeyy-foundation --query properties.outputs.keyVaultName.value -o tsv)
 [[ -n $VAULT ]] || { echo "Prod's Key Vault not found. Run ENV_NAME=prod infra/owner-setup.sh first." >&2; exit 1; }
 
-work=$(mktemp -d); chmod 700 "$work"; trap 'rm -rf "$work"' EXIT
+work=$(mktemp -d); chmod 700 "$work"; trap 'chmod -R u+w "$work" 2>/dev/null; rm -rf "$work"' EXIT
 if [[ -d $SOURCE ]]; then cp -r "$SOURCE"/. "$work/in"; else mkdir "$work/in"; unzip -q "$SOURCE" -d "$work/in"; fi
 cert=$(grep -rl "BEGIN CERTIFICATE" "$work/in" --include='*.pem' | head -1 || true)
 key=$(grep -rlE "BEGIN (RSA )?PRIVATE KEY" "$work/in" | head -1 || true)
