@@ -31,7 +31,9 @@ final class PartnerStore {
             state = try JSONDecoder().decode(PartnerData.self, from: Data(contentsOf: fileURL))
         } catch {
             state = .empty
-            storageError = "Saved data couldn't be read (\(error.localizedDescription)). Load the sample or set up your business to start again."
+            storageError = AppConfiguration.isDevBuild
+                ? "Saved data couldn't be read (\(error.localizedDescription)). Load the sample or set up your business to start again."
+                : "Saved data couldn't be read (\(error.localizedDescription)). Set up your business to start again."
         }
     }
 
@@ -186,6 +188,7 @@ final class PartnerStore {
 
     // MARK: Prototype data
 
+    #if JOEYY_DEV
     func loadNoremaSample() {
         let logo = UIImage(named: "NoremaLogo")?.pngData()
         do {
@@ -194,6 +197,7 @@ final class PartnerStore {
             storageError = error.localizedDescription
         }
     }
+    #endif
 
     func startOver() {
         do {

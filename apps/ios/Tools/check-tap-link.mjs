@@ -4,7 +4,9 @@ import { pathToFileURL } from "node:url";
 // Checks that a domain tells Apple "the JOEYY app owns chip links here", which is what makes tapping an NFC chip
 // open the app. Apple fetches /.well-known/apple-app-site-association from the domain and is strict about it:
 // HTTPS, status 200, no redirects, and JSON that lists our app ID and the chip path.
+// Two apps open chip links: the prod app "JOEYY" and the dev app "JOEYY Dev" (apps/ios/project.yml).
 export const APP_ID = "S23DT2V34P.com.joeyy.customer";
+export const DEV_APP_ID = "S23DT2V34P.com.joeyy.customer.dev";
 export const CHIP_PATH = "/tagtt";
 
 export function tapLinkOrigin(value) {
@@ -72,16 +74,20 @@ export async function checkTapLink(value, request = fetch, { appId = APP_ID, pat
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
     try {
-        const result = await checkTapLink(process.argv[2]);
-        for (const warning of result.warnings) console.warn(`warning: ${warning}`);
-        if (result.ok) {
-            console.log(`OK: ${result.origin} lets the JOEYY app open chip taps (${APP_ID}, ${CHIP_PATH}).`);
-            console.log("Apple caches this file, so a change can take a while to reach phones. Reinstall the app to refresh it sooner.");
-        } else {
-            for (const problem of result.problems) console.error(`problem: ${problem}`);
-            console.error(`NOT READY: tapping a chip on ${result.origin} will open Safari, not the app.`);
-            process.exitCode = 1;
+        let failed = false;
+        for (const appId of [APP_ID, DEV_APP_ID]) {
+            const result = await checkTapLink(process.argv[2], fetch, { appId });
+            for (const warning of result.warnings) console.warn(`warning: ${warning}`);
+            if (result.ok) {
+                console.log(`OK: ${result.origin} lets ${appId} open chip taps (${CHIP_PATH}).`);
+            } else {
+                for (const problem of result.problems) console.error(`problem: ${problem}`);
+                console.error(`NOT READY: tapping a chip on ${result.origin} will open Safari, not ${appId}.`);
+                failed = true;
+            }
         }
+        if (failed) process.exitCode = 1;
+        else console.log("Apple caches this file, so a change can take a while to reach phones. Reinstall the app to refresh it sooner.");
     } catch (error) {
         console.error(error instanceof Error ? error.message : "Tap link check failed.");
         process.exitCode = 1;

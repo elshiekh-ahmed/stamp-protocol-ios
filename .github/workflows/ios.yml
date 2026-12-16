@@ -1,8 +1,9 @@
 name: iOS
 
-# Pull request gate (about 8 minutes), in two parallel jobs:
+# Pull request gate (about 8 minutes), in three parallel jobs:
 #   - the shard coverage check, the Xcode project check, the build, and unit tests
 #   - a build and the UI smoke tests (apps/ios/JOEYYUITests/smoke.txt)
+#   - a build of the prod app, checked for leftover demo tools (.github/scripts/ios-prod-check.sh)
 # The full UI suite runs after merge, in post-merge.yml (UI failures are reported, not reverted).
 on:
   pull_request:
@@ -86,6 +87,28 @@ jobs:
         with:
           name: xcresult-unit-tests
           path: apps/ios/results/*.xcresult
+          if-no-files-found: ignore
+
+  # The prod app (scheme "JOEYY Prod") builds, and has none of the dev app's demo tools.
+  prod:
+    name: Prod app build
+    runs-on: macos-26
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: apps/ios
+    steps:
+      - uses: actions/checkout@v4
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+      - name: Build the prod app and check it has no demo tools
+        run: bash ../../.github/scripts/ios-prod-check.sh
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: prod-build-log
+          path: apps/ios/prod-build.log
           if-no-files-found: ignore
 
   smoke:

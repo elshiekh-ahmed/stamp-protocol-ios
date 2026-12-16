@@ -107,6 +107,7 @@ struct PlaceDetailView: View {
                         }
                         Button("Groups", systemImage: "folder") { sheet = .groups }
                         Button("Preview branding", systemImage: "photo") { sheet = .branding }
+                        #if JOEYY_DEV
                         Button("Queue demo stamp", systemImage: "clock.badge.plus") {
                             do {
                                 try store.enqueueStamp(to: place, id: UUID())
@@ -114,6 +115,7 @@ struct PlaceDetailView: View {
                             } catch { failure = error.localizedDescription }
                         }
                         .accessibilityIdentifier("detail.queueStamp")
+                        #endif
                         Button("Move to Memories", systemImage: "tray.and.arrow.down") { confirmingArchive = true }
                     }
                     .buttonStyle(UtilityButton())
@@ -224,6 +226,7 @@ struct PlaceDetailView: View {
                         .buttonStyle(PrimaryButton())
                         .accessibilityIdentifier("detail.claim")
                 } else {
+                    #if JOEYY_DEV
                     Button("Add demo stamp") {
                         do {
                             try withAnimation(reduceMotion || !theme.allowsMotion ? nil : .spring(response: 0.25, dampingFraction: 0.8)) {
@@ -234,6 +237,13 @@ struct PlaceDetailView: View {
                     }
                     .buttonStyle(PrimaryButton())
                     .accessibilityIdentifier("detail.simulateVisit")
+                    #else
+                    // Stamps come only from tapping the cafe's JOEYY stand (the Tap tab), never from a button.
+                    Label("Tap your phone on the JOEYY stand at the counter to collect a stamp.", systemImage: "wave.3.right")
+                        .font(.subheadline)
+                        .foregroundStyle(Color.muted)
+                        .accessibilityIdentifier("detail.tapToStamp")
+                    #endif
                 }
             } else {
                 Button(membership == nil ? "Add card" : "Restore card") { store.join(place) }

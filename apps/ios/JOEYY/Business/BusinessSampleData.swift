@@ -1,5 +1,7 @@
 import Foundation
 
+// Dev app only (see AppConfiguration.isDevBuild): the prod app has no sample business.
+#if JOEYY_DEV
 /// Deterministic, fictional Norema Cafe activity for demos and tests.
 enum SampleData {
     static let noremaBusinessID = UUID(uuidString: "6E0B1A52-4C1E-4E57-9D7A-2B1D5C0A0101")!
@@ -103,3 +105,4 @@ extension UUID {
         return withUnsafeBytes(of: words) { UUID(uuid: $0.load(as: uuid_t.self)) }
     }
 }
+#endif

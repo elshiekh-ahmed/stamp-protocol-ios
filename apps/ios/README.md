@@ -104,6 +104,20 @@ Open `apps/ios/JOEYY.xcodeproj`, select **JOEYY** and an iPhone simulator, then 
 No packages, credentials, signing team, or backend are needed for the simulator.
 For a physical device, select your signing team in Xcode.
 
+### Dev app and prod app
+
+One target makes two apps that can be installed side by side ([docs/environments.md](../../docs/environments.md)):
+
+| Scheme | Configurations | App | What it has |
+| --- | --- | --- | --- |
+| **JOEYY** | Debug, Release | **JOEYY Dev** (`com.joeyy.customer.dev`) | Sample cafes and cards, Norema Cafe, demo stamps, the hidden API server field, launch arguments. Talks to the dev servers |
+| **JOEYY Prod** | Production | **JOEYY** (`com.joeyy.customer`) | None of those. Starts empty; stamps only come from tapping a stand. Talks to `api.thejoeyy.site` |
+
+Demo-only code goes inside `#if JOEYY_DEV … #endif` (the flag is set for Debug and Release, not Production).
+The prod app's addresses are in `project.yml`, so the ignored `Config/Local.xcconfig` never reaches it.
+`bash ../../.github/scripts/ios-prod-check.sh` builds the prod app and fails if any demo text is in it; CI runs it
+on every iOS pull request.
+
 The included project is generated from `project.yml` using [XcodeGen](https://github.com/yonaskolb/XcodeGen).
 After adding, moving, or removing files, run `xcodegen generate` in `apps/ios` and commit the updated
 `JOEYY.xcodeproj` (CI fails if it is out of date, and uploads the regenerated `project.pbxproj`).
@@ -505,7 +519,7 @@ GitHub Actions runs these in two stages (see [Continuous integration](../../READ
 
 Every UI test must appear in exactly one shard in `JOEYYUITests/shards.txt` (the gate fails otherwise);
 put a new test in the shortest shard. Tests that already fail are listed in
-`JOEYYUITests/quarantine.txt` (tracked in [#9](https://github.com/jarenadams21/stamp-protocol-ios/issues/9))
+`JOEYYUITests/quarantine.txt` (tracked in [#9](https://github.com/elshiekh-ahmed/stamp-protocol-ios/issues/9))
 and skipped everywhere except nightly. Logs and JSON results are uploaded for every job, and
 `.xcresult` bundles for failed ones. A failed project check also uploads the regenerated
 `project.pbxproj` as the `xcodeproj` artifact.
