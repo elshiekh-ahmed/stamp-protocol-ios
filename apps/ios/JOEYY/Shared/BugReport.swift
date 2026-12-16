@@ -26,7 +26,7 @@ extension View {
 
 enum BugReport {
     /// Issues are filed in this repository. The reporter submits them from Safari while signed in to GitHub.
-    static let repository = "jarenadams21/stamp-protocol-ios"
+    static let repository = "elshiekh-ahmed/stamp-protocol-ios"
     static let fieldLimit = 1_500
 
     struct Diagnostics: Equatable {
