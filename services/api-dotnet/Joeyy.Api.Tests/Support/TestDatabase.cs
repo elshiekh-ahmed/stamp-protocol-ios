@@ -5,27 +5,49 @@ using Npgsql;
 namespace Joeyy.Api.Tests.Support;
 
 /// <summary>
-/// A fresh schema with every migration applied. Uses PG* settings from the environment (a Postgres service
-/// container in CI, or the local Docker one at 127.0.0.1:55432). Never the shared Azure database.
+/// A fresh schema with every migration applied, dropped afterwards. Uses PG* settings from the environment: a
+/// local PostgreSQL (CI's service, or 127.0.0.1:55432 by default), or a remote one such as the Azure dev server
+/// only when JOEYY_TEST_REMOTE_DB=1 says so. Every test touches only its own test_… schema.
 /// </summary>
 public sealed class TestDatabase : IAsyncDisposable
 {
+    public const string RemoteOptIn = "JOEYY_TEST_REMOTE_DB";
+
     public static IReadOnlyDictionary<string, string?> Env { get; } = LoadEnv();
 
     private static Dictionary<string, string?> LoadEnv()
     {
-        var env = new Dictionary<string, string?>
-        {
-            ["PGHOST"] = "127.0.0.1", ["PGPORT"] = "55432", ["PGDATABASE"] = "joeyy",
-            ["PGUSER"] = "joeyy", ["PGPASSWORD"] = "joeyy", ["PGSSLMODE"] = "disable",
-        };
+        var env = new Dictionary<string, string?>();
         foreach (DictionaryEntry entry in Environment.GetEnvironmentVariables())
         {
             if (entry.Key is string key && key.StartsWith("PG", StringComparison.Ordinal)) env[key] = entry.Value as string;
         }
-        if (env["PGHOST"] is not ("127.0.0.1" or "localhost"))
+
+        var host = env.GetValueOrDefault("PGHOST");
+        if (string.IsNullOrEmpty(host) || host is "127.0.0.1" or "localhost")
         {
-            throw new InvalidOperationException("Tests require explicitly configured local PostgreSQL (PGHOST=127.0.0.1 or localhost).");
+            // Local: the throwaway server's defaults fill in anything not set.
+            var local = new Dictionary<string, string?>
+            {
+                ["PGHOST"] = "127.0.0.1", ["PGPORT"] = "55432", ["PGDATABASE"] = "joeyy",
+                ["PGUSER"] = "joeyy", ["PGPASSWORD"] = "joeyy", ["PGSSLMODE"] = "disable",
+            };
+            foreach (var (key, value) in local)
+            {
+                if (string.IsNullOrEmpty(env.GetValueOrDefault(key))) env[key] = value;
+            }
+            return env;
+        }
+
+        if (Environment.GetEnvironmentVariable(RemoteOptIn) != "1")
+        {
+            throw new InvalidOperationException(
+                $"PGHOST={host} isn't local. To run the tests there (in throwaway test_… schemas), also set {RemoteOptIn}=1.");
+        }
+        // Remote: no local defaults. Without PGPASSWORD, Database.Create signs in with Entra (az login) over verified TLS.
+        foreach (var key in new[] { "PGDATABASE", "PGUSER" })
+        {
+            if (string.IsNullOrEmpty(env.GetValueOrDefault(key))) throw new InvalidOperationException($"{key} must be set to test against {host}.");
         }
         return env;
     }

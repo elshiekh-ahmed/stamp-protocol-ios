@@ -92,8 +92,8 @@ To make that permanent, set `apiImageName = 'joeyy-api'` in `dev.bicepparam` and
   - Before real customers use it, set `prototypeMode = '0'` and `nfcKeyMode = 'provisioned'` in `dev.bicepparam`.
   - Then program the chips with real keys.
   - ⚠️ `prototypeMode = '0'` also sets `NODE_ENV=production`, and the api **refuses to start** with `AUTH_MODE=dev`
-    in production. In the same change, switch `AUTH_MODE` in `app.bicep` to `live` and give it `AUTH_ISSUER` and
-    `AUTH_SIGNING_KEY` (store the key in Key Vault). See "Sign-in settings" in `services/api-dotnet/README.md`.
+    in production. `app.bicep` already runs `AUTH_MODE=live` using `AUTH_ISSUER` (matching `joeyy-api-node`) and
+    the Key Vault secret `auth-signing-key` (`AUTH_SIGNING_KEY`). See "Sign-in settings" in `services/api-dotnet/README.md`.
 - **Wallet passes remember the server address they were created with.** If the address changes later (for example, to a custom domain), set `PUBLIC_BASE_URL` and re-add the passes.
 - **Logs**: `az containerapp logs show -g joeyy-dev-rg -n joeyy-api --container api --tail 50`
 - **Cost**: one always-on, small app (0.75 vCPU) plus a Basic registry. The app stays on because the Wallet update worker must keep running. Key Vault and logs cost only a few cents at this scale.

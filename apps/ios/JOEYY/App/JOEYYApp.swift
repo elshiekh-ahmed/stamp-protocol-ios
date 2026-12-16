@@ -73,7 +73,7 @@ struct JOEYYApp: App {
             UIView.setAnimationsEnabled(false)
         }
         _accounts = State(initialValue: AccountStore(
-            api: testing ? UITestAuthAPI() : HTTPAuthAPI(baseURL: AppConfiguration.apiBaseURL),
+            api: testing ? UITestAuthAPI() : HTTPAuthAPI(baseURL: AppConfiguration.apiBaseURL, signInBaseURL: AppConfiguration.signInBaseURL),
             store: testing ? MemorySecureStore() : KeychainStore()
         ))
     }

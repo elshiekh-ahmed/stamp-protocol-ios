@@ -15,20 +15,23 @@ don't notice which one is running.
 | Settings | `src/native/config.ts` | `Native/NativeConfig.cs` (same variable names) |
 | Database, migrations | `src/db.ts`, `src/migrate.ts` | `Infrastructure/Database.cs`, `Migrator.cs` |
 | Access tokens, JWKS & Bearer checks (`/.well-known/jwks.json`) | `src/auth.ts` | `Auth/AuthConfig.cs`, `BearerAuth.cs`, `TokenSigner.cs` |
-| Apple and Google ID token check | `src/identity.ts` | `Identity/` (see below; no route uses it yet) |
+| Apple and Google ID token check | `src/identity.ts` | `Identity/` (see below) |
+| Sign-in routes `/v1/auth/*` (Apple, Google, refresh, sign-out, methods) | `src/signIn.ts` | `Auth/SignInEndpoints.cs`, `SignInStore.cs`, `SignInMethods.cs` |
+| One-time email codes (`auth_codes`) | `src/signIn.ts` | `SignIn/SignInCodes.cs`, `CodeSenders.cs`, `SignInOptions.cs` |
+| Hourly sign-in cleanup | `src/server.ts` (`pruneAuthRecords`) | `Auth/AuthCleanupService.cs` |
+| Real client address behind a proxy (`TRUST_PROXY`) | `src/server.ts` | `Infrastructure/ProxyForwarding.cs` |
 | Business owner routes (`/v1/partner/*`: business, logo, images, card versions, dashboard, notifications) | `src/routes/partner.ts`, `src/validation.ts` | `Partner/PartnerEndpoints.cs`, `PartnerValidation.cs` |
 | Stands and activity (`/v1/partner/stands`, `/v1/partner/activity`) | `src/routes/stands.ts` | `Partner/StandEndpoints.cs` |
 | Places (`/v1/places`) | `src/routes/places.ts` | `Places/PlacesEndpoints.cs` |
 | Image processing, storage, cleanup | `src/images.ts`, `src/imageCleanup.ts` | `Images/` |
 
-**Started:** Apple and Google ID token verification (`Identity/`) plus JOEYY access-token issuance, public JWKS
-(`GET /.well-known/jwks.json`), and Bearer verification (`Auth/`) are ported. In `AUTH_MODE=dev`, running inside this
+**Started:** sign-in with Apple and Google (`/v1/auth/apple`, `/google`, `/refresh`, `/sign-out`, `/methods`; see
+"Sign-in routes" below), built on Apple and Google ID token verification (`Identity/`) and JOEYY access-token issuance,
+public JWKS (`GET /.well-known/jwks.json`) and Bearer verification (`Auth/`). In `AUTH_MODE=dev`, running inside this
 repo reuses `services/api/.dev/signing-key.json` so dev tokens survive restarts and match tokens from Node's
 `npm run token`.
 
-**Not ported (still Node only):** the sign-in routes (`/v1/auth/*`: accounts, refresh sessions, email and phone codes),
-the development routes (`/v1/dev/*`), and the website's sign-in, profile and account routes under `/v1/web`. The
-iPhone app does not use this api for them yet.
+**Not ported (still Node only):** `/v1/auth/phone/*` and `/v1/auth/email/*` (answer `503 signInUnavailable`), `/v1/web/phone/*`, Apple/Google sign-in on the website, and `/v1/dev/*`. The iPhone app does not use this api for code sign-in yet.
 
 ## Business owners and places (`Partner/`, `Places/`)
 
@@ -118,8 +121,8 @@ as `live`, so a missing setting never quietly turns on development mode.
 
 | `AUTH_MODE` | When to use it | Also needs |
 |---|---|---|
-| `dev` | Your Mac, tests, and the current Azure dev environment | Nothing. Not allowed when `NODE_ENV=production` |
-| `live` | A real deployment | `AUTH_ISSUER` (an `https://` address) and `AUTH_SIGNING_KEY` (a private RSA key; make one with `npm run auth:key` in `services/api`) |
+| `dev` | Your Mac and tests | Nothing. Not allowed when `NODE_ENV=production` |
+| `live` | Deployed environments (including Azure dev) | `AUTH_ISSUER` (an `https://` address) and `AUTH_SIGNING_KEY` (a private RSA key; make one with `npm run auth:key` in `services/api`) |
 
 To run the api on your Mac, add `AUTH_MODE=dev` to your other settings, for example:
 
@@ -133,13 +136,51 @@ PGHOST=… PGDATABASE=… PGUSER=… AUTH_MODE=dev IMAGE_STORE=local IMAGE_DIREC
 
 The SQL migrations stay in `services/api/db/migrations/` and are shared. Add new numbered files there; never edit old ones.
 
+## Sign-in routes (`/v1/auth`)
+
+Same paths, bodies, status codes and `{ "error", "message" }` codes as `services/api/src/signIn.ts`, on the same tables
+(`customers`, `business_owners`, `auth_refresh_tokens`), so a session started on one backend refreshes on the other.
+
+- `POST /apple` (`{ role, identityToken, nonce }`) and `POST /google` (`{ role, idToken, nonce }`): check the ID token
+  (outside any database transaction), create or update the account for that side (`role` is `customer` or `partner`;
+  the same person has a separate account on each side), and answer `{ accessToken, tokenType, expiresIn, refreshToken }`:
+  a 15-minute access token and a 60-day refresh token.
+- `POST /refresh` (`{ refreshToken }`): a new pair in the same family. Each refresh token works once; sending a used one
+  again signs out the whole family, because whoever has the newer token and whoever sent the old one can't both be
+  the owner. The warning in the log names the family only.
+- `POST /sign-out` (`{ refreshToken }`): ends the family. Always `204`.
+- `GET /methods`: which buttons to show (methods that are on and have their client IDs).
+- `POST /email/{start,verify}` and `POST /phone/{start,verify}`: answer `503 signInUnavailable` until code sign-in is ported.
+- Every answer is `Cache-Control: no-store`. POSTs are limited to 60 an hour per client address (`429 tooManyRequests`
+  with `Retry-After`). The limit lives in memory, so with more replicas each one counts separately.
+- Expired refresh tokens and old code rows are deleted a minute after start, then hourly (`SignInStore.PruneExpiredRecordsAsync`).
+
+| Setting | Value | Unset |
+|---|---|---|
+| `SIGN_IN_METHODS` | `apple`, `google`, `email`, `phone`, comma-separated (`email` turns on `/v1/web/email/*`; `/v1/auth/{email,phone}/*` still answer `503 signInUnavailable`) | Every method with client IDs is on. Set but empty: all off |
+| `TRUST_PROXY` | `true` or `1` behind Azure's ingress; a number of proxy hops (`0` = off); or proxy IPs and CIDR ranges | Forwarded headers ignored; the connection's address is the client |
+
+A wrong value in either stops the server from starting. With `AUTH_MODE=live`, a listed method without its client IDs does too.
+
+**Where this differs from Node, on purpose:**
+- `TRUST_PROXY=true` uses the address Azure's proxy added (the rightmost `X-Forwarded-For` entry); Node's Fastify uses the
+  leftmost, which a client can fake. A whole number means proxy hops here; Node passes it to Fastify as text, which
+  reads it as an IP address (`1` = `0.0.0.1`), so `TRUST_PROXY=1` on `joeyy-api-node` most likely trusts no proxy.
+- In `AUTH_MODE=dev` with nothing set, Node turns on Google without a client ID and assumes Apple's audience is
+  `com.joeyy.customer`. Here a method needs its client IDs, and `/methods` hides Apple without them too.
+- `Retry-After` comes from ASP.NET's built-in limiter and may be the whole hour rather than the time left. The apps
+  don't read it.
+- A field holding half of a surrogate pair (`"\uD800"`, valid JSON but not valid text) counts as missing. For the
+  token and nonce that's 400 `invalid…` here, where Node gets as far as checking them and answers 401. `role`,
+  refresh and sign-out answer as Node does.
+
 ## Checking Apple and Google sign-ins (`Identity/`)
 
 `IIdTokenVerifier` answers one question: is this Apple or Google ID token genuine, and whose is it? Microsoft's OpenID
 Connect library checks the signature, issuer, audience and expiry, and downloads and refreshes the providers' public
 keys. `OidcIdTokenVerifier` adds our rules: at most 10 minutes old, the right nonce, and only a verified email.
 
-It is registered in `JoeyyApp.cs`, so a sign-in endpoint asks for it as a parameter:
+It is registered in `JoeyyApp.cs`, so an endpoint asks for it as a parameter (`Auth/SignInEndpoints.cs` does). In short:
 
 ```csharp
 auth.MapPost("/google", async (GoogleSignIn body, IIdTokenVerifier idTokens, CancellationToken cancellationToken) =>
@@ -159,20 +200,22 @@ auth.MapPost("/google", async (GoogleSignIn body, IIdTokenVerifier idTokens, Can
 | `APPLE_AUDIENCES` | Bundle or Services IDs, comma-separated (`com.joeyy.customer`) | Apple is off |
 | `GOOGLE_CLIENT_IDS` | Google client IDs, comma-separated | Google is off |
 
-They are public IDs, not secrets. A mistyped one stops the server from starting. `infra/app.bicep` doesn't set them yet.
+They are public IDs, not secrets. A mistyped one stops the server from starting. `infra/app.bicep` sets `GOOGLE_CLIENT_IDS` from `infra/dev.bicepparam`.
 
 ## Run the tests
 
-They need .NET 10 and a throwaway local PostgreSQL 17:
+They need .NET 10 and run directly against the Azure dev PostgreSQL server, signed in with `az login`:
 
 ```sh
-docker run -d --name joeyy-dotnet-pg -e POSTGRES_USER=joeyy -e POSTGRES_PASSWORD=joeyy -e POSTGRES_DB=joeyy \
-  -p 127.0.0.1:55432:5432 postgres:17
-cd services/api-dotnet && dotnet test
+cd services/api-dotnet
+JOEYY_TEST_REMOTE_DB=1 PGHOST=joeyy-dev-pg.postgres.database.azure.com PGDATABASE=<database> PGUSER=<your Entra login> \
+AZURE_TOKEN_CREDENTIALS=dev dotnet test
 ```
 
-The tests refuse to run against anything except `localhost`, so they can never touch the Azure database.
-GitHub Actions runs them on every change (`.github/workflows/api-dotnet.yml`).
+Each test class works in its own new `test_…` schema and drops it at the end, so the real tables are never touched.
+Without `JOEYY_TEST_REMOTE_DB=1`, the tests refuse any host other than `localhost`, so nobody reaches Azure by
+accident. Your login needs permission to create schemas in that database, and Azure's firewall must allow your address.
+CI (`.github/workflows/api-dotnet.yml`) runs against a `localhost` Postgres service container without `JOEYY_TEST_REMOTE_DB=1`.
 
 ## Migrations
 
