@@ -16,7 +16,7 @@ don't notice which one is running.
 | Database, migrations | `src/db.ts`, `src/migrate.ts` | `Infrastructure/Database.cs`, `Migrator.cs` |
 | Access tokens, JWKS & Bearer checks (`/.well-known/jwks.json`) | `src/auth.ts` | `Auth/AuthConfig.cs`, `BearerAuth.cs`, `TokenSigner.cs` |
 | Apple and Google ID token check | `src/identity.ts` | `Identity/` (see below) |
-| Sign-in routes `/v1/auth/*` (Apple, Google, refresh, sign-out, methods) | `src/signIn.ts` | `Auth/SignInEndpoints.cs`, `SignInStore.cs`, `SignInMethods.cs` |
+| Sign-in routes `/v1/auth/*` (Apple, Google, email codes, refresh, sign-out, methods) | `src/signIn.ts` | `Auth/SignInEndpoints.cs`, `SignInStore.cs`, `SignInMethods.cs` |
 | One-time email codes (`auth_codes`) | `src/signIn.ts` | `SignIn/SignInCodes.cs`, `CodeSenders.cs`, `SignInOptions.cs` |
 | Hourly sign-in cleanup | `src/server.ts` (`pruneAuthRecords`) | `Auth/AuthCleanupService.cs` |
 | Real client address behind a proxy (`TRUST_PROXY`) | `src/server.ts` | `Infrastructure/ProxyForwarding.cs` |
@@ -25,13 +25,13 @@ don't notice which one is running.
 | Places (`/v1/places`) | `src/routes/places.ts` | `Places/PlacesEndpoints.cs` |
 | Image processing, storage, cleanup | `src/images.ts`, `src/imageCleanup.ts` | `Images/` |
 
-**Started:** sign-in with Apple and Google (`/v1/auth/apple`, `/google`, `/refresh`, `/sign-out`, `/methods`; see
-"Sign-in routes" below), built on Apple and Google ID token verification (`Identity/`) and JOEYY access-token issuance,
+**Started:** sign-in with Apple, Google and email codes (`/v1/auth/apple`, `/google`, `/email/start`, `/email/verify`,
+`/refresh`, `/sign-out`, `/methods`; see "Sign-in routes" below), built on Apple and Google ID token verification (`Identity/`) and JOEYY access-token issuance,
 public JWKS (`GET /.well-known/jwks.json`) and Bearer verification (`Auth/`). In `AUTH_MODE=dev`, running inside this
 repo reuses `services/api/.dev/signing-key.json` so dev tokens survive restarts and match tokens from Node's
 `npm run token`.
 
-**Not ported (still Node only):** `/v1/auth/phone/*` and `/v1/auth/email/*` (answer `503 signInUnavailable`), `/v1/web/phone/*`, Apple/Google sign-in on the website, and `/v1/dev/*`. The iPhone app does not use this api for code sign-in yet.
+**Not ported (still Node only):** phone codes (`/v1/auth/phone/*` and `/v1/web/phone/*` answer `503 signInUnavailable`; phone is off in Azure today) and `/v1/dev/*` (local stand tools, not sign-in). The website has no Apple/Google sign-in on either backend. The iPhone app and business website still send email codes to Node until they are pointed here.
 
 ## Business owners and places (`Partner/`, `Places/`)
 
@@ -77,7 +77,7 @@ settings below.
 `SignInCodes` sends and checks the 6-digit email codes in `auth_codes`, the same table, hashes and limits as
 `services/api/src/signIn.ts`, so a code asked for on one backend is accepted by the other. A code lasts 10 minutes and
 allows 5 wrong guesses; an address gets one code per 30 seconds and 5 per hour; one IP may ask for 10 codes and make
-60 sign-in requests per hour. It is shared, so the apps' `/v1/auth/email/*` routes can use it when they are ported.
+60 sign-in requests per hour. Both the website's `/v1/web/email/*` and the apps' `/v1/auth/email/*` use it.
 
 | Setting | What it does |
 |---|---|
@@ -149,15 +149,23 @@ Same paths, bodies, status codes and `{ "error", "message" }` codes as `services
   again signs out the whole family, because whoever has the newer token and whoever sent the old one can't both be
   the owner. The warning in the log names the family only.
 - `POST /sign-out` (`{ refreshToken }`): ends the family. Always `204`.
-- `GET /methods`: which buttons to show (methods that are on and have their client IDs).
-- `POST /email/{start,verify}` and `POST /phone/{start,verify}`: answer `503 signInUnavailable` until code sign-in is ported.
+- `POST /email/start` (`{ email }`): sends a 6-digit code and answers `202 { expiresIn: 600, resendAfter: 30 }`. The
+  address is checked first (`400 invalidEmail`), then the 10-codes-an-hour limit per client address, so a typo doesn't
+  use one up. Too soon after the last code: `429` "A code was sent recently…". A send that fails or
+  takes over 10 seconds: `503 emailUnavailable`, and it doesn't count toward the address's limits.
+- `POST /email/verify` (`{ role, email, code }`): checks the code and signs in to the account `email:<hash>` (the same ID
+  Node uses), saving the address on it. A wrong, used or expired code is `400 invalidCode`; the guess is saved anyway,
+  and the 5th wrong one voids the code.
+- `GET /methods`: which buttons to show, in `SIGN_IN_METHODS` order (Apple and Google need their client IDs; `email`
+  when email is on). Phone is never listed.
+- `POST /phone/{start,verify}`: answer `503 signInUnavailable` until phone codes are ported.
 - Every answer is `Cache-Control: no-store`. POSTs are limited to 60 an hour per client address (`429 tooManyRequests`
   with `Retry-After`). The limit lives in memory, so with more replicas each one counts separately.
 - Expired refresh tokens and old code rows are deleted a minute after start, then hourly (`SignInStore.PruneExpiredRecordsAsync`).
 
 | Setting | Value | Unset |
 |---|---|---|
-| `SIGN_IN_METHODS` | `apple`, `google`, `email`, `phone`, comma-separated (`email` turns on `/v1/web/email/*`; `/v1/auth/{email,phone}/*` still answer `503 signInUnavailable`) | Every method with client IDs is on. Set but empty: all off |
+| `SIGN_IN_METHODS` | `apple`, `google`, `email`, `phone`, comma-separated (`email` turns on `/v1/auth/email/*` and `/v1/web/email/*`; `phone` is accepted but its routes answer `503 signInUnavailable`) | Apple and Google are on when they have client IDs. Email is on in dev, and in live when its `ACS_…` and `EMAIL_FROM` settings are present. Set but empty: all off |
 | `TRUST_PROXY` | `true` or `1` behind Azure's ingress; a number of proxy hops (`0` = off); or proxy IPs and CIDR ranges | Forwarded headers ignored; the connection's address is the client |
 
 A wrong value in either stops the server from starting. With `AUTH_MODE=live`, a listed method without its client IDs does too.
@@ -168,6 +176,8 @@ A wrong value in either stops the server from starting. With `AUTH_MODE=live`, a
   reads it as an IP address (`1` = `0.0.0.1`), so `TRUST_PROXY=1` on `joeyy-api-node` most likely trusts no proxy.
 - In `AUTH_MODE=dev` with nothing set, Node turns on Google without a client ID and assumes Apple's audience is
   `com.joeyy.customer`. Here a method needs its client IDs, and `/methods` hides Apple without them too.
+- `/methods` never lists `phone`, even when `SIGN_IN_METHODS` includes it (Node lists it), because its routes aren't
+  ported here and would answer 503.
 - `Retry-After` comes from ASP.NET's built-in limiter and may be the whole hour rather than the time left. The apps
   don't read it.
 - A field holding half of a surrogate pair (`"\uD800"`, valid JSON but not valid text) counts as missing. For the
