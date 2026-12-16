@@ -26,7 +26,7 @@ The owner (Yesake, GitHub `Yesaket`) is not deeply technical. Explain things in 
 - `services/api-dotnet/`: the **ASP.NET Core (.NET 10) NFC/Wallet api**. This is what `infra/deploy.sh` deploys as `joeyy-api` (image `joeyy-api-dotnet`).
   - Same routes, responses, env vars and SQL as the Node `src/native`; 31 xUnit tests; it was checked against Node with a 47-request side-by-side comparison.
   - Also ported, always on: the business owner's routes (`/v1/partner/*`: business, images with the hourly cleanup, card versions, dashboard, notifications, stands, activity) and `/v1/places`. Not ported (Node only): sign-in and `/v1/dev`. See `services/api-dotnet/README.md`.
-  - `Web/` has the website's taps, cards, redeem windows and Wallet passes, off unless `WEB_ROUTES=1` (needs migrations 0007 and 0008). The website still runs on the Node API. Only one backend may run the website's Wallet against a database (`WALLET_*` set on one only), and it must be the one serving all `/v1/web` traffic.
+  - `Web/` has the website's taps, cards, redeem windows, Wallet passes and email sign-in (`SignIn/` sends and checks the codes), off unless `WEB_ROUTES=1` (needs migrations 0007 and 0008). Phone codes and Apple/Google on the website are not ported. `SIGN_IN_HASH_PEPPER` must be the same on both backends, or people land in new, empty accounts. The website still runs on the Node API. Only one backend may run the website's Wallet against a database (`WALLET_*` set on one only), and it must be the one serving all `/v1/web` traffic.
   - Build context is the repo root (`-f services/api-dotnet/Dockerfile .`).
   - Local .NET 10 SDK is in `~/.dotnet` (set `DOTNET_ROOT=$HOME/.dotnet PATH=$HOME/.dotnet:$PATH`). Test Postgres: Docker `joeyy-dotnet-pg` on 127.0.0.1:55432.
 - `services/verifier/`: the "verifier" sidecar container.
@@ -53,11 +53,11 @@ The owner (Yesake, GitHub `Yesaket`) is not deeply technical. Explain things in 
 - **A second app, `joeyy-api-node`**, runs the shared Node API (sign-in etc.), `AUTH_MODE=live`, `TRUST_PROXY=1`, scales to zero. Same environment, registry, identity and **database** as `joeyy-api`. It has the NFC/Wallet part switched off, so it never re-signs Wallet passes.
 - **Database `joeyyRewards`** has migrations `0001`–`0003`, `0004_native_nfc`, `0005_native_prototype`, `0004_sign_in`, `0006_account_email` applied. The two `0004`s are harmless: migrations are tracked by full name.
 - **Not integrated yet:** the Tap tab's guest sessions are separate from the real sign-in (Apple/Google/code) that `main` added. Linking taps to a signed-in account is the next product step.
-- **Prod is described in code but not created yet** (`docs/environments.md` lists who does what). It needs:
-  - `joeyy-prod-rg` created by the subscription Owner, then `ENV_NAME=prod infra/owner-setup.sh`,
-  - the Apple app IDs, prod Wallet certificate and TestFlight setup (Jaren), DNS for `thejoeyy.site`, a prod Google client,
-  - real per-cafe chip keys, and server-backed customer cards and business data (today both live only on the phone),
-  - the ASP.NET sign-in port (prod uses `AUTH_MODE=live`; the code refuses prototype mode and dev sign-in when `NODE_ENV=production`).
+- **Prod is half built** (`docs/environments.md` lists who does what). Done 2026-12-15/16, from Azure Cloud Shell: `joeyy-prod-rg` (elshiekh-ahmed is Owner and prod's sole admin, since guests can't create the `joeyy-prod-admins` group), `infra/owner-setup.sh`, `infra/prod-database-setup.sh`, `infra/prod-migrate.sh --apply` (migrations 0001–0008), `infra/prod-secrets.sh` (Wallet pass `pass.com.joeyy.customer`, team S23DT2V34P, expires 2028-01-15), and the GitHub `production` environment. Still needed:
+  - the first prod deploy (after this work is on `main`; set `PROD_DEPLOY_ENABLED=true`),
+  - the Apple app IDs and TestFlight setup, DNS for `thejoeyy.site`, a prod Google client,
+  - real per-cafe chip keys, and server-backed customer cards and business data (today both live only on the phone).
+- Sign-in (Apple, Google, email codes) now runs in the ASP.NET api too (#48, #49). Prod uses `AUTH_MODE=live` with its own issuer and keys; the code refuses prototype mode and dev sign-in when `NODE_ENV=production`.
 
 ## Azure (subscription dbaa0ed1-cf1e-4e64-aa37-b20d3d74198c, tenant 939f4731-d4d0-4cc5-b75e-decd2df66d0a)
 
@@ -112,7 +112,7 @@ Resource group `joeyy-dev-rg` (westus). The Entra group `joeyy-devs` is Owner on
    - `AZURE_TENANT_ID=939f4731-...`
    - `AZURE_SUBSCRIPTION_ID=dbaa0ed1-...`
 2. Link NFC taps to the real sign-in: let a signed-in user own the card, and let a guest card be claimed by an account without losing stamps.
-3. The .NET api reads `X-Forwarded-For` when `TRUST_PROXY=1` (set by `app.bicep`), so rate limits count phones, not Azure's proxy. Not yet checked live.
+3. Rate limits behind Azure's front door: the .NET api now reads `TRUST_PROXY` (`Infrastructure/ProxyForwarding.cs`), and `infra/app.bicep` sets `TRUST_PROXY=1` for `joeyy-api`. It takes effect on the next deploy. Still open: Node passes `TRUST_PROXY` to Fastify as text, which reads `1` as the IP `0.0.0.1`, so `joeyy-api-node` most likely still counts every phone as the proxy (unconfirmed). Fix it in `server.ts` with a function, e.g. `trustProxy: (address, hop) => hop < n`. Don't pass a number: since Fastify 5.12.8 a number trusts nobody (a security fix), so that would silently do nothing.
 4. Optional: the owner removes the temporary Postgres Entra admin `Yesaket2@gmail.com`. This needs the delete lock lifted briefly.
 5. Optional: stop the old Mac-local tunnel, the local api and the local verifier containers. They are no longer needed.
 6. **Tap opens the app (built, not live yet; branch `feature/tap-opens-app`):** the app claims `try.thejoeyy.site` links and adds the stamp by itself (`TapLink.swift`). Still needed: (a) whoever builds the website image (`joeyy-web-test`, its Dockerfile is not in the repo) publishes `apps/web/public/.well-known/apple-app-site-association`; check with `node apps/ios/Tools/check-tap-link.mjs https://try.thejoeyy.site`; (b) a new TestFlight build (6) that contains the Associated Domains entitlement; (c) test on a phone. Runbook: `docs/setup/tap-opens-app.md`.

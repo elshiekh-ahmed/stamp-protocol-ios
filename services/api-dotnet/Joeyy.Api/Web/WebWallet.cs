@@ -412,13 +412,32 @@ public sealed partial class WebWallet(NpgsqlDataSource pool, WebWalletConfig con
         // The device first, as registering takes it, so a registration made meanwhile is seen.
         await db.Execute("SELECT 1 FROM web_wallet_devices WHERE device_id = $1 FOR UPDATE", device);
         await db.Execute("DELETE FROM web_wallet_registrations WHERE serial = $1 AND device_id = $2", serial, device);
-        // Forgets the device (its push token and push) when it holds no passes anymore.
-        if (!await db.QueryFirst("SELECT 1 FROM web_wallet_registrations WHERE device_id = $1 LIMIT 1", _ => true, device))
-        {
-            await db.Execute("DELETE FROM web_wallet_jobs WHERE device_id = $1", device);
-            await db.Execute("DELETE FROM web_wallet_devices WHERE device_id = $1", device);
-        }
+        await DropIfUnused(db, device);
     });
+
+    /// <summary>
+    /// After an account is deleted: forgets each of these devices (its push token and push) that holds no passes
+    /// anymore. Static, as the tables exist even when Wallet isn't set up. Mirrors forgetUnusedDevices in Node.
+    /// </summary>
+    public static async Task ForgetUnusedDevices(NpgsqlDataSource pool, IEnumerable<string> devices)
+    {
+        foreach (var device in devices)
+        {
+            await pool.Transaction(async db =>
+            {
+                await db.Execute("SELECT 1 FROM web_wallet_devices WHERE device_id = $1 FOR UPDATE", device);
+                await DropIfUnused(db, device);
+            });
+        }
+    }
+
+    /// <summary>With the device's row locked: removes it and its push when no registration is left.</summary>
+    private static async Task DropIfUnused(NpgsqlConnection db, string device)
+    {
+        if (await db.QueryFirst("SELECT 1 FROM web_wallet_registrations WHERE device_id = $1 LIMIT 1", _ => true, device)) return;
+        await db.Execute("DELETE FROM web_wallet_jobs WHERE device_id = $1", device);
+        await db.Execute("DELETE FROM web_wallet_devices WHERE device_id = $1", device);
+    }
 
     // Apple's pass web service. Wallet calls these itself; the website never does.
     // https://developer.apple.com/documentation/walletpasses/adding-a-web-service-to-update-passes

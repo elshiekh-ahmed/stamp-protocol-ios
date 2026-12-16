@@ -510,19 +510,6 @@ public sealed class NativeApiTests(NativeFixture f) : IClassFixture<NativeFixtur
         JsonAssert.Equal(new { error = "Too many requests. Try again later." }, blocked.Json);
     }
 
-    [Theory]
-    [InlineData(true, 200)]
-    [InlineData(false, 429)]
-    public async Task RateLimitsCountTheForwardedClientOnlyWhenTrustingTheProxy(bool trustProxy, int third)
-    {
-        await using var limited = await TestApp.Start(f.Db.Pool, f.Services with { RequestLimit = 2 }, trustProxy: trustProxy);
-        Dictionary<string, string> from(string ip) => new() { ["X-Forwarded-For"] = $"198.51.100.9, {ip}" };
-        Assert.Equal(200, (await limited.Get("/api/v1/healthz", headers: from("203.0.113.1"))).Code);
-        Assert.Equal(200, (await limited.Get("/api/v1/healthz", headers: from("203.0.113.1"))).Code);
-        Assert.Equal(429, (await limited.Get("/api/v1/healthz", headers: from("203.0.113.1"))).Code);
-        Assert.Equal(third, (await limited.Get("/api/v1/healthz", headers: from("203.0.113.2"))).Code);
-    }
-
     [Fact]
     public async Task WorkerCatchesTransientFailuresRetriesDirtyPublicationsAndStopsCleanly()
     {

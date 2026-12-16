@@ -101,6 +101,8 @@ enum AppConfiguration {
     /// `-apiBaseURL <url>` or the hidden "API server" field (long-press the App setup footer on You).
     /// Only the dev app reads it.
     static let apiBaseURLKey = "apiBaseURL"
+    /// Optional launch-argument override (`-signInBaseURL <url>`) for provider sign-in, refresh, and sign-out.
+    static let signInBaseURLKey = "signInBaseURL"
     static let fallbackAPIBaseURL = URL(string: "http://localhost:8080")!
 
     /// Where the apps reach the backend: in the dev app the `apiBaseURL` user default, else the address the
@@ -117,12 +119,41 @@ enum AppConfiguration {
     /// The address this build was made with, ignoring any override.
     static var builtInAPIBaseURL: URL { resolveAPIBaseURL(override: nil, built: builtInAPIBaseURLString) }
 
+    /// Where provider sign-in, refresh, and sign-out go: in the dev app `-signInBaseURL`, else `-apiBaseURL` /
+    /// the "API server" override; then `JOEYY_SIGN_IN_BASE_URL`, else `builtInAPIBaseURL`. The prod app always
+    /// uses the addresses it was built with.
+    static var signInBaseURL: URL {
+        #if JOEYY_DEV
+        return resolveSignInBaseURL(
+            signInOverride: UserDefaults.standard.string(forKey: signInBaseURLKey),
+            apiOverride: UserDefaults.standard.string(forKey: apiBaseURLKey),
+            builtSignIn: builtInSignInBaseURLString,
+            builtAPI: builtInAPIBaseURLString
+        )
+        #else
+        return builtInSignInBaseURL
+        #endif
+    }
+
+    /// The provider sign-in address this build was made with, ignoring any override.
+    static var builtInSignInBaseURL: URL {
+        resolveSignInBaseURL(signInOverride: nil, apiOverride: nil, builtSignIn: builtInSignInBaseURLString, builtAPI: builtInAPIBaseURLString)
+    }
+
     private static var builtInAPIBaseURLString: String? {
         Bundle.main.object(forInfoDictionaryKey: "JOEYY_API_BASE_URL") as? String
     }
 
+    private static var builtInSignInBaseURLString: String? {
+        Bundle.main.object(forInfoDictionaryKey: "JOEYY_SIGN_IN_BASE_URL") as? String
+    }
+
     static func resolveAPIBaseURL(override: String?, built: String?) -> URL {
         serverURL(override) ?? serverURL(built) ?? fallbackAPIBaseURL
+    }
+
+    static func resolveSignInBaseURL(signInOverride: String?, apiOverride: String?, builtSignIn: String?, builtAPI: String?) -> URL {
+        serverURL(signInOverride) ?? serverURL(apiOverride) ?? serverURL(builtSignIn) ?? resolveAPIBaseURL(override: nil, built: builtAPI)
     }
 
     /// An http or https address with a host, or nil (also for an unset build setting).
@@ -147,44 +178,51 @@ enum AppConfiguration {
 
 struct HTTPAuthAPI: AuthAPI {
     let baseURL: URL
-    var session: URLSession = .shared
+    let signInBaseURL: URL
+    var session: URLSession
+
+    init(baseURL: URL, signInBaseURL: URL? = nil, session: URLSession = .shared) {
+        self.baseURL = baseURL
+        self.signInBaseURL = signInBaseURL ?? baseURL
+        self.session = session
+    }
 
     func availableMethods() async throws -> [SignInMethod] {
         struct Methods: Decodable { let methods: [String] }
-        let response: Methods = try await send("GET", "v1/auth/methods", body: nil)
+        let response: Methods = try await send("GET", "v1/auth/methods", to: baseURL, body: nil)
         return SignInMethod.allCases.filter { response.methods.contains($0.rawValue) }
     }
 
     func signIn(role: AccountRole, proof: SignInProof) async throws -> TokenResponse {
         switch proof {
         case .apple(let identityToken, let nonce):
-            return try await post("v1/auth/apple", ["role": role.rawValue, "identityToken": identityToken, "nonce": nonce])
+            return try await post("v1/auth/apple", to: signInBaseURL, ["role": role.rawValue, "identityToken": identityToken, "nonce": nonce])
         case .google(let idToken, let nonce):
-            return try await post("v1/auth/google", ["role": role.rawValue, "idToken": idToken, "nonce": nonce])
+            return try await post("v1/auth/google", to: signInBaseURL, ["role": role.rawValue, "idToken": idToken, "nonce": nonce])
         case .code(.email, let email, let code):
-            return try await post("v1/auth/email/verify", ["role": role.rawValue, "email": email, "code": code])
+            return try await post("v1/auth/email/verify", to: baseURL, ["role": role.rawValue, "email": email, "code": code])
         case .code(.phone, let number, let code):
-            return try await post("v1/auth/phone/verify", ["role": role.rawValue, "phoneNumber": number, "code": code])
+            return try await post("v1/auth/phone/verify", to: baseURL, ["role": role.rawValue, "phoneNumber": number, "code": code])
         }
     }
 
     func sendCode(_ channel: CodeChannel, to target: String) async throws -> CodeSent {
         switch channel {
-        case .email: return try await post("v1/auth/email/start", ["email": target])
-        case .phone: return try await post("v1/auth/phone/start", ["phoneNumber": target])
+        case .email: return try await post("v1/auth/email/start", to: baseURL, ["email": target])
+        case .phone: return try await post("v1/auth/phone/start", to: baseURL, ["phoneNumber": target])
         }
     }
 
     func refresh(_ refreshToken: String) async throws -> TokenResponse {
         do {
-            return try await post("v1/auth/refresh", ["refreshToken": refreshToken])
+            return try await post("v1/auth/refresh", to: signInBaseURL, ["refreshToken": refreshToken])
         } catch AuthError.server(let code, _) where code == "unauthorized" {
             throw AuthError.signedOut
         }
     }
 
     func signOut(_ refreshToken: String) async {
-        _ = try? await post("v1/auth/sign-out", ["refreshToken": refreshToken]) as Empty
+        _ = try? await post("v1/auth/sign-out", to: signInBaseURL, ["refreshToken": refreshToken]) as Empty
     }
 
     private struct Empty: Decodable {}
@@ -193,12 +231,12 @@ struct HTTPAuthAPI: AuthAPI {
         let message: String
     }
 
-    private func post<Response: Decodable>(_ path: String, _ body: [String: String]) async throws -> Response {
-        try await send("POST", path, body: body)
+    private func post<Response: Decodable>(_ path: String, to origin: URL, _ body: [String: String]) async throws -> Response {
+        try await send("POST", path, to: origin, body: body)
     }
 
-    private func send<Response: Decodable>(_ method: String, _ path: String, body: [String: String]?) async throws -> Response {
-        var request = URLRequest(url: baseURL.appending(path: path))
+    private func send<Response: Decodable>(_ method: String, _ path: String, to origin: URL, body: [String: String]?) async throws -> Response {
+        var request = URLRequest(url: origin.appending(path: path))
         request.httpMethod = method
         if let body {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")

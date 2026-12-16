@@ -2,9 +2,11 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<!-- Merged with the generated Info.plist. The API address comes from the JOEYY_API_BASE_URL build setting (project.yml). -->
+	<!-- Merged with the generated Info.plist. The API addresses come from build settings (project.yml). -->
 	<key>JOEYY_API_BASE_URL</key>
 	<string>$(JOEYY_API_BASE_URL)</string>
+	<key>JOEYY_SIGN_IN_BASE_URL</key>
+	<string>$(JOEYY_SIGN_IN_BASE_URL)</string>
 	<!-- The NFC/Wallet service (the Tap tab). Set in Config/App.xcconfig or the ignored Config/Local.xcconfig. -->
 	<key>LoyaltyAPIBaseURL</key>
 	<string>$(LOYALTY_API_BASE_URL)</string>

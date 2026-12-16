@@ -61,12 +61,12 @@ Needs other people, in this order:
 
 | Step | Who | What |
 |---|---|---|
-| 1 | Omaru (subscription Owner) | `az group create -n joeyy-prod-rg -l westus`, and make elshiekh-ahmed Owner of it (done 2026-12-15). Prod is administered by its own `joeyy-prod-admins` group, never `joeyy-devs` (dev's app is in that group) |
-| 2 | Jaren (Apple Developer account) | Register app IDs `com.joeyy.customer` and `com.joeyy.customer.dev` (Sign in with Apple, NFC, Associated Domains, Wallet). Make a prod Wallet pass type and certificate. Make an App Store Connect API key for CI. Set up the TestFlight groups |
+| 1 | Omaru (subscription Owner) | `az group create -n joeyy-prod-rg -l westus`, and make elshiekh-ahmed Owner of it (done 2026-12-15). Prod is administered by elshiekh-ahmed (a `joeyy-prod-admins` group later), never `joeyy-devs` (dev's app is in that group) |
+| 2 | An Admin of Apple team S23DT2V34P | ~~Prod Wallet pass type and certificate~~ done 2026-12-16 by Yesake (`pass.com.joeyy.customer`, expires 2028-01-15: renew before then). Still: register app IDs `com.joeyy.customer` and `com.joeyy.customer.dev` (Sign in with Apple, NFC, Associated Domains, Wallet). Make an App Store Connect API key for CI. Set up the TestFlight groups |
 | 3 | Whoever controls DNS for `thejoeyy.site` | Add the records for `api`, `api-dev` and the email domain (Azure shows them) |
-| 4 | The team member porting sign-in to ASP.NET | Push it, so prod runs one backend app |
+| 4 | ~~The team member porting sign-in to ASP.NET~~ | Done (#48, #49): prod runs one backend app |
 | 5 | Team, then Google | Create a prod Google iOS client for `com.joeyy.customer` and submit the consent screen for review |
-| 6 | Team | ~~`ENV_NAME=prod infra/owner-setup.sh` and the database setup (`infra/prod-database-setup.sh`, `infra/prod-migrate.sh --apply`)~~ done 2026-12-15 from Azure Cloud Shell. Still to do: prod secrets and the GitHub `production` environment |
+| 6 | Team | ~~`ENV_NAME=prod infra/owner-setup.sh` and the database setup (`infra/prod-database-setup.sh`, `infra/prod-migrate.sh --apply`)~~ done 2026-12-15 from Azure Cloud Shell. Prod secrets (`infra/prod-secrets.sh`) and the GitHub `production` environment done 2026-12-16. Still to do: the first prod deploy |
 
 Before the first real customer (the next phase):
 - **Cards and stamps live on the server.** Today the customer's cards and the business side are stored only on the
