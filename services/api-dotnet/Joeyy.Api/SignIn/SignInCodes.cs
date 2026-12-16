@@ -45,7 +45,8 @@ public sealed class SignInCodes(NpgsqlDataSource pool, IOptions<SignInOptions> o
 
     /// <summary>
     /// Sends a new email code to a normalized address, within its resend gap and hourly limit. The send happens
-    /// inside the transaction, so a failed send uses up neither. Throws a 503 emailUnavailable when it fails.
+    /// inside the transaction, so a failed send uses up neither. Throws a 503 emailUnavailable when it fails or takes
+    /// longer than <see cref="SignInOptions.SendTimeout"/>.
     /// </summary>
     public Task<SendResult> SendEmail(string address, CancellationToken cancellationToken = default)
     {
@@ -86,11 +87,14 @@ public sealed class SignInCodes(NpgsqlDataSource pool, IOptions<SignInOptions> o
                 // Another request for the same address got there first.
                 if (inserted == 0) return new SendResult((int)ResendAfter.TotalSeconds);
             }
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(options.Value.SendTimeout);
             try
             {
-                await email.SendCode(address, code, cancellationToken);
+                await email.SendCode(address, code, timeout.Token);
             }
-            catch (Exception error) when (error is not OperationCanceledException)
+            // Our own timeout is a failed send; only the caller cancelling is passed on.
+            catch (Exception error) when (error is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
                 // The provider's message can repeat the address, so only its type is logged.
                 log.LogError("Sign-in code not sent through {Sender}: {Error}", email.Label, error.GetType().Name);

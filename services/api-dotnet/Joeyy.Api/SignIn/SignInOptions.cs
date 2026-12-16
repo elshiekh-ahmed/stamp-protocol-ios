@@ -38,6 +38,13 @@ public sealed class SignInOptions
     /// <summary>A sender address on the resource's connected domain, for example DoNotReply@….azurecomm.net.</summary>
     public string? EmailFrom { get; set; }
 
+    /// <summary>
+    /// The longest a code may take to send, retries included. The send holds a database connection, and the Azure
+    /// client alone would wait 100 seconds per try, so a stalled provider could use up the pool that taps share.
+    /// Not a setting; tests shorten it.
+    /// </summary>
+    public TimeSpan SendTimeout { get; set; } = TimeSpan.FromSeconds(10);
+
     public bool EmailSenderConfigured => !string.IsNullOrWhiteSpace(EmailEndpoint) && !string.IsNullOrWhiteSpace(EmailFrom);
 
     /// <summary>

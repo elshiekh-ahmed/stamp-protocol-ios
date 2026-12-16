@@ -6,7 +6,7 @@ namespace Joeyy.Api.Auth;
 /// <summary>
 /// Which provider sign-in methods are switched on for /v1/auth (SIGN_IN_METHODS, the Node API's setting). A method
 /// that is off answers 503 signInUnavailable. Code methods ("email", "phone") are accepted here and validated by
-/// <see cref="Joeyy.Api.SignIn.ValidateSignInOptions"/>; /v1/auth code routes still answer 503 signInUnavailable.
+/// <see cref="Joeyy.Api.SignIn.ValidateSignInOptions"/>; /v1/auth/phone/* still answers 503 signInUnavailable.
 /// </summary>
 public sealed class SignInMethods
 {
@@ -35,7 +35,7 @@ public sealed class SignInMethods
 /// <summary>
 /// Reads SIGN_IN_METHODS for provider sign-in (Apple and Google). Unset turns on every provider that has its client
 /// IDs (APPLE_AUDIENCES, GOOGLE_CLIENT_IDS); set but empty turns them all off, like Node. Code entries ("email",
-/// "phone") are skipped here because <see cref="Joeyy.Api.SignIn.ValidateSignInOptions"/> validates them for /v1/web.
+/// "phone") are skipped here because <see cref="Joeyy.Api.SignIn.ValidateSignInOptions"/> validates them for /v1/auth and /v1/web.
 /// With AUTH_MODE=live, a listed provider without its client IDs is an error.
 /// </summary>
 internal sealed class ConfigureSignInMethods(IConfiguration configuration) : IConfigureOptions<SignInMethods>
