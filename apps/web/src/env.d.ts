@@ -7,7 +7,8 @@ interface ImportMetaEnv {
   readonly VITE_API_BASE?: string;
   /**
    * Which of Apple and Google the sign-in sheet offers, comma-separated ("apple,google"). Unset:
-   * both in demo, none elsewhere, since the API has no /v1/web/auth/{provider} routes yet.
+   * both in demo, none elsewhere. The ASP.NET api has Apple (when APPLE_WEB_SERVICES_ID is set); no
+   * backend has Google on the website yet.
    */
   readonly VITE_SIGN_IN_PROVIDERS?: string;
 }

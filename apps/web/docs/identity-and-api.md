@@ -188,9 +188,9 @@ sees a token; it only follows redirects, and the session cookie does the rest.
 3. The provider sends the diner to `/v1/web/auth/{provider}/callback`. Apple **POSTs** a form
    (`code`, `state`, and `user` with the name on the very first sign-in only); Google uses a `GET`.
    Apple's POST comes from another site, so `SameSite=Lax` cookies (the customer cookie) don't come
-   with it: make the `state` cookie `SameSite=None; Secure`, keep the `code` server-side under its
-   `state`, and answer the POST with a `303` to `GET …/callback?state=…`, where the customer cookie
-   is sent. Then the backend:
+   with it. The ASP.NET api seals the `state`, nonce and this browser's session ID into a
+   `SameSite=None; Secure` cookie at `start`, which does come with it, and finishes in the POST
+   itself (services/api-dotnet/README.md, "Sign in with Apple on the website"). Then the backend:
    - checks `state` against the cookie;
    - exchanges `code` at the token endpoint (Apple: `https://appleid.apple.com/auth/token` with a
      client secret JWT, ES256, signed with the Sign in with Apple key; Google:
@@ -214,7 +214,7 @@ first sign-in if it's ever needed (the page doesn't use it).
 
 ### What the team needs from Apple and Google
 
-**Apple** (developer account, Team ID `LJP4V355WT`), under Certificates, Identifiers & Profiles:
+**Apple** (developer account, Team ID `S23DT2V34P`, the iOS app's team), under Certificates, Identifiers & Profiles. Done for `try.thejoeyy.site` (Dec 2026): Services ID `com.joeyy.web`, key ID `WGJYWX629S`.
 
 - An **App ID** with the Sign in with Apple capability (the iOS app's, so web and app share accounts).
 - A **Services ID** for the web (for example `com.joeyy.web`): this is the `client_id`. Turn on
