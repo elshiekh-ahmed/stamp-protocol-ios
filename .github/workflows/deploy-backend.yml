@@ -95,6 +95,8 @@ jobs:
       - run: infra/deploy.sh
         env:
           ENV_NAME: prod
+          # The shared registry's name, so the script doesn't look it up in joeyy-dev-rg (prod's identity can't read there).
+          REGISTRY_NAME: ${{ vars.REGISTRY_NAME }}
           IMAGE_TAG: ${{ inputs.imageTag }}
           PASS_TYPE_ID: ${{ vars.PROD_PASS_TYPE_ID }}
           PUBLIC_BASE_URL: ${{ vars.PROD_PUBLIC_BASE_URL }}
