@@ -7,6 +7,7 @@ using Joeyy.Api.Partner;
 using Joeyy.Api.Places;
 using Joeyy.Api.SignIn;
 using Joeyy.Api.Web;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Npgsql;
 
 namespace Joeyy.Api;
@@ -25,15 +26,17 @@ public static class JoeyyApp
             kestrel.AddServerHeader = false;
             kestrel.Limits.MaxRequestBodySize = 64 * 1024;
         });
+        builder.Services.TryAddSingleton(pool);
+        if (time is not null) builder.Services.AddSingleton(time);
         builder.Services.AddIdTokenVerification();
-        builder.Services.AddSingleton(pool);
-        builder.Services.AddSignInCodes();
         if (native is not null && runWorker)
         {
             builder.Services.AddSingleton(native);
             builder.Services.AddHostedService<NativeWorkerService>();
         }
         builder.Services.AddJoeyyAuth(devKeyPath);
+        builder.Services.AddSignInCodes();
+        builder.Services.AddJoeyySignIn(runCleanupWorker: runWorker);
 
         if (web?.Wallet is { } wallet && runWorker)
         {
@@ -55,6 +58,15 @@ public static class JoeyyApp
             context.Response.Headers["x-request-id"] = Guid.NewGuid().ToString();
             await next(context);
         });
+        // The real client address first (TRUST_PROXY), so routing, rate limits and logs all see it.
+        app.UseProxyForwarding();
+        // Explicit, because the rate limiter needs the matched endpoint's RequireRateLimiting policy.
+        app.UseRouting();
+        // CORS before authentication, authorization and rate limits, so a browser's OPTIONS preflight always gets
+        // its 204 (Microsoft's middleware order; Fastify answers it in onRequest, also first).
+        // Always on: /v1/places has the website's CORS even when the website routes are off (no origins then).
+        app.UseWebCors(web?.Origins ?? []);
+        app.UseRateLimiter();
         app.UseAuthentication();
         app.UseAuthorization();
 
@@ -77,8 +89,8 @@ public static class JoeyyApp
             }
         });
 
-        app.UseWebCors(web?.Origins ?? []);
         app.MapJoeyyAuth();
+        app.MapJoeyySignIn();
         app.MapPartner(pool, images, web?.Wallet);
         app.MapPlaces(pool, images);
         if (images is LocalImageStore local) local.Map(app);

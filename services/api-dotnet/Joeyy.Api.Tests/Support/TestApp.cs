@@ -39,16 +39,21 @@ public sealed class TestApp : IAsyncDisposable
     }
 
     /// <summary>Without <paramref name="images"/>, images go to a new folder that's deleted with the app.</summary>
-    /// <param name="settings">Extra configuration, as environment variables would give it (for example SIGN_IN_METHODS).</param>
-    /// <param name="services">Registers replacements before the app's own services, for example a fake email sender.</param>
-    public static async Task<TestApp> Start(NpgsqlDataSource pool, NativeServices? native, ILoggerProvider? logs = null, WebServices? web = null, TimeProvider? time = null, IImageStore? images = null,
-        Dictionary<string, string?>? settings = null, Action<IServiceCollection>? services = null)
+    /// <param name="settings">Extra configuration (environment-variable names such as TRUST_PROXY or SIGN_IN_METHODS).</param>
+    /// <param name="services">
+    /// Extra registrations. They run before JoeyyApp.Build adds the app's own, so to override something the app also
+    /// configures (such as an HttpClient's handler), use PostConfigure, which always runs last.
+    /// </param>
+    /// <param name="routes">Extra test-only endpoints, mapped after the app's own and before it starts.</param>
+    public static async Task<TestApp> Start(NpgsqlDataSource pool, NativeServices? native, ILoggerProvider? logs = null, WebServices? web = null, TimeProvider? time = null,
+        IImageStore? images = null, IReadOnlyDictionary<string, string?>? settings = null, Action<IServiceCollection>? services = null,
+        Action<WebApplication>? routes = null)
     {
         var imageFolder = images is null ? Directory.CreateTempSubdirectory("joeyy-images-").FullName : null;
         images ??= new LocalImageStore(imageFolder!, "http://localhost", TimeSpan.FromMinutes(15));
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Testing" });
-        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>(settings ?? []) { ["Auth:Mode"] = "dev" });
-        services?.Invoke(builder.Services);
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Auth:Mode"] = "dev" });
+        if (settings is not null) builder.Configuration.AddInMemoryCollection(settings);
         builder.WebHost.UseTestServer();
         builder.Logging.ClearProviders();
         if (logs is not null)
@@ -56,7 +61,9 @@ public sealed class TestApp : IAsyncDisposable
             builder.Logging.AddProvider(logs);
             builder.Logging.SetMinimumLevel(LogLevel.Trace);
         }
+        services?.Invoke(builder.Services);
         var app = JoeyyApp.Build(builder, pool, native, images, web: web, time: time);
+        routes?.Invoke(app);
         await app.StartAsync();
         return new TestApp(app, imageFolder);
     }
@@ -101,6 +108,30 @@ public sealed class TestApp : IAsyncDisposable
             configure(context);
         });
         return (context.Response.StatusCode, await new StreamReader(context.Response.Body).ReadToEndAsync());
+    }
+
+    /// <summary>
+    /// A request from the given client address (the test server has none of its own), optionally through a proxy that
+    /// sent X-Forwarded-For. For rate limits and TRUST_PROXY.
+    /// </summary>
+    public async Task<(int Status, string Body, Microsoft.AspNetCore.Http.IHeaderDictionary Headers)> From(
+        string peer, string method, string path, string? json = null, string? forwardedFor = null)
+    {
+        var context = await app.GetTestServer().SendAsync(context =>
+        {
+            context.Connection.RemoteIpAddress = IPAddress.Parse(peer);
+            context.Request.Method = method;
+            context.Request.Path = path;
+            if (forwardedFor is not null) context.Request.Headers["X-Forwarded-For"] = forwardedFor;
+            if (json is not null)
+            {
+                var bytes = Encoding.UTF8.GetBytes(json);
+                context.Request.ContentType = "application/json";
+                context.Request.ContentLength = bytes.Length;
+                context.Request.Body = new MemoryStream(bytes);
+            }
+        });
+        return (context.Response.StatusCode, await new StreamReader(context.Response.Body).ReadToEndAsync(), context.Response.Headers);
     }
 
     public Task<Reply> Get(string path, string? token = null, Dictionary<string, string>? headers = null) => Send(HttpMethod.Get, path, token, headers: headers);
