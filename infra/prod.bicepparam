@@ -5,7 +5,6 @@ using 'app.bicep'
 param envName = 'prod'
 param imageTag = readEnvironmentVariable('IMAGE_TAG')
 param registryName = readEnvironmentVariable('REGISTRY_NAME')
-param registryResourceGroup = 'joeyy-dev-rg'
 param keyVaultName = readEnvironmentVariable('KEY_VAULT_NAME')
 param publicBaseURL = readEnvironmentVariable('PUBLIC_BASE_URL', '')
 param customDomainName = readEnvironmentVariable('CUSTOM_DOMAIN', '')
