@@ -375,7 +375,7 @@ routes as built are listed in `services/api/README.md`.
 | --- | --- | --- |
 | POST | `/v1/punches` | NFC punch intake (section 5) |
 | POST | `/v1/dev/punches` | Development only: a punch without a reader (section 11.3) |
-| POST | `/v1/dev/stands`, `/v1/dev/stands/touch`, `/v1/dev/taps/{tagUid}` | Development only (`AUTH_MODE=dev`): allocate a stand, link one during pairing, make a fresh tap link |
+| POST | `/v1/dev/stands`, `/v1/dev/stands/touch`, `/v1/dev/taps/{tagUid}`, `/v1/dev/places/{businessId}/tap` | Development only (`AUTH_MODE=dev`): allocate a stand, link one during pairing, make a fresh tap link |
 | Various | `/v1/wallet/…` | Apple PassKit web service (section 6) |
 
 ### 8.4 Dashboard semantics

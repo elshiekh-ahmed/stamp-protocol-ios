@@ -100,7 +100,7 @@ public static partial class PartnerEndpoints
     /// The JSON body as Fastify reads it: no body is null, malformed or empty JSON is 400, a type that isn't JSON or
     /// text is 415.
     /// </summary>
-    private static async Task<JsonElement?> Body(HttpRequest request)
+    internal static async Task<JsonElement?> Body(HttpRequest request)
     {
         var body = await Json.ReadBody(request, BodyLimit);
         if (body is null && Json.MediaType(request) == "application/json") throw new BodyError(400);

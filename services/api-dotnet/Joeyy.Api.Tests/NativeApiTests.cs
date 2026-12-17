@@ -102,7 +102,7 @@ public sealed class NativeApiTests(NativeFixture f) : IClassFixture<NativeFixtur
         Assert.Equal(404, (await disabled.Get($"/wallet/v1/passes/{PassType}/{Guid.NewGuid()}")).Code);
         Assert.False((await disabled.Get("/healthz")).Json.GetProperty("nativeNfc").GetProperty("enabled").GetBoolean());
         Assert.True((await f.App.Get("/healthz")).Json.GetProperty("nativeNfc").GetProperty("factoryKeyTest").GetBoolean());
-        JsonAssert.Equal(new { error = "notFound", message = "No such route." }, (await f.App.Get("/v1/dev/stands")).Json);
+        JsonAssert.Equal(new { error = "notFound", message = "No such route." }, (await f.App.Get("/v1/no-such-route")).Json);
         await NativeReadiness.Assert(f.Db.Pool);
     }
 
