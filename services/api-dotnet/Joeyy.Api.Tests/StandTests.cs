@@ -16,19 +16,31 @@ public sealed class StandTests(WebFixture web) : IClassFixture<WebFixture>
 
     private static string Outcome(JsonElement tap) => tap.GetProperty("outcome").GetString()!;
 
-    /// <summary>A stand packed for the business but not linked yet (what POST /v1/dev/stands makes in the Node API).</summary>
-    private async Task<string> Allocate(Guid businessId)
+    /// <summary>A stand packed for the owner's business but not linked yet.</summary>
+    private async Task<string> Allocate(string subject)
     {
-        var tag = $"dev-{Guid.NewGuid():N}";
-        await web.Db.Execute("INSERT INTO readers (business_id, kind, tag_uid, status, credential_hash) VALUES ($1, 'stand', $2, 'allocated', $2)", businessId, tag);
-        return tag;
+        var reply = await AsOwner(subject, HttpMethod.Post, "/v1/dev/stands");
+        Assert.Equal(201, reply.Code);
+        return reply.Json.GetProperty("tagUid").GetString()!;
+    }
+
+    /// <summary>A fresh tap link's picc, from POST /v1/dev/taps/{tag}.</summary>
+    private async Task<string> DevTapPicc(string tag)
+    {
+        var reply = await App.Send(HttpMethod.Post, $"/v1/dev/taps/{tag}");
+        Assert.Equal(200, reply.Code);
+        var next = new Uri(new Uri("http://x"), reply.Json.GetProperty("next").GetString());
+        Assert.Equal("/t", next.AbsolutePath);
+        var query = System.Web.HttpUtility.ParseQueryString(next.Query);
+        Assert.Equal("dev", query["cmac"]);
+        return query["picc"]!;
     }
 
     /// <summary>A business with a published card and one stand, linked by the owner's own tap.</summary>
     private async Task<(Guid BusinessId, string Tag)> BusinessWithStand(string subject, int requiredPunches = 10)
     {
         var (businessId, _) = await App.BusinessWithProgram(subject, requiredPunches);
-        var tag = await Allocate(businessId);
+        var tag = await Allocate(subject);
         await AsOwner(subject, HttpMethod.Post, "/v1/partner/stands/pairing");
         Assert.Equal("standLinked", Outcome(await new TestBrowser(App).Tap(tag, 1)));
         return (businessId, tag);
@@ -49,8 +61,8 @@ public sealed class StandTests(WebFixture web) : IClassFixture<WebFixture>
     [Fact]
     public async Task AnOwnersPairingWindowLinksTheFirstTapOnTheirAllocatedStandInsteadOfStamping()
     {
-        var (businessId, _) = await App.BusinessWithProgram("owner-link");
-        var tag = await Allocate(businessId);
+        await App.BusinessWithProgram("owner-link");
+        var tag = await Allocate("owner-link");
         // Allocated but not linked: not listed, and a tap stamps nothing.
         Assert.Equal(0, (await AsOwner("owner-link", HttpMethod.Get, "/v1/partner/stands")).Json.GetProperty("stands").GetArrayLength());
         Assert.Equal("tagNotActive", Outcome(await new TestBrowser(App).Tap(tag, Next())));
@@ -86,8 +98,8 @@ public sealed class StandTests(WebFixture web) : IClassFixture<WebFixture>
     public async Task AStandAllocatedToAnotherBusinessNeverLinks()
     {
         await App.BusinessWithProgram("owner-mine");
-        var (theirs, _) = await App.BusinessWithProgram("owner-theirs");
-        var tag = await Allocate(theirs);
+        await App.BusinessWithProgram("owner-theirs");
+        var tag = await Allocate("owner-theirs");
         await AsOwner("owner-mine", HttpMethod.Post, "/v1/partner/stands/pairing");
         Assert.Equal("tagNotActive", Outcome(await new TestBrowser(App).Tap(tag, Next())));
         var mine = (await AsOwner("owner-mine", HttpMethod.Get, "/v1/partner/stands")).Json;
@@ -127,11 +139,9 @@ public sealed class StandTests(WebFixture web) : IClassFixture<WebFixture>
     [Fact]
     public async Task LaterStandsAreNumbered()
     {
-        var (businessId, _) = await BusinessWithStand("owner-many");
-        var tag = await Allocate(businessId);
+        await BusinessWithStand("owner-many");
         await AsOwner("owner-many", HttpMethod.Post, "/v1/partner/stands/pairing");
-        Assert.Equal("standLinked", Outcome(await new TestBrowser(App).Tap(tag, 1)));
-        var body = (await AsOwner("owner-many", HttpMethod.Get, "/v1/partner/stands")).Json;
+        var body = (await AsOwner("owner-many", HttpMethod.Post, "/v1/dev/stands/touch")).Json;
         Assert.Equal(["Counter stand", "Stand 2"], body.GetProperty("stands").EnumerateArray().Select(stand => stand.GetProperty("label").GetString()));
         Assert.Equal(JsonValueKind.Null, body.GetProperty("pairing").ValueKind);
     }
@@ -166,5 +176,97 @@ public sealed class StandTests(WebFixture web) : IClassFixture<WebFixture>
         Assert.Equal(0, (await AsOwner("owner-activity", HttpMethod.Get, $"/v1/partner/activity?to={start}")).Json.GetProperty("activity").GetArrayLength());
         Assert.Equal(400, (await AsOwner("owner-activity", HttpMethod.Get, "/v1/partner/activity")).Code);
         Assert.Equal("invalidRange", (await AsOwner("owner-activity", HttpMethod.Get, $"/v1/partner/activity?from={end}&to={start}")).Error());
+    }
+
+    [Fact]
+    public async Task ADevTapLinkAlwaysCarriesANewerCounter()
+    {
+        var (_, tag) = await BusinessWithStand("owner-devtap");
+        var browser = new TestBrowser(App);
+        Assert.Equal("stamped", Outcome((await browser.Post("/taps", new { picc = await DevTapPicc(tag), cmac = "dev" })).Json));
+        var second = (await browser.Post("/taps", new { picc = await DevTapPicc(tag), cmac = "dev" })).Json;
+        Assert.Equal(2, second.GetProperty("state").GetProperty("card").GetProperty("punches").GetInt32());
+        var missing = await App.Send(HttpMethod.Post, "/v1/dev/taps/dev-nope");
+        Assert.Equal(404, missing.Code);
+        JsonAssert.Equal(new { error = "standNotFound", message = "No stand has this tag." }, missing.Json);
+    }
+
+    [Fact]
+    public async Task ADevTapLinkForAPlaceUsesItsFirstWorkingStand()
+    {
+        var (businessId, tag) = await BusinessWithStand("owner-placetap");
+        var reply = await App.Send(HttpMethod.Post, $"/v1/dev/places/{businessId}/tap");
+        Assert.Equal(200, reply.Code);
+        Assert.StartsWith($"/t?picc={tag}.", reply.Json.GetProperty("next").GetString());
+        Assert.EndsWith("&cmac=dev", reply.Json.GetProperty("next").GetString());
+
+        // A place with no linked stand, an unknown ID and a malformed one are all placeNotFound.
+        var (draft, _) = await App.BusinessWithProgram("owner-placetap-none");
+        await Allocate("owner-placetap-none");
+        foreach (var id in new[] { draft.ToString(), Guid.NewGuid().ToString(), "not-an-id" })
+        {
+            var missing = await App.Send(HttpMethod.Post, $"/v1/dev/places/{id}/tap");
+            Assert.Equal(404, missing.Code);
+            Assert.Equal("placeNotFound", missing.Error());
+        }
+    }
+
+    [Fact]
+    public async Task AllocatingTakesARealTagUidOnceAndRefusesAnythingElse()
+    {
+        Assert.Equal(401, (await App.Send(HttpMethod.Post, "/v1/dev/stands")).Code);
+        Assert.Equal("businessNotFound", (await AsOwner("owner-alloc-none", HttpMethod.Post, "/v1/dev/stands")).Error());
+
+        await App.BusinessWithProgram("owner-alloc");
+        Assert.Matches("^dev-[0-9a-f]{12}$", await Allocate("owner-alloc"));
+        var uid = Convert.ToHexString(Guid.NewGuid().ToByteArray()[..7]);
+        var real = await App.Partner("owner-alloc", HttpMethod.Post, "/v1/dev/stands", new { tagUid = uid.ToLowerInvariant() });
+        Assert.Equal(201, real.Code);
+        JsonAssert.Equal(new { tagUid = uid }, real.Json);
+        var again = await App.Partner("owner-alloc", HttpMethod.Post, "/v1/dev/stands", new { tagUid = uid });
+        Assert.Equal(409, again.Code);
+        JsonAssert.Equal(new { error = "standTaken", message = "That tag is already allocated to a business." }, again.Json);
+        foreach (var bad in new object?[] { "ABC", uid + "0", "Z" + uid[1..], 42, null })
+        {
+            var refused = await App.Partner("owner-alloc", HttpMethod.Post, "/v1/dev/stands", new { tagUid = bad });
+            Assert.Equal(400, refused.Code);
+            Assert.Equal("invalidTagUid", refused.Error());
+        }
+        // Allocated stands aren't listed until the owner links them.
+        Assert.Equal(0, (await AsOwner("owner-alloc", HttpMethod.Get, "/v1/partner/stands")).Json.GetProperty("stands").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task TouchNeedsAnOpenPairingWindowAndAnOwnerToken()
+    {
+        await App.BusinessWithProgram("owner-touch");
+        var closed = await AsOwner("owner-touch", HttpMethod.Post, "/v1/dev/stands/touch");
+        Assert.Equal(409, closed.Code);
+        JsonAssert.Equal(new { error = "pairingClosed", message = "Start linking a stand first." }, closed.Json);
+        Assert.Equal(401, (await App.Send(HttpMethod.Post, "/v1/dev/stands/touch")).Code);
+
+        await AsOwner("owner-touch", HttpMethod.Post, "/v1/partner/stands/pairing");
+        var touched = (await AsOwner("owner-touch", HttpMethod.Post, "/v1/dev/stands/touch")).Json;
+        var stand = Assert.Single(touched.GetProperty("stands").EnumerateArray());
+        Assert.Equal(("Counter stand", "active"), (stand.GetProperty("label").GetString(), stand.GetProperty("status").GetString()));
+        Assert.Equal(JsonValueKind.Null, touched.GetProperty("pairing").ValueKind);
+    }
+
+    [Fact]
+    public async Task DevRoutesDontExistUnlessAuthModeIsDev()
+    {
+        await using var live = await TestApp.Start(web.Db.Pool, null, settings: new Dictionary<string, string?>
+        {
+            ["Auth:Mode"] = "live",
+            ["Auth:Issuer"] = "https://api.joeyy.example",
+            ["Auth:SigningKey"] = Joeyy.Api.Auth.TokenSigner.GeneratePrivateRsaJwkJson("live-dev-routes"),
+        });
+        await live.BusinessWithProgram("owner-live");
+        foreach (var path in new[] { "/v1/dev/stands", "/v1/dev/stands/touch", "/v1/dev/taps/dev-anything", $"/v1/dev/places/{Guid.NewGuid()}/tap" })
+        {
+            var reply = await live.Partner("owner-live", HttpMethod.Post, path);
+            Assert.Equal(404, reply.Code);
+            Assert.Equal("notFound", reply.Error());
+        }
     }
 }

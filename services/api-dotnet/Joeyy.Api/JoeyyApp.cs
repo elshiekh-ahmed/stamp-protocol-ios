@@ -1,4 +1,5 @@
 using Joeyy.Api.Auth;
+using Joeyy.Api.Dev;
 using Joeyy.Api.Identity;
 using Joeyy.Api.Images;
 using Joeyy.Api.Infrastructure;
@@ -8,6 +9,7 @@ using Joeyy.Api.Places;
 using Joeyy.Api.SignIn;
 using Joeyy.Api.Web;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
 using Npgsql;
 
 namespace Joeyy.Api;
@@ -94,6 +96,8 @@ public static class JoeyyApp
         app.MapJoeyySignIn();
         app.MapPartner(pool, images, web?.Wallet);
         app.MapPlaces(pool, images);
+        // Development only: the routes don't exist unless AUTH_MODE=dev, which production refuses.
+        if (IsDevMode(app.Services)) app.MapDev(pool);
         if (images is LocalImageStore local) local.Map(app);
         if (native is not null) app.MapNative(native);
         if (web is not null)
@@ -108,5 +112,15 @@ public static class JoeyyApp
 
         app.MapFallback(() => Json.Send(new { error = "notFound", message = "No such route." }, 404));
         return app;
+    }
+
+    /// <summary>
+    /// Whether AUTH_MODE is dev. Settings that fail their checks count as not dev: the server then refuses to start
+    /// and lists every bad setting at once, which reading the checked settings here would cut short at the first.
+    /// </summary>
+    private static bool IsDevMode(IServiceProvider services)
+    {
+        try { return services.GetRequiredService<IOptions<AuthConfig>>().Value.IsDev; }
+        catch (OptionsValidationException) { return false; }
     }
 }

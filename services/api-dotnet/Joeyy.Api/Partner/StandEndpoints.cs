@@ -23,7 +23,7 @@ public static class StandEndpoints
     private static ApiError StandNotFound() => new(404, "standNotFound", "This stand isn't linked to your business.");
 
     /// <summary><c>{ stands, pairing }</c>, the answer to every stand route. Allocated (unlinked) stands aren't listed.</summary>
-    private static async Task<object> StandsJson(NpgsqlConnection db, Guid businessId, DateTimeOffset now)
+    internal static async Task<object> StandsJson(NpgsqlConnection db, Guid businessId, DateTimeOffset now)
     {
         var rows = await db.QueryAll(
             """

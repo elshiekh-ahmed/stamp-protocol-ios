@@ -80,6 +80,7 @@ Activity never names or identifies a customer.
 | POST | `/v1/dev/stands` | Partner token. Allocates a new stand to the owner's business; answers `{ tagUid }` |
 | POST | `/v1/dev/stands/touch` | Partner token. Stands in for the owner's phone touching a new stand while pairing is open: allocates and activates one |
 | POST | `/v1/dev/taps/{tagUid}` | No token. Answers `{ next: "/t?picc=<tagUid>.<counter>&cmac=dev" }` with a counter newer than any seen, like the demo's "Add a stamp" |
+| POST | `/v1/dev/places/{businessId}/tap` | No token. The same kind of link for the place's first working stand, so any place can be tested by its ID |
 
 ## Work split
 

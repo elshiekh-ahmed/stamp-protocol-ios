@@ -23,6 +23,7 @@ don't notice which one is running.
 | Business owner routes (`/v1/partner/*`: business, logo, images, card versions, dashboard, notifications) | `src/routes/partner.ts`, `src/validation.ts` | `Partner/PartnerEndpoints.cs`, `PartnerValidation.cs` |
 | Stands and activity (`/v1/partner/stands`, `/v1/partner/activity`) | `src/routes/stands.ts` | `Partner/StandEndpoints.cs` |
 | Places (`/v1/places`) | `src/routes/places.ts` | `Places/PlacesEndpoints.cs` |
+| Development stand tools (`/v1/dev/*`, only when `AUTH_MODE=dev`) | `src/routes/dev.ts` | `Dev/DevEndpoints.cs` |
 | Image processing, storage, cleanup | `src/images.ts`, `src/imageCleanup.ts` | `Images/` |
 
 **Started:** sign-in with Apple, Google and email codes (`/v1/auth/apple`, `/google`, `/email/start`, `/email/verify`,
@@ -31,7 +32,7 @@ public JWKS (`GET /.well-known/jwks.json`) and Bearer verification (`Auth/`). In
 repo reuses `services/api/.dev/signing-key.json` so dev tokens survive restarts and match tokens from Node's
 `npm run token`.
 
-**Not ported (still Node only):** phone codes (`/v1/auth/phone/*` and `/v1/web/phone/*` answer `503 signInUnavailable`; phone is off in Azure today) and `/v1/dev/*` (local stand tools, not sign-in). The website has no Apple/Google sign-in on either backend. The iPhone app and business website still send email codes to Node until they are pointed here.
+**Not ported (still Node only):** phone codes (`/v1/auth/phone/*` and `/v1/web/phone/*` answer `503 signInUnavailable`; phone is off in Azure today). The website has no Apple/Google sign-in on either backend. The iPhone app and business website still send email codes to Node until they are pointed here.
 
 ## Business owners and places (`Partner/`, `Places/`)
 

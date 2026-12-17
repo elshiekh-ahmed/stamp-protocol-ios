@@ -137,7 +137,7 @@ public sealed class WebTaps(NpgsqlDataSource pool, WebSessions sessions, bool cl
         db.QueryFirst("SELECT id, name, location FROM businesses WHERE id = $1", row => new WebBusiness(row.GetGuid(0), row.GetString(1), row.GetString(2)), id);
 
     /// <summary>"Counter stand" for the first stand, then "Stand 2", "Stand 3"…</summary>
-    private static async Task<string> NextStandLabel(NpgsqlConnection db, Guid businessId)
+    internal static async Task<string> NextStandLabel(NpgsqlConnection db, Guid businessId)
     {
         var count = await db.QueryFirst(
             "SELECT COUNT(*)::int FROM readers WHERE business_id = $1 AND kind = 'stand' AND status <> 'allocated'", row => row.GetInt32(0), businessId);
@@ -145,5 +145,5 @@ public sealed class WebTaps(NpgsqlDataSource pool, WebSessions sessions, bool cl
     }
 
     /// <summary>readers.credential_hash is required and unique; a stand has no credential, so it hashes its tag.</summary>
-    private static string StandCredentialHash(string tagUid) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"tag:{tagUid}")));
+    internal static string StandCredentialHash(string tagUid) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"tag:{tagUid}")));
 }
