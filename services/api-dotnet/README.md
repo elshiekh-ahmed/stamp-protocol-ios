@@ -32,7 +32,7 @@ public JWKS (`GET /.well-known/jwks.json`) and Bearer verification (`Auth/`). In
 repo reuses `services/api/.dev/signing-key.json` so dev tokens survive restarts and match tokens from Node's
 `npm run token`.
 
-**Not ported (still Node only):** phone codes (`/v1/auth/phone/*` and `/v1/web/phone/*` answer `503 signInUnavailable`; phone is off in Azure today). The website has no Apple/Google sign-in on either backend. The iPhone app and business website still send email codes to Node until they are pointed here.
+**Not ported (still Node only):** phone codes (`/v1/auth/phone/*` and `/v1/web/phone/*` answer `503 signInUnavailable`; phone is off in Azure today). Sign in with Apple on the website exists only here (below); Google on the website isn't built. The test website (diner and business side) and the dev iPhone app's sign-in now use this API; the dev iPhone app's other calls still go to Node.
 
 ## Business owners and places (`Partner/`, `Places/`)
 
