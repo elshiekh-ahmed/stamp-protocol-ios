@@ -66,7 +66,7 @@ Needs other people, in this order:
 | 3 | Whoever controls DNS for `thejoeyy.site` | Add the records for `api`, `api-dev` and the email domain (Azure shows them) |
 | 4 | ~~The team member porting sign-in to ASP.NET~~ | Done (#48, #49): prod runs one backend app |
 | 5 | Team, then Google | Create a prod Google iOS client for `com.joeyy.customer` and submit the consent screen for review |
-| 6 | Team | ~~`ENV_NAME=prod infra/owner-setup.sh` and the database setup (`infra/prod-database-setup.sh`, `infra/prod-migrate.sh --apply`)~~ done 2026-12-15 from Azure Cloud Shell. Prod secrets (`infra/prod-secrets.sh`) and the GitHub `production` environment done 2026-12-16. Still to do: the first prod deploy |
+| 6 | Team | ~~`ENV_NAME=prod infra/owner-setup.sh` and the database setup (`infra/prod-database-setup.sh`, `infra/prod-migrate.sh --apply`)~~ done 2026-12-15 from Azure Cloud Shell. Prod secrets (`infra/prod-secrets.sh`) and the GitHub `production` environment done 2026-12-16. First prod deploy done 2026-12-16: `https://joeyy-prod-api.happycliff-ae4137c0.westus.azurecontainerapps.io` (production mode, email sign-in, empty database) |
 
 Before the first real customer (the next phase):
 - **Cards and stamps live on the server.** Today the customer's cards and the business side are stored only on the
