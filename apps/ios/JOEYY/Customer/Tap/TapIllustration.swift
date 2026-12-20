@@ -1,45 +1,83 @@
 import SwiftUI
 
+/// The Tap tab's hero: a chunky loyalty card with stamps filling in, and a pulsing tap badge. It floats gently;
+/// with Reduce Motion it stands still.
 struct TapIllustration: View {
     @Environment(\.appAccent) private var accent
+    @Environment(\.reduceCardMotion) private var reduceMotion
+    @State private var floating = false
+    @State private var pulsing = false
 
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
-            RoundedRectangle(cornerRadius: 12)
+            // The card behind, peeking out.
+            RoundedRectangle(cornerRadius: 22)
                 .fill(accent.surfaceColor)
-                .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Color.rule, lineWidth: 0.75) }
-                .frame(width: 108, height: 82)
-                .rotationEffect(.degrees(7))
-                .offset(x: 4, y: -7)
+                .overlay { RoundedRectangle(cornerRadius: 22).strokeBorder(Color.rule, lineWidth: 2) }
+                .frame(width: 210, height: 134)
+                .rotationEffect(.degrees(8))
+                .offset(x: 10, y: -16)
 
-            VStack(alignment: .leading, spacing: 17) {
-                Text("JOEYY").font(.caption.weight(.semibold)).tracking(1.2)
-                HStack(spacing: 9) {
-                    ForEach(0..<4) { index in
-                        Circle()
-                            .fill(index < 2 ? Color.paper : accent.surfaceColor)
-                            .overlay { Circle().strokeBorder(accent.color.opacity(0.5), lineWidth: 0.75) }
-                            .frame(width: 15, height: 15)
+            card
+                .rotationEffect(.degrees(-6))
+                .offset(y: floating ? -6 : 0)
+
+            badge
+                .offset(x: 18, y: 22)
+        }
+        .frame(width: 250, height: 190)
+        .accessibilityHidden(true)
+        .onAppear {
+            guard !reduceMotion else { return }
+            withAnimation(.easeInOut(duration: 1.8).repeatForever(autoreverses: true)) { floating = true }
+            withAnimation(.easeOut(duration: 1.6).repeatForever(autoreverses: false)) { pulsing = true }
+        }
+    }
+
+    private var card: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            HStack {
+                Text("JOEYY").font(.system(.headline, design: .rounded).weight(.black)).tracking(0.5)
+                Spacer()
+                Image(systemName: "cup.and.heat.waves.fill").font(.title3)
+            }
+            HStack(spacing: 10) {
+                ForEach(0..<5) { index in
+                    ZStack {
+                        Circle().fill(index < 3 ? accent.solidColor : Color.paper)
+                        if index < 3 {
+                            Image(systemName: "checkmark").font(.caption.weight(.black)).foregroundStyle(accent.onSolidColor)
+                        } else {
+                            Circle().strokeBorder(Color.rule, style: StrokeStyle(lineWidth: 2, dash: [4, 3]))
+                        }
                     }
+                    .frame(width: 28, height: 28)
                 }
             }
-            .foregroundStyle(accent.color)
-            .padding(14)
-            .frame(width: 112, height: 86)
-            .background(Color.surface, in: .rect(cornerRadius: 12))
-            .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Color.rule, lineWidth: 0.75) }
-            .shadow(color: .black.opacity(0.08), radius: 8, x: 0, y: 5)
-            .rotationEffect(.degrees(-8))
-
-            Image(systemName: "wave.3.right")
-                .font(.title3.weight(.medium))
-                .foregroundStyle(accent.onSolidColor)
-                .frame(width: 40, height: 40)
-                .background(accent.solidColor, in: Circle())
-                .overlay { Circle().strokeBorder(Color.paper, lineWidth: 3) }
-                .offset(x: 7, y: 14)
         }
-        .frame(width: 126, height: 118)
-        .accessibilityHidden(true)
+        .foregroundStyle(accent.color)
+        .padding(20)
+        .frame(width: 214, height: 138, alignment: .leading)
+        .chunkySurface()
     }
+
+    private var badge: some View {
+        ZStack {
+            Circle()
+                .stroke(accent.solidColor.opacity(pulsing ? 0 : 0.5), lineWidth: 3)
+                .frame(width: 64, height: 64)
+                .scaleEffect(pulsing ? 1.7 : 1)
+            Image(systemName: "wave.3.right")
+                .font(.title2.weight(.heavy))
+                .foregroundStyle(accent.onSolidColor)
+                .frame(width: 64, height: 64)
+                .background(accent.solidColor, in: Circle())
+                .background(accent.lipColor, in: Circle().offset(y: 4))
+                .overlay { Circle().strokeBorder(Color.paper, lineWidth: 4) }
+        }
+    }
+}
+
+#Preview {
+    TapIllustration().padding(40).background { AppBackground() }
 }

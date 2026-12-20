@@ -32,7 +32,7 @@ struct TapSignInForm: View {
             }
 
             VStack(alignment: .leading, spacing: 6) {
-                Text("Username").font(.footnote).foregroundStyle(Color.muted)
+                Text("Username").font(.footnote.weight(.bold)).foregroundStyle(Color.muted)
                 TextField("Username", text: $username,
                           prompt: Text("e.g. joeyy").foregroundStyle(Color.muted))
                     .textContentType(.username)
@@ -44,14 +44,14 @@ struct TapSignInForm: View {
                     .accessibilityIdentifier("tap.username")
             }
             .padding(14)
-            .background(Color.paper, in: .rect(cornerRadius: 10))
+            .background(Color.paper, in: .rect(cornerRadius: 14))
             .overlay {
-                RoundedRectangle(cornerRadius: 10)
-                    .strokeBorder(focusedField == .username ? accent.color : Color.rule, lineWidth: 1)
+                RoundedRectangle(cornerRadius: 14)
+                    .strokeBorder(focusedField == .username ? accent.color : Color.rule, lineWidth: 2)
             }
 
             VStack(alignment: .leading, spacing: 6) {
-                Text("Password").font(.footnote).foregroundStyle(Color.muted)
+                Text("Password").font(.footnote.weight(.bold)).foregroundStyle(Color.muted)
                 SecureField("Password", text: $password,
                             prompt: Text(typeSize.isAccessibilitySize ? "Password" : "12-128 characters")
                                 .foregroundStyle(Color.muted))
@@ -62,10 +62,10 @@ struct TapSignInForm: View {
                     .accessibilityIdentifier("tap.password")
             }
             .padding(14)
-            .background(Color.paper, in: .rect(cornerRadius: 10))
+            .background(Color.paper, in: .rect(cornerRadius: 14))
             .overlay {
-                RoundedRectangle(cornerRadius: 10)
-                    .strokeBorder(focusedField == .password ? accent.color : Color.rule, lineWidth: 1)
+                RoundedRectangle(cornerRadius: 14)
+                    .strokeBorder(focusedField == .password ? accent.color : Color.rule, lineWidth: 2)
             }
 
             if createAccount {
