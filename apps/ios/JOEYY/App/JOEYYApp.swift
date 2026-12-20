@@ -98,6 +98,8 @@ struct JOEYYApp: App {
                 .defaultAppStorage(defaults)
                 .environment(\.appAccent, AppAccent(rawValue: accent) ?? .orange)
                 .tint((AppAccent(rawValue: accent) ?? .orange).color)
+                // SF Rounded everywhere (DESIGN.md). A cafe's own card still uses its chosen font.
+                .fontDesign(.rounded)
                 .environment(
                     \.simulatingReducedMotion,
                     ProcessInfo.processInfo.arguments.contains("-ui-testing") &&

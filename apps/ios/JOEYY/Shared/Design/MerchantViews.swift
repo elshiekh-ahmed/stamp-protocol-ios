@@ -198,7 +198,7 @@ struct WalletPlaceTile: View {
                 .frame(width: 64, height: 64)
                 .clipShape(RoundedRectangle(cornerRadius: 8))
             VStack(alignment: .leading, spacing: 7) {
-                Text(place.name).font(.system(.headline, design: theme.fontDesign))
+                Text(place.name).font(.system(.headline, design: theme.fontDesign)).fontDesign(theme.fontDesign)
                 Text(place.neighborhood).font(.caption)
                 Text("\(stamps) of \(place.requiredPunches) punches")
                     .font(.subheadline.monospacedDigit())
@@ -589,7 +589,7 @@ private struct DiscoveryTile: View {
         VStack(alignment: .leading, spacing: 10) {
             Text(place.name)
                 .font(.system(typeSize.isAccessibilitySize ? .headline : .title,
-                              design: theme.fontDesign).weight(.semibold))
+                              design: theme.fontDesign).weight(.semibold)).fontDesign(theme.fontDesign)
             Text(place.neighborhood).font(.caption)
             Text("\(place.requiredPunches) stamps / \(place.rewardDescription)")
                 .font(.subheadline)
@@ -628,7 +628,7 @@ struct StackPlaceTile: View {
                 }
                 VStack(alignment: .leading, spacing: 8) {
                     Text(place.name)
-                        .font(.system(compact ? .headline : .title2, design: theme.fontDesign).weight(.medium))
+                        .font(.system(compact ? .headline : .title2, design: theme.fontDesign).weight(.medium)).fontDesign(theme.fontDesign)
                     if !compact { Text(place.neighborhood).font(.caption) }
                     Text(discovery
                          ? "\(place.requiredPunches) stamps / \(place.rewardDescription)\(isAdded ? " / Added" : "")"
@@ -643,6 +643,7 @@ struct StackPlaceTile: View {
             .padding(.bottom, compact ? 16 : 0)
             .frame(maxWidth: .infinity, alignment: .leading)
             .foregroundStyle(theme.ink)
+            .fontDesign(theme.fontDesign)
             if !compact {
                 MerchantCover(place: place, canRetry: false, poster: discovery)
                     .frame(height: theme.stackCoverHeight)
