@@ -132,6 +132,7 @@ struct RootView: View {
     @AppStorage("experience") private var experience = Experience.customer
     @State private var setupEntry: SetupEntry?
     @State private var homeEntry = UUID()
+    @State private var showingMotionLab = false
 
     var body: some View {
         Group {
@@ -169,6 +170,7 @@ struct RootView: View {
                index + 1 < arguments.count {
                 tab = AppTab(name: arguments[index + 1]) ?? tab
             }
+            if arguments.contains("-ui-testing") && arguments.contains("-motion-lab") { showingMotionLab = true }
             #endif
             openTapTab()
             if experience == .customer && !hasCompletedSetup
@@ -192,6 +194,9 @@ struct RootView: View {
                 onClose: entry == .replay ? { setupEntry = nil } : nil
             )
         }
+        #if JOEYY_DEV
+        .fullScreenCover(isPresented: $showingMotionLab) { MotionLabView() }
+        #endif
         .safeAreaInset(edge: .top, spacing: 0) {
             if let error = store.storageError ?? branding.storageError ?? (experience == .business ? business.storageError : nil) {
                 Text(error)

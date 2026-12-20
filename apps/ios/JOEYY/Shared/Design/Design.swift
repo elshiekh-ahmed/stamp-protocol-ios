@@ -432,6 +432,12 @@ struct PunchCard: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(MerchantBrandingStore.self) private var branding
     @ScaledMetric(relativeTo: .body) private var diameter: CGFloat = 44
+    /// The slot just punched, and counters that replay the punch, the thunk and the full-card party.
+    @State private var punched: Int?
+    @State private var punchTrigger = 0
+    @State private var impactTick = 0
+    @State private var celebrateTrigger = 0
+    @State private var celebrating = false
 
     private var theme: MerchantTheme { themeOverride ?? branding.theme(for: place) }
     private var allowsMotion: Bool { !reduceMotion && theme.allowsMotion }
@@ -456,6 +462,7 @@ struct PunchCard: View {
                 spacing: compact ? 12 : 22
             ) {
                 ForEach(0..<requiredPunches, id: \.self) { index in
+                    let animatePunch = allowsMotion && !compact && index == punched
                     ZStack {
                         if index < stamps {
                             PunchHole(seed: index)
@@ -466,44 +473,56 @@ struct PunchCard: View {
                             PunchHole(seed: index)
                                 .fill(.black)
                                 .blendMode(.destinationOut)
-                                .transition(
-                                    allowsMotion
-                                        ? .scale(scale: 0.02).combined(with: .opacity) : .opacity
-                                )
+                                .transition(.opacity)
                         } else {
                             Circle()
-                                .strokeBorder(theme.ink, lineWidth: 1)
+                                .strokeBorder(theme.ink, lineWidth: compact ? 1 : 2)
                             if index == requiredPunches - 1 {
-                                Circle().strokeBorder(theme.ink, lineWidth: 1)
-                                    .padding(compact ? 3 : 4)
+                                // The last slot is the reward.
+                                Image(systemName: "gift.fill")
+                                    .font(.system(size: compact ? 10 : 18, weight: .bold))
+                                    .foregroundStyle(theme.ink)
+                            } else {
+                                Text("\(index + 1)")
+                                    .font(.system(size: compact ? 10 : 16, weight: .bold, design: .rounded)).fontDesign(.rounded)
+                                    .foregroundStyle(theme.ink)
+                                    .background(theme.paper)
                             }
-                            Text("\(index + 1)")
-                                .font(.system(size: compact ? 10 : 16, weight: .semibold, design: .monospaced)).fontDesign(.monospaced)
-                                .foregroundStyle(theme.ink)
-                                .background(theme.paper)
                         }
                     }
                     .frame(width: compact ? 24 : min(diameter, 54), height: compact ? 24 : min(diameter, 54))
+                    // The hole pops open just as the punch hits, overshoots a little and settles.
+                    .keyframeAnimator(initialValue: 1.0, trigger: punchTrigger) { slot, scale in
+                        slot.scaleEffect(animatePunch ? scale : 1)
+                    } keyframes: { _ in
+                        MoveKeyframe(0.0)
+                        LinearKeyframe(0.0, duration: PunchTiming.impact)
+                        SpringKeyframe(1.3, duration: 0.1, spring: .snappy)
+                        SpringKeyframe(1.0, duration: 0.4, spring: .bouncy(extraBounce: 0.2))
+                    }
                     .rotationEffect(.degrees(index < stamps ? Double((index * 7) % 5) - 2 : 0))
                     .offset(y: index < stamps ? CGFloat(index % 3 - 1) * 1.5 : 0)
-                    .animation(allowsMotion ? .easeIn(duration: 0.12).delay(0.14) : nil, value: stamps)
                     .overlay {
-                        if !compact {
-                            PunchTool()
+                        // Always in place (just invisible), so the animators already exist when the trigger
+                        // changes; one created at that moment would never see the change and stay still.
+                        if allowsMotion && !compact {
+                            PunchBurst(trigger: punchTrigger, paper: theme.paper, ink: theme.ink)
+                                .opacity(animatePunch ? 1 : 0)
+                            PunchTool(ink: theme.ink)
                                 .frame(width: 42, height: 94)
-                                .phaseAnimator([0, 1, 2, 3], trigger: stamps) { tool, phase in
+                                .keyframeAnimator(initialValue: PunchToolPose(), trigger: punchTrigger) { tool, pose in
                                     tool
-                                        .rotationEffect(.degrees(phase == 1 ? -18 : -8), anchor: .bottom)
-                                        .offset(x: 8, y: phase == 1 ? -62 : -26)
-                                        .opacity(allowsMotion && index == stamps - 1 && (phase == 1 || phase == 2) ? 1 : 0)
-                                        .scaleEffect(y: phase == 2 ? 0.8 : 1, anchor: .bottom)
-                                } animation: { phase in
-                                    allowsMotion ? .easeInOut(duration: phase == 2 ? 0.12 : 0.18) : nil
+                                        .scaleEffect(y: pose.squash, anchor: .bottom)
+                                        .rotationEffect(.degrees(pose.rotation), anchor: .bottom)
+                                        .offset(x: 8, y: pose.y)
+                                        .opacity(animatePunch ? pose.opacity : 0)
+                                } keyframes: { _ in
+                                    PunchToolPose.keyframes
                                 }
                                 .allowsHitTesting(false)
-                                .accessibilityHidden(true)
                         }
                     }
+                    .zIndex(animatePunch ? 1 : 0)
                     .accessibilityHidden(true)
                 }
             }
@@ -511,6 +530,20 @@ struct PunchCard: View {
             .accessibilityLabel("\(stamps) of \(requiredPunches) stamps")
             .accessibilityValue(stamps == requiredPunches ? "Complete" : "Collecting")
             .accessibilityIdentifier("card.progress")
+        }
+        .overlay(alignment: .topTrailing) {
+            if celebrating {
+                Text("Card full! 🎉")
+                    .font(.system(.subheadline, design: .rounded).weight(.black)).fontDesign(.rounded)
+                    .foregroundStyle(theme.paper)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(theme.ink, in: Capsule())
+                    .rotationEffect(.degrees(6))
+                    .offset(x: 8, y: -14)
+                    .transition(.scale(scale: 0.2).combined(with: .opacity))
+                    .accessibilityHidden(true)
+            }
         }
         .foregroundStyle(theme.ink)
         .fontDesign(theme.fontDesign)
@@ -533,41 +566,50 @@ struct PunchCard: View {
         .overlay {
             stock.stroke(theme.ink.opacity(0.22), lineWidth: 0.75)
         }
-        .phaseAnimator([0, 1, 2], trigger: stamps) { card, phase in
+        // The card takes the hit: it dips and squashes under the punch, then springs back.
+        .keyframeAnimator(initialValue: CardHit(), trigger: punchTrigger) { card, hit in
             card
-                .scaleEffect(allowsMotion && phase == 1 ? 0.985 : 1)
-                .rotation3DEffect(
-                    .degrees(allowsMotion && phase == 1 ? -3 : 0),
-                    axis: (x: 1, y: 0.2, z: 0), perspective: 0.35
-                )
-        } animation: { phase in
-            allowsMotion
-                ? (phase == 1 ? .easeIn(duration: 0.08) : .spring(response: 0.32, dampingFraction: 0.65))
-                : nil
+                .scaleEffect(x: allowsMotion ? hit.stretch : 1, y: allowsMotion ? hit.squash : 1)
+                .rotation3DEffect(.degrees(allowsMotion ? hit.tilt : 0), axis: (x: 1, y: 0.2, z: 0), perspective: 0.35)
+                .offset(y: allowsMotion ? hit.dip : 0)
+        } keyframes: { _ in
+            CardHit.keyframes
         }
-    }
-
-    private struct PunchTool: View {
-        var body: some View {
-            ZStack(alignment: .bottom) {
-                RoundedRectangle(cornerRadius: 9)
-                    .fill(LinearGradient(
-                        colors: [.gray, .white, .gray],
-                        startPoint: .leading, endPoint: .trailing
-                    ))
-                    .frame(width: 30, height: 38)
-                Capsule()
-                    .fill(Color(white: 0.2).gradient)
-                    .frame(width: 18, height: 78)
-                    .rotationEffect(.degrees(-12), anchor: .bottom)
-                    .offset(y: -14)
-                Circle()
-                    .fill(Color(white: 0.65).gradient)
-                    .frame(width: 12, height: 12)
-                    .overlay(Circle().stroke(.black.opacity(0.5)))
-                    .offset(y: -20)
+        // A full card jumps for joy and bursts into confetti.
+        .keyframeAnimator(initialValue: 0.0, trigger: celebrateTrigger) { card, jump in
+            card.offset(y: allowsMotion ? jump : 0)
+        } keyframes: { _ in
+            MoveKeyframe(0.0)
+            SpringKeyframe(-16, duration: 0.18, spring: .snappy)
+            SpringKeyframe(0, duration: 0.6, spring: .bouncy(extraBounce: 0.3))
+        }
+        .overlay {
+            if allowsMotion && !compact {
+                ConfettiBurst(trigger: celebrateTrigger, colors: [theme.ink, .orange, .yellow, .pink, .mint, .purple])
+                    .allowsHitTesting(false)
             }
-            .shadow(color: .black.opacity(0.3), radius: 3, x: 2, y: 4)
+        }
+        .sensoryFeedback(.impact(weight: .heavy, intensity: 1), trigger: impactTick)
+        .sensoryFeedback(.success, trigger: celebrateTrigger)
+        .onChange(of: stamps) { old, new in
+            guard new > old else {
+                celebrating = false
+                return
+            }
+            punched = new - 1
+            punchTrigger += 1
+            let full = new == requiredPunches
+            Task { @MainActor in
+                // The vibration lands with the punch, not when the animation starts.
+                try? await Task.sleep(for: .seconds(compact || !allowsMotion ? 0 : PunchTiming.impact))
+                impactTick += 1
+                guard full else { return }
+                try? await Task.sleep(for: .seconds(0.25))
+                celebrateTrigger += 1
+                withAnimation(allowsMotion ? .spring(response: 0.4, dampingFraction: 0.55) : .easeInOut) {
+                    celebrating = true
+                }
+            }
         }
     }
 
