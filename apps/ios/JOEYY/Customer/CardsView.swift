@@ -12,6 +12,7 @@ struct HomeView: View {
     @State private var editingGroup: PlaceGroup?
     @State private var groupPage = 0
     @Environment(\.reduceCardMotion) private var reduceMotion
+    @Namespace private var cardZoom
 
     private var selectedGroup: PlaceGroup? {
         guard case .group(let id) = filter else { return nil }
@@ -129,7 +130,10 @@ struct HomeView: View {
             .scrollDismissesKeyboard(.interactively)
             .background { AppBackground() }
             .toolbarVisibility(.hidden, for: .navigationBar)
-            .navigationDestination(for: Place.self) { PlaceDetailView(place: $0) }
+            .navigationDestination(for: Place.self) {
+                PlaceDetailView(place: $0).navigationTransition(.zoom(sourceID: $0.id, in: cardZoom))
+            }
+            .environment(\.cardZoom, cardZoom)
             .sheet(isPresented: $showingArchive) { MemoriesView() }
             .sheet(isPresented: $showingGroups) { GroupsView() }
             .sheet(isPresented: $choosingGroup) {
@@ -528,6 +532,7 @@ struct MemoriesView: View {
 
 struct SearchView: View {
     @State private var query = ""
+    @Namespace private var cardZoom
 
     private var matches: [Place] { Place.search(query) }
 
@@ -572,7 +577,10 @@ struct SearchView: View {
             .scrollDismissesKeyboard(.interactively)
             .background { AppBackground() }
             .toolbarVisibility(.hidden, for: .navigationBar)
-            .navigationDestination(for: Place.self) { PlaceDetailView(place: $0) }
+            .navigationDestination(for: Place.self) {
+                PlaceDetailView(place: $0).navigationTransition(.zoom(sourceID: $0.id, in: cardZoom))
+            }
+            .environment(\.cardZoom, cardZoom)
         }
     }
 }

@@ -368,7 +368,7 @@ struct PlaceStack: View {
                 .accessibilityAddTraits(selected.contains(place.id) ? .isSelected : [])
                 .accessibilityIdentifier("\(cardPrefix).\(place.id)")
             } else {
-                NavigationLink(value: place) { tile(place, compact: compact, joined: joined) }
+                NavigationLink(value: place) { tile(place, compact: compact, joined: joined).cardZoomSource(place.id) }
             }
         }
         .buttonStyle(CardPressStyle(allowsMotion: branding.theme(for: place).allowsMotion))
@@ -476,6 +476,7 @@ struct DiscoveryGallery: View {
                                 place: place,
                                 isAdded: store.membership(for: place)?.archived == false
                             )
+                            .cardZoomSource(place.id)
                         }
                         .buttonStyle(CardPressStyle(allowsMotion: branding.theme(for: place).allowsMotion))
                         .containerRelativeFrame(.horizontal) { width, _ in
