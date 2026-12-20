@@ -4,48 +4,49 @@ struct TapWelcomeHeader: View {
     let signedIn: Bool
     var prototype = false
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.appAccent) private var accent
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            if typeSize.isAccessibilitySize {
-                VStack(alignment: .leading, spacing: 12) {
-                    context
-                    testMode
-                }
-            } else {
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    context
-                    Spacer(minLength: 0)
-                    testMode
-                }
+        VStack(spacing: 18) {
+            HStack(spacing: 8) {
+                context
+                testMode
             }
-            HStack(alignment: .center, spacing: 12) {
-                PageTitle(text: prototype ? "Read. Verify.\nStamp." : signedIn ? "Your visits" : "Every visit\nadds up.", size: 40)
-                    .accessibilityLabel(prototype ? "Read. Verify. Stamp." : signedIn ? "Your visits" : "Every visit adds up.")
-                    .accessibilityIdentifier("tap.heading")
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                if !signedIn && !typeSize.isAccessibilitySize {
-                    TapIllustration()
-                }
+            if !signedIn && !typeSize.isAccessibilitySize {
+                TapIllustration()
+                    .padding(.vertical, 4)
             }
+            PageTitle(text: prototype ? "Read. Verify.\nStamp." : signedIn ? "Your visits" : "Every visit\nadds up!", size: 40)
+                .multilineTextAlignment(.center)
+                .accessibilityLabel(prototype ? "Read. Verify. Stamp." : signedIn ? "Your visits" : "Every visit adds up!")
+                .accessibilityIdentifier("tap.heading")
 
             Text(prototype ? "Real chip verification on the backend. No customer account needed." : signedIn
                  ? "Your cafe cards, one visit at a time."
-                 : "Scan at the counter. Keep your stamps together.")
-                .font(.subheadline)
+                 : "Tap your phone at the counter and watch your stamps stack up ☕️")
+                .font(.system(.body, design: .rounded).weight(.semibold))
                 .foregroundStyle(Color.muted)
+                .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
         }
+        .frame(maxWidth: .infinity)
     }
 
     private var context: some View {
-        Eyebrow(text: prototype ? "NFC prototype" : "At the counter").foregroundStyle(Color.muted)
+        Eyebrow(text: prototype ? "NFC prototype" : "At the counter")
+            .foregroundStyle(accent.color)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(accent.surfaceColor, in: Capsule())
     }
 
     private var testMode: some View {
-        Label("Test mode", systemImage: "flask")
-            .font(.footnote)
+        Label("Test mode", systemImage: "flask.fill")
+            .font(.system(.caption, design: .rounded).weight(.heavy))
             .foregroundStyle(Color.muted)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(Color.rule, in: Capsule())
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityIdentifier("tap.testMode")
     }
