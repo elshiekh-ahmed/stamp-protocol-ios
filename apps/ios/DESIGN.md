@@ -20,6 +20,11 @@ cheer for it.
   big and tight. Body text regular. Numbers that matter (stamps, counts) are large and bold.
 - **Colour:** saturated and confident. One bright main colour per moment, on a light, clean background. Each cafe's
   own colour is used generously on its card. Grey is for small print only, never for whole screens.
+- **60-30-10:** about 60% calm base (cream and white), 30% the brand orange (titles, main buttons, cafe cards),
+  10% teal. **Teal only ever means "you've earned something"**: rewards, the gift slot, "Card full!", "Ready to
+  claim", reward banners (`RewardBanner`, `Color.reward`, `Color.rewardSurface`). Don't use it for ordinary
+  buttons or decoration, or it stops meaning anything. Everyday text is espresso (`Color.espresso`), not black.
+  Measured on 2026-12-20 across Tap, Home, Redeemed, Search and You: base 65%, orange 22%, teal 8%.
 - **Shapes:** generous corner radius (16–24 pt on cards, fully round on buttons and chips). No hairline borders as
   the main way to separate things; use colour and space.
 - **Chunky buttons:** main buttons are big (at least 52 pt tall), fully rounded, bold rounded text, with a darker

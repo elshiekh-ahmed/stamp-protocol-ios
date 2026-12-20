@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct RedeemedView: View {
+    @Environment(LoyaltyStore.self) private var rewardsStore
     @State private var showingMemories = false
     @State private var collection = CardHistoryCollection.Kind.available
 
@@ -19,6 +20,16 @@ struct RedeemedView: View {
                         Text("Your rewards, collected in one place.")
                             .font(.subheadline)
                             .foregroundStyle(Color.muted)
+                    }
+                    let earned = rewardsStore.redemptions.count
+                    if earned > 0 {
+                        let ready = rewardsStore.redemptions.filter(\.isAvailable).count
+                        RewardBanner(
+                            symbol: "trophy.fill",
+                            title: "You've earned \(earned) \(earned == 1 ? "reward" : "rewards")! 🎉",
+                            detail: ready > 0 ? "\(ready) ready to claim" : "All claimed. On to the next one!",
+                            identifier: "redeemed.summary"
+                        )
                     }
                     Picker("Rewards", selection: $collection) {
                         Text("Available").tag(CardHistoryCollection.Kind.available)

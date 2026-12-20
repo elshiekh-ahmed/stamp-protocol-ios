@@ -15,8 +15,8 @@ struct TapIllustration: View {
         ZStack(alignment: .bottomTrailing) {
             // The card behind, peeking out.
             RoundedRectangle(cornerRadius: 22)
-                .fill(accent.surfaceColor)
-                .overlay { RoundedRectangle(cornerRadius: 22).strokeBorder(Color.rule, lineWidth: 2) }
+                .fill(Color.reward)
+                .overlay { RoundedRectangle(cornerRadius: 22).strokeBorder(Color.rewardLip, lineWidth: 2) }
                 .frame(width: 210, height: 134)
                 .rotationEffect(.degrees(8))
                 .offset(x: 10, y: -16)
@@ -40,6 +40,13 @@ struct TapIllustration: View {
                 .offset(x: 18, y: 22)
         }
         .frame(width: 250, height: 190)
+        // A soft teal spot behind it all, the reward colour. A background, so it never changes the layout.
+        .background {
+            Circle()
+                .fill(Color.rewardSurface)
+                .frame(width: 230, height: 230)
+                .offset(x: -6, y: 4)
+        }
         .accessibilityHidden(true)
         .task(id: reduceMotion) {
             guard !reduceMotion else { return }

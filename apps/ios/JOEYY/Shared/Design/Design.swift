@@ -227,6 +227,77 @@ extension Color {
     /// The third colour (DESIGN.md, 60-30-10), used sparingly and only for rewards and wins.
     static var reward: Color { RewardPalette.current.fill }
     static var onReward: Color { RewardPalette.current.onFill }
+    /// A soft teal for reward panels, with darker teal text and a lip that matches.
+    static let rewardSurface = Color.adaptive(light: 0xD7F0EC, dark: 0x123330)
+    static let rewardInk = Color.adaptive(light: 0x0B5D57, dark: 0x8EE3D7)
+    static let rewardLip = Color.adaptive(light: 0xA8DBD3, dark: 0x0A2522)
+}
+
+/// A teal panel for rewards and good news (DESIGN.md: teal means "you've earned something"). With an action it's a
+/// chunky button that presses down.
+struct RewardBanner: View {
+    let symbol: String
+    let title: String
+    var detail: String? = nil
+    var identifier = ""
+    var action: (() -> Void)? = nil
+
+    var body: some View {
+        if let action {
+            Button(action: action) { content(chevron: true) }
+                .buttonStyle(RewardPress())
+                .accessibilityIdentifier(identifier)
+        } else {
+            content(chevron: false)
+                .chunkyReward(pressed: false)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier(identifier)
+        }
+    }
+
+    private func content(chevron: Bool) -> some View {
+        HStack(spacing: 14) {
+            Image(systemName: symbol)
+                .font(.title3.weight(.black))
+                .foregroundStyle(Color.onReward)
+                .frame(width: 46, height: 46)
+                .background(Color.reward, in: Circle())
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.system(.headline, design: .rounded).weight(.heavy))
+                if let detail {
+                    Text(detail).font(.system(.subheadline, design: .rounded).weight(.semibold)).opacity(0.85)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if chevron {
+                Image(systemName: "chevron.right").font(.headline.weight(.black)).accessibilityHidden(true)
+            }
+        }
+        .foregroundStyle(Color.rewardInk)
+        .padding(16)
+    }
+
+    private struct RewardPress: ButtonStyle {
+        func makeBody(configuration: Configuration) -> some View {
+            configuration.label
+                .chunkyReward(pressed: configuration.isPressed)
+                .animation(Chunky.press, value: configuration.isPressed)
+                .sensoryFeedback(.impact(flexibility: .soft), trigger: configuration.isPressed) { _, now in now }
+        }
+    }
+}
+
+private extension View {
+    func chunkyReward(pressed: Bool) -> some View {
+        self
+            .background(Color.rewardSurface, in: .rect(cornerRadius: Chunky.radius))
+            .overlay { RoundedRectangle(cornerRadius: Chunky.radius).strokeBorder(Color.rewardLip, lineWidth: 2) }
+            .offset(y: pressed ? Chunky.lip : 0)
+            .background(Color.rewardLip, in: .rect(cornerRadius: Chunky.radius))
+            .padding(.bottom, Chunky.lip)
+    }
 }
 
 /// The reward colour options. The dev app can try another with the launch arguments "-palette gold|mint|teal".
