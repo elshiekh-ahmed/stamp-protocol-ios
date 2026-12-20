@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ProfileView: View {
     let onSetup: () -> Void
+    @Environment(LoyaltyStore.self) private var store
     @AppStorage("appearance") private var appearance = "System"
     @AppStorage("accent") private var accent = AppAccent.orange.rawValue
     @AppStorage("rewardReminders") private var rewardReminders = false
@@ -26,6 +27,16 @@ struct ProfileView: View {
                     .padding(.vertical, 12)
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 4, trailing: 0))
+                    let earned = store.redemptions.count
+                    let stamps = store.memberships.reduce(0) { $0 + $1.stamps }
+                    RewardBanner(
+                        symbol: "cup.and.heat.waves.fill",
+                        title: "\(earned) \(earned == 1 ? "treat" : "treats") earned so far",
+                        detail: "\(stamps) stamps on your cards right now",
+                        identifier: "profile.rewards"
+                    )
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 8, trailing: 0))
                 }
 
                 Section {

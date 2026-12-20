@@ -69,6 +69,15 @@ struct HomeView: View {
                         .accessibilityLabel(showingSearch ? "Close search" : "Find your places")
                         .accessibilityIdentifier("home.search")
                     }
+                    let ready = store.redemptions.filter(\.isAvailable).count
+                    if filter == .all && !showingSearch && ready > 0 {
+                        RewardBanner(
+                            symbol: "gift.fill",
+                            title: ready == 1 ? "A free treat is waiting!" : "\(ready) free treats are waiting!",
+                            detail: "Show it at the counter to claim it.",
+                            identifier: "home.rewards"
+                        ) { tab = .redeemed }
+                    }
                     if showingSearch {
                         CollectionSearchField(
                             prompt: filter == .groups ? "Find a group" : "Find your places",
@@ -546,6 +555,8 @@ struct SearchView: View {
                             .font(.subheadline)
                             .foregroundStyle(Color.muted)
                     }
+                    RewardBanner(symbol: "gift.fill", title: "Every card ends in a treat",
+                                 detail: "Collect stamps at any JOEYY cafe.", identifier: "search.rewards")
                     CollectionSearchField(
                         prompt: "Business name or client ID", query: $query, identifier: "search.query"
                     )
