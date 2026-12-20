@@ -97,6 +97,16 @@ To make that permanent, set `apiImageName = 'joeyy-api'` in `dev.bicepparam` and
   (`prod.bicepparam`) has both off and runs `NODE_ENV=production`, and `infra/deploy.sh` refuses a prod that reports
   otherwise. Both environments run `AUTH_MODE=live` with the Key Vault secret `auth-signing-key`; dev's `AUTH_ISSUER`
   matches `joeyy-api-node`, prod's is its own address. See "Sign-in settings" in `services/api-dotnet/README.md`.
+- **Dev's sign-in secrets are copies of Node's.** Dev shares its database with `joeyy-api-node`, so its Key Vault
+  secrets `auth-signing-key` and `sign-in-pepper` must be exactly Node's `auth-signing-key` and `sign-in-hash-pepper`.
+  A different signing key makes each backend refuse the other's sign-ins; a different pepper sends everyone who signs
+  in by email to a new, empty account. Copy them; never generate dev ones (`prod-secrets.sh` is for prod only). The
+  deploy fails while either is missing. To copy one without printing it (needs **Key Vault Secrets Officer**):
+  ```sh
+  value=$(az containerapp secret show -g joeyy-dev-rg -n joeyy-api-node --secret-name sign-in-hash-pepper --query value -o tsv)
+  [ -n "$value" ] && az keyvault secret set --vault-name joeyy-dev-kv-q6nfbh -n sign-in-pepper --value="$value" -o none
+  unset value
+  ```
 - **Wallet passes remember the server address they were created with.** If the address changes later (for example, to a custom domain), set `PUBLIC_BASE_URL` and re-add the passes.
 - **Logs**: `az containerapp logs show -g joeyy-dev-rg -n joeyy-api --container api --tail 50`
 - **Cost**: one always-on, small app (0.75 vCPU) plus a Basic registry. The app stays on because the Wallet update worker must keep running. Key Vault and logs cost only a few cents at this scale. Prod adds about $35-80 a month (its own app, a B1ms PostgreSQL server, logs and storage).
