@@ -635,6 +635,8 @@ struct StackPlaceTile: View {
                          ? "\(place.requiredPunches) stamps / \(place.rewardDescription)\(isAdded ? " / Added" : "")"
                          : stamps == place.requiredPunches ? "Full card" : "\(stamps) of \(place.requiredPunches) punches")
                         .font(.subheadline.monospacedDigit())
+                        .contentTransition(.numericText(value: Double(stamps)))
+                        .animation(.snappy, value: stamps)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
