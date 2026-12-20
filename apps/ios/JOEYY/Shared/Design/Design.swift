@@ -222,6 +222,43 @@ extension Color {
     static let rule = Color.adaptive(light: 0xEBE4DA, dark: 0x34424A)
     /// The thicker bottom edge of chunky panels and plain buttons.
     static let ruleLip = Color.adaptive(light: 0xDDD3C6, dark: 0x2A363D)
+    /// Everyday text: a very dark espresso instead of pure black (and a warm off-white in dark mode).
+    static let espresso = Color.adaptive(light: 0x2B1D14, dark: 0xF6EEE7)
+    /// The third colour (DESIGN.md, 60-30-10), used sparingly and only for rewards and wins.
+    static var reward: Color { RewardPalette.current.fill }
+    static var onReward: Color { RewardPalette.current.onFill }
+}
+
+/// The reward colour options. The dev app can try another with the launch arguments "-palette gold|mint|teal".
+enum RewardPalette: String, CaseIterable {
+    case teal, gold, mint
+
+    static let current: RewardPalette = {
+        #if JOEYY_DEV
+        let arguments = ProcessInfo.processInfo.arguments
+        if let index = arguments.firstIndex(of: "-palette"), index + 1 < arguments.count,
+           let palette = RewardPalette(rawValue: arguments[index + 1]) {
+            return palette
+        }
+        #endif
+        return .teal
+    }()
+
+    var fill: Color {
+        switch self {
+        case .teal: Color(hex: 0x0E7C74)
+        case .gold: Color(hex: 0xF5B800)
+        case .mint: Color(hex: 0x2FCB8F)
+        }
+    }
+
+    var onFill: Color {
+        switch self {
+        case .teal: .white
+        case .gold: Color(hex: 0x3A2A06)
+        case .mint: Color(hex: 0x053B2C)
+        }
+    }
 }
 
 /// How tall the pressable "lip" under chunky buttons and panels is.
@@ -479,9 +516,10 @@ struct PunchCard: View {
                                 .strokeBorder(theme.ink, lineWidth: compact ? 1 : 2)
                             if index == requiredPunches - 1 {
                                 // The last slot is the reward.
+                                Circle().fill(Color.reward)
                                 Image(systemName: "gift.fill")
                                     .font(.system(size: compact ? 10 : 18, weight: .bold))
-                                    .foregroundStyle(theme.ink)
+                                    .foregroundStyle(Color.onReward)
                             } else {
                                 Text("\(index + 1)")
                                     .font(.system(size: compact ? 10 : 16, weight: .bold, design: .rounded)).fontDesign(.rounded)
@@ -535,10 +573,10 @@ struct PunchCard: View {
             if celebrating {
                 Text("Card full! 🎉")
                     .font(.system(.subheadline, design: .rounded).weight(.black)).fontDesign(.rounded)
-                    .foregroundStyle(theme.paper)
+                    .foregroundStyle(Color.onReward)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
-                    .background(theme.ink, in: Capsule())
+                    .background(Color.reward, in: Capsule())
                     .rotationEffect(.degrees(6))
                     .offset(x: 8, y: -14)
                     .transition(.scale(scale: 0.2).combined(with: .opacity))
@@ -585,7 +623,7 @@ struct PunchCard: View {
         }
         .overlay {
             if allowsMotion && !compact {
-                ConfettiBurst(trigger: celebrateTrigger, colors: [theme.ink, .orange, .yellow, .pink, .mint, .purple])
+                ConfettiBurst(trigger: celebrateTrigger, colors: [.reward, theme.ink, .reward, .orange, .yellow, .pink])
                     .allowsHitTesting(false)
             }
         }
