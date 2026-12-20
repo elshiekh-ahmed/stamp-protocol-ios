@@ -20,6 +20,12 @@ struct MotionLabView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background { AppBackground() }
         .task {
+            // "-motion-start N" begins with N stamps already on the card, to reach the full card sooner.
+            let arguments = ProcessInfo.processInfo.arguments
+            if let index = arguments.firstIndex(of: "-motion-start"), index + 1 < arguments.count,
+               let start = Int(arguments[index + 1]) {
+                stamps = min(max(start, 0), place.requiredPunches - 1)
+            }
             try? await Task.sleep(for: .seconds(1.5))
             while !Task.isCancelled {
                 if stamps < place.requiredPunches {

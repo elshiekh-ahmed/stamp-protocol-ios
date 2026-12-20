@@ -70,6 +70,14 @@ struct TapIllustration: View {
                     ZStack {
                         Circle().fill(Color.paper)
                         Circle().strokeBorder(Color.rule, style: StrokeStyle(lineWidth: 2, dash: [4, 3]))
+                        if index == slots - 1 && index >= filled {
+                            // The last slot is the reward.
+                            Circle().fill(Color.reward)
+                                .overlay {
+                                    Image(systemName: "gift.fill").font(.caption.weight(.black))
+                                        .foregroundStyle(Color.onReward)
+                                }
+                        }
                         if index < filled {
                             Circle().fill(accent.solidColor)
                                 .overlay {

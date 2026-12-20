@@ -193,6 +193,15 @@ private struct MemoryStackCover: View {
                     countLabel
                 }
             }
+            if memory.redemption?.isAvailable == true {
+                Label("Ready to claim", systemImage: "gift.fill")
+                    .font(.system(.caption, design: .rounded).weight(.heavy)).fontDesign(.rounded)
+                    .foregroundStyle(Color.onReward)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(Color.reward, in: Capsule())
+                    .accessibilityHidden(true)
+            }
             if let stamps = memory.stamps, let target = memory.target {
                 PunchCard(place: memory.place, stamps: stamps, compact: true,
                           title: memory.status, reward: memory.reward, target: target)
