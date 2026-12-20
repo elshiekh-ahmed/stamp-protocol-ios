@@ -55,6 +55,9 @@ cheer for it.
 1. **Look before and after.** Run `Tools/screenshots.sh <label>` (from `apps/ios`). It builds the dev app, opens every
    tab in the iPhone simulator with demo data, and saves light and dark screenshots to `.build/screenshots/<label>/`.
    Open the images and judge them honestly against this file. Code that "should" look good doesn't count.
+   For motion, `Tools/motion-video.sh <label>` records the stamp animation (the dev app's motion lab) to
+   `.build/motion/<label>.mov`; `TAB=tap Tools/motion-video.sh <label>` films a tab instead. Check the motion
+   frame by frame, not just the first and last frame. The punch timing lives in `Shared/Design/PunchMotion.swift`.
 2. **One moment at a time.** Change one screen or one moment, look at it, fix it, then commit.
 3. **Commit often**, one small step per commit, so any step can be undone. The tag `og-ui` is the design before this
    work started.
