@@ -163,7 +163,7 @@ enum AppAccent: String, CaseIterable, Identifiable, Sendable {
 
     private var values: (ink: UInt32, darkInk: UInt32, surface: UInt32, darkSurface: UInt32, fill: UInt32, onFill: UInt32) {
         switch self {
-        case .orange: (0xC2410C, 0xFFB07C, 0xFFF1E6, 0x2E211A, 0xEA580C, 0xFFFFFF)
+        case .orange: (0xC2410C, 0xFFB07C, 0xFFF1E6, 0x2E211A, 0xC84A0A, 0xFFFFFF)
         case .yellow: (0x735800, 0xF2D466, 0xFBF5DD, 0x282519, 0xF0CE4E, 0x191B18)
         case .purple: (0x7042A8, 0xC6A7EE, 0xF4EFFA, 0x231E2B, 0x7950B8, 0xFFFFFF)
         case .green: (0x2F6545, 0x9CCFAF, 0xEDF4EE, 0x1B2720, 0x32734D, 0xFFFFFF)
