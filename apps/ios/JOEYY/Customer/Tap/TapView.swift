@@ -165,6 +165,7 @@ struct TapView: View {
             } else {
                 Button("Scan cafe tag", systemImage: "wave.3.right") { Task { await scan() } }
                     .buttonStyle(PrimaryButton())
+                    .symbolEffect(.variableColor.iterative.reversing, isActive: isScanning)
                     .disabled(busy)
             }
             if isScanning {
