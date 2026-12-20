@@ -165,7 +165,7 @@ private struct MemoryStackCover: View {
             ? AnyShape(TicketShape())
             : AnyShape(RoundedRectangle(cornerRadius: 16))
         let name = Text(memory.place.name)
-            .font(.system(.headline, design: theme.fontDesign))
+            .font(.system(.headline, design: theme.fontDesign)).fontDesign(theme.fontDesign)
         let countLabel = Label("\(count)", systemImage: "rectangle.stack")
             .font(.subheadline.monospacedDigit())
             .fixedSize(horizontal: true, vertical: false)

@@ -163,7 +163,7 @@ enum AppAccent: String, CaseIterable, Identifiable, Sendable {
 
     private var values: (ink: UInt32, darkInk: UInt32, surface: UInt32, darkSurface: UInt32, fill: UInt32, onFill: UInt32) {
         switch self {
-        case .orange: (0xA03B00, 0xFFB07C, 0xFFF3E9, 0x28201B, 0xF47B35, 0x191B18)
+        case .orange: (0xC2410C, 0xFFB07C, 0xFFF1E6, 0x2E211A, 0xEA580C, 0xFFFFFF)
         case .yellow: (0x735800, 0xF2D466, 0xFBF5DD, 0x282519, 0xF0CE4E, 0x191B18)
         case .purple: (0x7042A8, 0xC6A7EE, 0xF4EFFA, 0x231E2B, 0x7950B8, 0xFFFFFF)
         case .green: (0x2F6545, 0x9CCFAF, 0xEDF4EE, 0x1B2720, 0x32734D, 0xFFFFFF)
@@ -178,6 +178,8 @@ enum AppAccent: String, CaseIterable, Identifiable, Sendable {
     var surfaceColor: Color { .adaptive(light: values.surface, dark: values.darkSurface) }
     var solidColor: Color { Color(hex: values.fill) }
     var onSolidColor: Color { Color(hex: values.onFill) }
+    /// The darker edge under a chunky button, which it presses down onto.
+    var lipColor: Color { Color(hex: values.fill).mix(with: .black, by: 0.25) }
 }
 
 private struct AppAccentKey: EnvironmentKey {
@@ -212,10 +214,19 @@ extension Color {
         })
     }
 
-    static let paper = Color.adaptive(light: 0xF5F5F1, dark: 0x131515)
-    static let surface = Color.adaptive(light: 0xFFFFFF, dark: 0x1C1F1E)
-    static let muted = Color.adaptive(light: 0x585B55, dark: 0xB8BDB8)
-    static let rule = Color.adaptive(light: 0xD8DBD3, dark: 0x3A403B)
+    static let paper = Color.adaptive(light: 0xFFFAF4, dark: 0x131A1E)
+    static let surface = Color.adaptive(light: 0xFFFFFF, dark: 0x1D262B)
+    static let muted = Color.adaptive(light: 0x5F625D, dark: 0xB4BCC0)
+    static let rule = Color.adaptive(light: 0xEBE4DA, dark: 0x34424A)
+    /// The thicker bottom edge of chunky panels and plain buttons.
+    static let ruleLip = Color.adaptive(light: 0xDDD3C6, dark: 0x2A363D)
+}
+
+/// How tall the pressable "lip" under chunky buttons and panels is.
+enum Chunky {
+    static let lip: CGFloat = 4
+    static let radius: CGFloat = 16
+    static let press = Animation.spring(response: 0.18, dampingFraction: 0.6)
 }
 
 struct PageTitle: View {
@@ -229,8 +240,8 @@ struct PageTitle: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: size, weight: .medium))
-            .tracking(-1.1)
+            .font(.system(size: size, weight: .heavy, design: .rounded))
+            .tracking(-0.6)
             .foregroundStyle(.tint)
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityAddTraits(.isHeader)
@@ -241,7 +252,7 @@ struct Eyebrow: View {
     let text: String
     var body: some View {
         Text(text.uppercased())
-            .font(.caption.weight(.medium))
+            .font(.system(.caption, design: .rounded).weight(.heavy))
             .tracking(0.7)
             .fixedSize(horizontal: false, vertical: true)
     }
@@ -250,7 +261,7 @@ struct Eyebrow: View {
 struct BrandMark: View {
     var body: some View {
         Text("JOEYY")
-            .font(.headline.weight(.semibold))
+            .font(.system(.title3, design: .rounded).weight(.black))
             .tracking(-0.5)
             .foregroundStyle(.tint)
             .accessibilityElement(children: .ignore)
@@ -263,24 +274,43 @@ struct PrimaryButton: ButtonStyle {
     @Environment(\.appAccent) private var accent
 
     func makeBody(configuration: Configuration) -> some View {
+        let pressed = configuration.isPressed && isEnabled
         configuration.label
-            .font(.body.weight(.medium))
+            .font(.system(.body, design: .rounded).weight(.heavy))
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, minHeight: 24)
             .padding(.horizontal, 18)
-            .padding(.vertical, 14)
+            .padding(.vertical, 15)
             .foregroundStyle(isEnabled ? accent.onSolidColor : Color.muted)
-            .background {
-                RoundedRectangle(cornerRadius: 12)
-                    .fill(isEnabled ? accent.solidColor : Color.paper)
-            }
-            .overlay {
-                if !isEnabled {
-                    RoundedRectangle(cornerRadius: 12).strokeBorder(Color.rule, lineWidth: 0.75)
-                }
-            }
-            .opacity(configuration.isPressed && isEnabled ? 0.78 : 1)
+            .background(isEnabled ? accent.solidColor : Color.rule, in: .rect(cornerRadius: Chunky.radius))
+            .offset(y: pressed ? Chunky.lip : 0)
+            .background(isEnabled ? accent.lipColor : Color.ruleLip, in: .rect(cornerRadius: Chunky.radius))
+            .padding(.bottom, Chunky.lip)
+            .animation(Chunky.press, value: pressed)
+            .sensoryFeedback(.impact(flexibility: .soft), trigger: pressed) { _, now in now }
+    }
+}
+
+/// The chunky, Duolingo-like look shared by panels and plain buttons: a solid surface, a thin outline and a
+/// thicker bottom edge.
+private struct ChunkySurface: ViewModifier {
+    var pressed = false
+    var fill: Color = .surface
+
+    func body(content: Content) -> some View {
+        content
+            .background(fill, in: .rect(cornerRadius: Chunky.radius))
+            .overlay { RoundedRectangle(cornerRadius: Chunky.radius).strokeBorder(Color.rule, lineWidth: 2) }
+            .offset(y: pressed ? Chunky.lip : 0)
+            .background(Color.ruleLip, in: .rect(cornerRadius: Chunky.radius))
+            .padding(.bottom, Chunky.lip)
+    }
+}
+
+extension View {
+    func chunkySurface(pressed: Bool = false, fill: Color = .surface) -> some View {
+        modifier(ChunkySurface(pressed: pressed, fill: fill))
     }
 }
 
@@ -289,10 +319,10 @@ struct SectionHeading: View {
     var detail: String? = nil
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(title).font(.headline.weight(.medium)).foregroundStyle(.tint)
+            Text(title).font(.system(.title3, design: .rounded).weight(.heavy)).foregroundStyle(.primary)
             Spacer()
             if let detail {
-                Text(detail).font(.caption).foregroundStyle(Color.muted)
+                Text(detail).font(.system(.caption, design: .rounded).weight(.bold)).foregroundStyle(Color.muted)
             }
         }
     }
@@ -307,7 +337,7 @@ private struct NavigationHeading: ViewModifier {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) {
-                    Text(title).font(.headline.weight(.medium)).foregroundStyle(.tint)
+                    Text(title).font(.system(.headline, design: .rounded).weight(.heavy)).foregroundStyle(.tint)
                 }
             }
     }
@@ -324,17 +354,18 @@ struct SecondaryButton: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
+        let pressed = configuration.isPressed && isEnabled
         configuration.label
-            .font(.subheadline)
+            .font(.system(.subheadline, design: .rounded).weight(.heavy))
             .foregroundStyle(isEnabled ? accent.color : Color.muted)
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 12)
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity, minHeight: 44)
-            .background(Color.surface, in: .rect(cornerRadius: 12))
-            .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Color.rule, lineWidth: 0.75) }
-            .opacity(configuration.isPressed && isEnabled ? 0.7 : 1)
+            .chunkySurface(pressed: pressed)
+            .animation(Chunky.press, value: pressed)
+            .sensoryFeedback(.impact(flexibility: .soft, intensity: 0.6), trigger: pressed) { _, now in now }
     }
 }
 
@@ -408,7 +439,7 @@ struct PunchCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: compact ? 16 : 24) {
             if compact {
-                Text(title ?? place.name).font(.system(.headline, design: theme.fontDesign))
+                Text(title ?? place.name).font(.system(.headline, design: theme.fontDesign)).fontDesign(theme.fontDesign)
             }
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
@@ -445,7 +476,7 @@ struct PunchCard: View {
                                     .padding(compact ? 3 : 4)
                             }
                             Text("\(index + 1)")
-                                .font(.system(size: compact ? 10 : 16, weight: .semibold, design: .monospaced))
+                                .font(.system(size: compact ? 10 : 16, weight: .semibold, design: .monospaced)).fontDesign(.monospaced)
                                 .foregroundStyle(theme.ink)
                                 .background(theme.paper)
                         }
@@ -480,6 +511,7 @@ struct PunchCard: View {
             .accessibilityIdentifier("card.progress")
         }
         .foregroundStyle(theme.ink)
+        .fontDesign(theme.fontDesign)
         .padding(compact ? 16 : 24)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
@@ -539,7 +571,7 @@ struct PunchCard: View {
 
     private var rewardTitle: some View {
         Text(reward ?? place.rewardDescription)
-            .font(.system(compact ? .subheadline : .title2, design: theme.fontDesign).weight(.semibold))
+            .font(.system(compact ? .subheadline : .title2, design: theme.fontDesign).weight(.semibold)).fontDesign(theme.fontDesign)
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityIdentifier(rewardIdentifier)
     }
@@ -668,15 +700,15 @@ struct Notice: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: symbol).foregroundStyle(.tint).frame(width: 24)
+            Image(systemName: symbol).symbolVariant(.fill).font(.title3).foregroundStyle(.tint).frame(width: 28)
             VStack(alignment: .leading, spacing: 5) {
-                Text(title).font(.subheadline.weight(.medium)).foregroundStyle(.tint)
+                Text(title).font(.system(.subheadline, design: .rounded).weight(.heavy)).foregroundStyle(.tint)
                 Text(message).font(.footnote).foregroundStyle(Color.muted)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(18)
-        .background(Color.surface, in: RoundedRectangle(cornerRadius: 8))
+        .chunkySurface()
     }
 }
 

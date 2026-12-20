@@ -193,7 +193,7 @@ struct PlaceDetailView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 14))
                 .accessibilityIdentifier("detail.cover")
             Text(place.name)
-                .font(.system(.title, design: theme.fontDesign).weight(.semibold))
+                .font(.system(.title, design: theme.fontDesign).weight(.semibold)).fontDesign(theme.fontDesign)
                 .foregroundStyle(.primary)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)

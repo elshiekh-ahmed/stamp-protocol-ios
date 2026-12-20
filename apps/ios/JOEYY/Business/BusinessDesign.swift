@@ -106,7 +106,7 @@ struct BusinessCardTile: View {
                 .frame(height: theme.stackCoverHeight)
             VStack(alignment: .leading, spacing: 10) {
                 Text(name)
-                    .font(.system(.title2, design: theme.fontDesign).weight(.medium))
+                    .font(.system(.title2, design: theme.fontDesign).weight(.medium)).fontDesign(theme.fontDesign)
                 if !location.isEmpty {
                     Text(location).font(.caption).fixedSize(horizontal: false, vertical: true)
                 }
