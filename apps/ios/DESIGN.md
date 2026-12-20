@@ -1,0 +1,61 @@
+# JOEYY design rules
+
+Read this before changing anything people see in the iOS app. It is the taste of the app, written down, so every
+change pulls in the same direction. When a rule here and a habit disagree, the rule wins.
+
+## Personality: playful, like Duolingo
+
+JOEYY should feel like a game you're winning, not a bank statement. Every coffee is progress, and the app should
+cheer for it.
+
+- **Joyful, not childish.** Bright colours, round shapes and bouncy motion, but the information stays clear.
+- **Celebrate progress.** A stamp, a full card and a reward are moments. They get motion, vibration and a happy line
+  of copy, never just a number changing.
+- **Friendly voice.** Short, warm and a little cheeky: "Nice! 3 more to a free coffee ☕️", not "Stamp added. 3
+  remaining." Never cute in errors: say what went wrong and what to do.
+
+## The look
+
+- **Type:** SF Rounded everywhere (`.fontDesign(.rounded)` on the root view). Headlines heavy (`.bold` / `.heavy`),
+  big and tight. Body text regular. Numbers that matter (stamps, counts) are large and bold.
+- **Colour:** saturated and confident. One bright main colour per moment, on a light, clean background. Each cafe's
+  own colour is used generously on its card. Grey is for small print only, never for whole screens.
+- **Shapes:** generous corner radius (16–24 pt on cards, fully round on buttons and chips). No hairline borders as
+  the main way to separate things; use colour and space.
+- **Chunky buttons:** main buttons are big (at least 52 pt tall), fully rounded, bold rounded text, with a darker
+  "lip" under them (a solid bottom edge, like Duolingo's) that presses down when tapped.
+- **Cards are objects.** A loyalty card looks like a real, collectible card: the cafe's colour, its logo, big stamp
+  slots that fill in. Never a plain list row.
+- **Space:** roomy. 20 pt screen margins, 16 pt between things in a group, 28+ pt between groups.
+- **Icons:** SF Symbols in `.fill` style, often in a coloured round badge, not thin outlines floating alone.
+
+## Motion and feel
+
+- **Springs, not fades.** Default to `.spring(response: 0.35, dampingFraction: 0.7)`. Things pop in, settle and
+  bounce a little.
+- **Every tap does something.** Buttons scale down slightly when pressed. Important actions also vibrate
+  (`.sensoryFeedback`): `.impact` for a press, `.success` for a stamp, a bigger celebration for a full card.
+- **Big moments get a show:** a new stamp lands on the card with a bounce; a full card bursts into confetti; numbers
+  count up (`.contentTransition(.numericText())`).
+- **Respect Reduce Motion.** When it's on, swap bounces and confetti for a simple fade, and keep the vibration. Use
+  `@Environment(\.accessibilityReduceMotion)` (the app also has `simulatingReducedMotion` for tests).
+
+## Never
+
+- Plain grey screens, or white cards on grey with thin borders, as the whole design.
+- Default system buttons for the main action of a screen.
+- "1 of 3" style counters with arrow buttons where a swipe or a scroll would do.
+- A number changing with no motion when it's good news.
+- Breaking accessibility: text still grows with Dynamic Type, contrast stays readable (4.5:1 for body text), every
+  control keeps its label, and VoiceOver order still makes sense. Playful never means unusable.
+- Changing sign-in, server addresses or anything outside the look and feel as part of a design change.
+
+## How to work on the design
+
+1. **Look before and after.** Run `Tools/screenshots.sh <label>` (from `apps/ios`). It builds the dev app, opens every
+   tab in the iPhone simulator with demo data, and saves light and dark screenshots to `.build/screenshots/<label>/`.
+   Open the images and judge them honestly against this file. Code that "should" look good doesn't count.
+2. **One moment at a time.** Change one screen or one moment, look at it, fix it, then commit.
+3. **Commit often**, one small step per commit, so any step can be undone. The tag `og-ui` is the design before this
+   work started.
+4. **Keep the tests passing.** UI tests find things by accessibility identifier, so keep identifiers and labels.
