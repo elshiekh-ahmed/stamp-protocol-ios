@@ -188,6 +188,8 @@ private struct AppAccentKey: EnvironmentKey {
 
 extension EnvironmentValues {
     @Entry var simulatingReducedMotion = false
+    /// Where a tapped card zooms open from (Home and Search set it; see cardZoomSource).
+    @Entry var cardZoom: Namespace.ID? = nil
 
     var reduceCardMotion: Bool { accessibilityReduceMotion || simulatingReducedMotion }
 
@@ -722,4 +724,22 @@ struct PlaceMark: View {
         .frame(width: size, height: size)
         .accessibilityHidden(true)
     }
+}
+
+/// Marks a card as the place its page zooms out of when opened, so the card seems to grow into the page.
+private struct CardZoomSource: ViewModifier {
+    let id: String
+    @Environment(\.cardZoom) private var zoom
+
+    func body(content: Content) -> some View {
+        if let zoom {
+            content.matchedTransitionSource(id: id, in: zoom) { $0.clipShape(RoundedRectangle(cornerRadius: 14)) }
+        } else {
+            content
+        }
+    }
+}
+
+extension View {
+    func cardZoomSource(_ id: String) -> some View { modifier(CardZoomSource(id: id)) }
 }
