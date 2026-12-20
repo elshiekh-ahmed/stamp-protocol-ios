@@ -113,8 +113,10 @@ struct JOEYYApp: App {
     }
 }
 
-enum AppTab: Hashable {
+enum AppTab: String, Hashable, CaseIterable {
     case home, search, redeemed, tap, you
+
+    init?(name: String) { self.init(rawValue: name.lowercased()) }
 }
 
 struct RootView: View {
@@ -158,6 +160,14 @@ struct RootView: View {
         }
         .onChange(of: tapLinks.revision) { openTapTab() }
         .onAppear {
+            #if JOEYY_DEV
+            // Tools/screenshots.sh opens each tab with "-start-tab <name>" to photograph it.
+            let arguments = ProcessInfo.processInfo.arguments
+            if arguments.contains("-ui-testing"), let index = arguments.firstIndex(of: "-start-tab"),
+               index + 1 < arguments.count {
+                tab = AppTab(name: arguments[index + 1]) ?? tab
+            }
+            #endif
             openTapTab()
             if experience == .customer && !hasCompletedSetup
                 && !ProcessInfo.processInfo.arguments.contains("-skip-welcome") {
