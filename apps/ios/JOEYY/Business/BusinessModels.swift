@@ -30,12 +30,12 @@ struct CardPalette: Identifiable, Hashable, Sendable {
 
     static let all: [CardPalette] = [
         CardPalette(name: "Cream", lightPaper: 0xF7EFD9, lightInk: 0x2F241E, darkPaper: 0x2F241E, darkInk: 0xF7EFD9),
-        CardPalette(name: "Apricot", lightPaper: 0xF5A174, lightInk: 0x351B13, darkPaper: 0x5C2C20, darkInk: 0xFFE6D5),
-        CardPalette(name: "Sky", lightPaper: 0xDDE9F2, lightInk: 0x213849, darkPaper: 0x223844, darkInk: 0xDCE8F2),
-        CardPalette(name: "Sand", lightPaper: 0xE8DFC8, lightInk: 0x353E2D, darkPaper: 0x31382D, darkInk: 0xF0E7D2),
-        CardPalette(name: "Honey", lightPaper: 0xF2CB58, lightInk: 0x443015, darkPaper: 0x49391D, darkInk: 0xFFE6A5),
-        CardPalette(name: "Sage", lightPaper: 0xCED9BA, lightInk: 0x283B2B, darkPaper: 0x293D30, darkInk: 0xE0EACF),
-        CardPalette(name: "Lilac", lightPaper: 0xD6C9EC, lightInk: 0x342545, darkPaper: 0x392A49, darkInk: 0xEEDFFB),
+        CardPalette(name: "Apricot", lightPaper: 0xFF8A4C, lightInk: 0x2A1006, darkPaper: 0x7A2E14, darkInk: 0xFFE3D1),
+        CardPalette(name: "Sky", lightPaper: 0x8CCBF7, lightInk: 0x0C2740, darkPaper: 0x1C4A6E, darkInk: 0xDDF0FF),
+        CardPalette(name: "Sand", lightPaper: 0xDDB173, lightInk: 0x2B1B08, darkPaper: 0x5A4126, darkInk: 0xFBEBD0),
+        CardPalette(name: "Honey", lightPaper: 0xFFCB3D, lightInk: 0x3A2805, darkPaper: 0x5E4710, darkInk: 0xFFEBB0),
+        CardPalette(name: "Sage", lightPaper: 0xA6DC8E, lightInk: 0x163018, darkPaper: 0x2D5A2E, darkInk: 0xE2F6D8),
+        CardPalette(name: "Lilac", lightPaper: 0xBDA2F7, lightInk: 0x271646, darkPaper: 0x4A2F7A, darkInk: 0xEFE5FF),
     ]
 
     func matches(_ theme: MerchantTheme) -> Bool {
