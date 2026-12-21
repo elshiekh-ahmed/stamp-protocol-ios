@@ -8,9 +8,9 @@ struct PlaceDetailView: View {
     @Environment(\.reduceCardMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(MerchantBrandingStore.self) private var branding
+    @Environment(HapticsService.self) private var haptics: HapticsService?
     @State private var sheet: DetailSheet?
     @State private var confirmingRedemption = false
-    @State private var stampFeedback = false
     @State private var confirmingArchive = false
     @State private var feedback: String?
     @State private var failure: String?
@@ -95,7 +95,6 @@ struct PlaceDetailView: View {
         }
         .background { AppBackground() }
         .appNavigationTitle("Card")
-        .sensoryFeedback(.impact(weight: .medium), trigger: stampFeedback)
         .toolbarVisibility(.visible, for: .navigationBar)
         .toolbar {
             if active {
@@ -232,7 +231,6 @@ struct PlaceDetailView: View {
                             try withAnimation(reduceMotion || !theme.allowsMotion ? nil : .spring(response: 0.25, dampingFraction: 0.8)) {
                                 try store.addStamp(to: place)
                             }
-                            stampFeedback.toggle()
                         } catch { failure = error.localizedDescription }
                     }
                     .buttonStyle(PrimaryButton())
@@ -246,7 +244,10 @@ struct PlaceDetailView: View {
                     #endif
                 }
             } else {
-                Button(membership == nil ? "Add card" : "Restore card") { store.join(place) }
+                Button(membership == nil ? "Add card" : "Restore card") {
+                    store.join(place)
+                    haptics?.fire(.cardAdded)
+                }
                     .buttonStyle(PrimaryButton())
                     .accessibilityIdentifier("detail.join")
             }

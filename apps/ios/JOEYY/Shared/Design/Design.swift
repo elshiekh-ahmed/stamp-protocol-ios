@@ -284,7 +284,7 @@ struct RewardBanner: View {
             configuration.label
                 .chunkyReward(pressed: configuration.isPressed)
                 .animation(Chunky.press, value: configuration.isPressed)
-                .sensoryFeedback(.impact(flexibility: .soft), trigger: configuration.isPressed) { _, now in now }
+                .sensoryFeedback(.impact(flexibility: .soft), trigger: configuration.isPressed) { _, now in now && Haptic.on }
         }
     }
 }
@@ -398,7 +398,7 @@ struct PrimaryButton: ButtonStyle {
             .background(isEnabled ? accent.lipColor : Color.ruleLip, in: .rect(cornerRadius: Chunky.radius))
             .padding(.bottom, Chunky.lip)
             .animation(Chunky.press, value: pressed)
-            .sensoryFeedback(.impact(flexibility: .soft), trigger: pressed) { _, now in now }
+            .sensoryFeedback(.impact(flexibility: .soft), trigger: pressed) { _, now in now && Haptic.on }
     }
 }
 
@@ -475,7 +475,7 @@ struct SecondaryButton: ButtonStyle {
             .frame(maxWidth: .infinity, minHeight: 44)
             .chunkySurface(pressed: pressed)
             .animation(Chunky.press, value: pressed)
-            .sensoryFeedback(.impact(flexibility: .soft, intensity: 0.6), trigger: pressed) { _, now in now }
+            .sensoryFeedback(.impact(flexibility: .soft, intensity: 0.6), trigger: pressed) { _, now in now && Haptic.on }
     }
 }
 
@@ -539,11 +539,12 @@ struct PunchCard: View {
     @Environment(\.reduceCardMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(MerchantBrandingStore.self) private var branding
+    /// The punch card owns the stamp and full-card vibrations (one owner per moment).
+    @Environment(HapticsService.self) private var haptics: HapticsService?
     @ScaledMetric(relativeTo: .body) private var diameter: CGFloat = 44
     /// The slot just punched, and counters that replay the punch, the thunk and the full-card party.
     @State private var punched: Int?
     @State private var punchTrigger = 0
-    @State private var impactTick = 0
     @State private var celebrateTrigger = 0
     @State private var celebrating = false
 
@@ -698,8 +699,6 @@ struct PunchCard: View {
                     .allowsHitTesting(false)
             }
         }
-        .sensoryFeedback(.impact(weight: .heavy, intensity: 1), trigger: impactTick)
-        .sensoryFeedback(.success, trigger: celebrateTrigger)
         .onChange(of: stamps) { old, new in
             guard new > old else {
                 celebrating = false
@@ -711,10 +710,11 @@ struct PunchCard: View {
             Task { @MainActor in
                 // The vibration lands with the punch, not when the animation starts.
                 try? await Task.sleep(for: .seconds(compact || !allowsMotion ? 0 : PunchTiming.impact))
-                impactTick += 1
+                haptics?.fire(.stamp)
                 guard full else { return }
                 try? await Task.sleep(for: .seconds(0.25))
                 celebrateTrigger += 1
+                haptics?.fire(.cardFull)
                 withAnimation(allowsMotion ? .spring(response: 0.4, dampingFraction: 0.55) : .easeInOut) {
                     celebrating = true
                 }

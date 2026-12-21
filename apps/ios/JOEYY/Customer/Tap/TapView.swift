@@ -3,6 +3,7 @@ import SwiftUI
 struct TapView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(TapLinkInbox.self) private var links
+    @Environment(HapticsService.self) private var haptics: HapticsService?
     @State private var store = TapStore(mode: .configured)
     @State private var scanner = NFCTagScanner()
     @State private var wallet = TapWallet()
@@ -232,10 +233,15 @@ struct TapView: View {
             isScanning = false
             if let card = await store.submit(url: url) {
                 await updateWallet(for: card, onlyIfInstalled: store.mode != .prototype)
+            } else {
+                // The punch card owns the success thunk; a tap that didn't count gets a soft "nope".
+                haptics?.fire(.scanFailed)
             }
         } catch {
             isScanning = false
-            store.message = (error as? TapError)?.errorDescription ?? "Could not scan this tag. Please try again."
+            let text = (error as? TapError)?.errorDescription ?? "Could not scan this tag. Please try again."
+            store.message = text
+            if !text.hasPrefix("Scan cancelled") { haptics?.fire(.scanFailed) }
         }
     }
 
@@ -246,6 +252,8 @@ struct TapView: View {
         wallet.message = nil
         if let card = await store.submitIncoming(from: links) {
             await updateWallet(for: card, onlyIfInstalled: store.mode != .prototype)
+        } else if store.message != nil {
+            haptics?.fire(.scanFailed)
         }
     }
 

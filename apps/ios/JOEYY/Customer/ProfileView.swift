@@ -6,6 +6,7 @@ struct ProfileView: View {
     @AppStorage("appearance") private var appearance = "System"
     @AppStorage("accent") private var accent = AppAccent.orange.rawValue
     @AppStorage("rewardReminders") private var rewardReminders = false
+    @AppStorage(HapticsService.enabledKey) private var hapticsEnabled = true
     @AppStorage("newsAndOffers") private var newsAndOffers = false
     @State private var editingServer = false
     @State private var serverText = ""
@@ -92,6 +93,16 @@ struct ProfileView: View {
                     .padding(.vertical, 8)
                 } header: {
                     Text("Appearance").foregroundStyle(.tint)
+                }
+
+                Section {
+                    Toggle("Vibrations", isOn: $hapticsEnabled)
+                        .accessibilityIdentifier("profile.haptics")
+                } header: {
+                    Text("Feel").foregroundStyle(.tint)
+                } footer: {
+                    Text("The thunk when a stamp lands, the buzz when a card fills up, and the rest.")
+                        .foregroundStyle(Color.muted)
                 }
 
                 Section {
