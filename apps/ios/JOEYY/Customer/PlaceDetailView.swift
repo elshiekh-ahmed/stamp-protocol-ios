@@ -9,6 +9,8 @@ struct PlaceDetailView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(MerchantBrandingStore.self) private var branding
     @Environment(HapticsService.self) private var haptics: HapticsService?
+    @State private var celebrating: ClaimedReward?
+    @State private var lastClaimed: UUID?
     @State private var sheet: DetailSheet?
     @State private var confirmingRedemption = false
     @State private var confirmingArchive = false
@@ -122,6 +124,14 @@ struct PlaceDetailView: View {
                 }
             }
         }
+        .fullScreenCover(item: $celebrating, onDismiss: {
+            if let claimed = lastClaimed { sheet = .coupon(claimed) }
+        }) { claimed in
+            RewardCelebration(reward: place.rewardDescription, place: place.name) {
+                lastClaimed = claimed.id
+                celebrating = nil
+            }
+        }
         .sheet(item: $sheet) { item in
             switch item {
             case .branding:
@@ -158,7 +168,8 @@ struct PlaceDetailView: View {
             Button("Claim reward") {
                 do {
                     let coupon = try store.claimReward(at: place)
-                    sheet = .coupon(coupon.id)
+                    // The big moment first; the ticket follows when they tap through.
+                    celebrating = ClaimedReward(id: coupon.id)
                 } catch {
                     failure = error.localizedDescription
                 }
@@ -306,4 +317,9 @@ struct HistoryRow: View {
         .padding(.vertical, 3)
         .accessibilityElement(children: .combine)
     }
+}
+
+/// A reward just claimed, shown in the celebration before its ticket.
+private struct ClaimedReward: Identifiable {
+    let id: UUID
 }

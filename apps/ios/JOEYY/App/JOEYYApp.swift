@@ -201,7 +201,13 @@ struct RootView: View {
             )
         }
         #if JOEYY_DEV
-        .fullScreenCover(isPresented: $showingMotionLab) { MotionLabView() }
+        .fullScreenCover(isPresented: $showingMotionLab) {
+            if ProcessInfo.processInfo.arguments.contains("-celebration") {
+                RewardCelebration(reward: "Espresso", place: "Monorail Espresso") {}
+            } else {
+                MotionLabView()
+            }
+        }
         #endif
         .safeAreaInset(edge: .top, spacing: 0) {
             if let error = store.storageError ?? branding.storageError ?? (experience == .business ? business.storageError : nil) {

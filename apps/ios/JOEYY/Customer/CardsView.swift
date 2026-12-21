@@ -87,7 +87,7 @@ struct HomeView: View {
                     }
                     if filter == .groups {
                         if groups.isEmpty {
-                            ContentUnavailableView(
+                            PlayfulEmptyState(
                                 query.isEmpty ? "No groups" : "No matching groups",
                                 systemImage: "folder"
                             )
@@ -562,7 +562,7 @@ struct SearchView: View {
                     )
                     if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         if Place.discovery.isEmpty {
-                            ContentUnavailableView(
+                            PlayfulEmptyState(
                                 "No cafes yet", systemImage: "cup.and.saucer",
                                 description: Text("Cafes that use JOEYY will show up here.")
                             )
@@ -573,7 +573,7 @@ struct SearchView: View {
                             )
                         }
                     } else if matches.isEmpty {
-                        ContentUnavailableView("No matching business", systemImage: "magnifyingglass")
+                        PlayfulEmptyState("No matching business", systemImage: "magnifyingglass")
                     } else {
                         DiscoveryGallery(
                             title: "Matching places", places: matches,

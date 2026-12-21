@@ -102,7 +102,7 @@ struct CardHistoryCollection: View {
         VStack(alignment: .leading, spacing: 20) {
             CollectionSearchField(prompt: "Find a place", query: $query, identifier: "\(prefix).query")
             if places.isEmpty {
-                ContentUnavailableView(
+                PlayfulEmptyState(
                     query.isEmpty ? emptyTitle : "No matching cards", systemImage: "rectangle.stack"
                 )
             }
@@ -297,7 +297,7 @@ private struct CardHistoryStack: View {
                     .background { AppBackground() }
                 }
             } else {
-                ContentUnavailableView("Card not found", systemImage: "rectangle.stack")
+                PlayfulEmptyState("Card not found", systemImage: "rectangle.stack")
             }
         }
         .safeAreaInset(edge: .top) {
@@ -321,6 +321,8 @@ struct CouponDetailView: View {
     let couponID: UUID
     @Environment(LoyaltyStore.self) private var store
     @Environment(MerchantBrandingStore.self) private var branding
+    @Environment(HapticsService.self) private var haptics: HapticsService?
+    @Environment(\.reduceCardMotion) private var reduceMotion
     @State private var confirmingUse = false
     @State private var failure: String?
 
@@ -366,6 +368,16 @@ struct CouponDetailView: View {
                             .shadow(color: .black.opacity(0.12), radius: 8, x: 0, y: 5)
                     }
                     .overlay(TicketShape().stroke(branding.theme(for: entry.place).ink.opacity(0.2)))
+                    // A rubber stamp slams onto a used ticket.
+                    .overlay {
+                        if coupon.usedAt != nil {
+                            UsedStamp(ink: branding.theme(for: entry.place).ink)
+                                .transition(reduceMotion ? .opacity : .asymmetric(
+                                    insertion: .scale(scale: 2.6).combined(with: .opacity),
+                                    removal: .opacity
+                                ))
+                        }
+                    }
 
                     if coupon.usedAt == nil {
                         Button("Mark as used") { confirmingUse = true }
@@ -377,7 +389,7 @@ struct CouponDetailView: View {
                 .frame(maxWidth: 620)
                 .frame(maxWidth: .infinity)
             } else {
-                ContentUnavailableView("Coupon not found", systemImage: "ticket")
+                PlayfulEmptyState("Coupon not found", systemImage: "ticket")
             }
         }
         .background { AppBackground() }
@@ -386,7 +398,13 @@ struct CouponDetailView: View {
         .alert("Mark this coupon as used?", isPresented: $confirmingUse) {
             Button("Mark as used") {
                 do {
-                    try store.useCoupon(couponID)
+                    try withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.28, dampingFraction: 0.55)) {
+                        try store.useCoupon(couponID)
+                    }
+                    Task { @MainActor in
+                        try? await Task.sleep(for: .seconds(reduceMotion ? 0 : 0.14))
+                        haptics?.fire(.rewardUsed)
+                    }
                 } catch {
                     failure = error.localizedDescription
                 }
@@ -405,4 +423,24 @@ struct CouponDetailView: View {
         }
     }
 
+}
+
+/// The "USED" rubber stamp on a ticket: a tilted, double-ruled box in the cafe's ink, a little rough like real ink.
+private struct UsedStamp: View {
+    let ink: Color
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "checkmark.seal.fill").font(.title.weight(.black))
+            Text("USED").font(.system(size: 40, weight: .black, design: .rounded)).tracking(4)
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 10)
+        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(lineWidth: 5) }
+        .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(lineWidth: 1.5).padding(8) }
+        .foregroundStyle(ink.opacity(0.82))
+        .rotationEffect(.degrees(-14))
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
 }
