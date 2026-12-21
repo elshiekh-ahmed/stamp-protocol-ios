@@ -51,14 +51,14 @@ struct MerchantTheme: Codable, Hashable, Sendable {
     static func sample(for style: CardStyle) -> Self {
         switch style {
         case .rail:
-            Self(lightPaper: 0xF5A174, lightInk: 0x351B13, darkPaper: 0x5C2C20,
-                 darkInk: 0xFFE6D5, typeface: .monospaced, artwork: .rail, allowsMotion: true)
+            Self(lightPaper: 0xFF8A4C, lightInk: 0x2A1006, darkPaper: 0x7A2E14,
+                 darkInk: 0xFFE3D1, typeface: .monospaced, artwork: .rail, allowsMotion: true)
         case .cloud:
-            Self(lightPaper: 0xDDE9F2, lightInk: 0x213849, darkPaper: 0x223844,
-                 darkInk: 0xDCE8F2, typeface: .rounded, artwork: .cloud, allowsMotion: true)
+            Self(lightPaper: 0x8CCBF7, lightInk: 0x0C2740, darkPaper: 0x1C4A6E,
+                 darkInk: 0xDDF0FF, typeface: .rounded, artwork: .cloud, allowsMotion: true)
         case .stone:
-            Self(lightPaper: 0xE8DFC8, lightInk: 0x353E2D, darkPaper: 0x31382D,
-                 darkInk: 0xF0E7D2, typeface: .serif, artwork: .stone, allowsMotion: true)
+            Self(lightPaper: 0xDDB173, lightInk: 0x2B1B08, darkPaper: 0x5A4126,
+                 darkInk: 0xFBEBD0, typeface: .serif, artwork: .stone, allowsMotion: true)
         }
     }
 
@@ -66,22 +66,22 @@ struct MerchantTheme: Codable, Hashable, Sendable {
         var theme = sample(for: place.cardStyle)
         switch place.id {
         case "saint-bread":
-            theme.lightPaper = 0xF2CB58
-            theme.lightInk = 0x443015
-            theme.darkPaper = 0x49391D
-            theme.darkInk = 0xFFE6A5
+            theme.lightPaper = 0xFFCB3D
+            theme.lightInk = 0x3A2805
+            theme.darkPaper = 0x5E4710
+            theme.darkInk = 0xFFEBB0
             theme.typeface = .standard
         case "book-larder":
-            theme.lightPaper = 0xCED9BA
-            theme.lightInk = 0x283B2B
-            theme.darkPaper = 0x293D30
-            theme.darkInk = 0xE0EACF
+            theme.lightPaper = 0xA6DC8E
+            theme.lightInk = 0x163018
+            theme.darkPaper = 0x2D5A2E
+            theme.darkInk = 0xE2F6D8
             theme.typeface = .standard
         case "gloom-coffee":
-            theme.lightPaper = 0xD6C9EC
-            theme.lightInk = 0x342545
-            theme.darkPaper = 0x392A49
-            theme.darkInk = 0xEEDFFB
+            theme.lightPaper = 0xBDA2F7
+            theme.lightInk = 0x271646
+            theme.darkPaper = 0x4A2F7A
+            theme.darkInk = 0xEFE5FF
             theme.typeface = .standard
         default:
             break
