@@ -16,6 +16,6 @@ struct UtilityButton: ButtonStyle {
             .offset(y: pressed ? 3 : 0)
             .background(Color.ruleLip, in: Circle().offset(y: 3))
             .animation(Chunky.press, value: pressed)
-            .sensoryFeedback(.impact(flexibility: .soft, intensity: 0.6), trigger: pressed) { _, now in now }
+            .sensoryFeedback(.impact(flexibility: .soft, intensity: 0.6), trigger: pressed) { _, now in now && Haptic.on }
     }
 }

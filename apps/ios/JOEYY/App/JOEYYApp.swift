@@ -8,6 +8,8 @@ struct JOEYYApp: App {
     @State private var accounts: AccountStore
     @State private var screens = ScreenTracker()
     @State private var tapLinks = TapLinkInbox()
+    @State private var haptics: HapticsService
+    @Environment(\.scenePhase) private var scenePhase
     private let defaults: UserDefaults
     @AppStorage("appearance") private var appearance = "System"
     @AppStorage("accent") private var accent = AppAccent.orange.rawValue
@@ -55,6 +57,7 @@ struct JOEYYApp: App {
             } catch { assertionFailure("Could not create test rewards: \(error.localizedDescription)") }
         }
         _store = State(initialValue: store)
+        _haptics = State(initialValue: HapticsService(defaults: defaults))
         let directory = URL.applicationSupportDirectory.appendingPathComponent(
             arguments.contains("-ui-testing") ? "TestBrandingPreviews" : "BrandingPreviews"
         )
@@ -95,6 +98,8 @@ struct JOEYYApp: App {
                 .environment(accounts)
                 .environment(screens)
                 .environment(tapLinks)
+                .environment(haptics)
+                .onChange(of: scenePhase) { if scenePhase == .background { haptics.stop() } }
                 .defaultAppStorage(defaults)
                 .environment(\.appAccent, AppAccent(rawValue: accent) ?? .orange)
                 .tint((AppAccent(rawValue: accent) ?? .orange).color)
