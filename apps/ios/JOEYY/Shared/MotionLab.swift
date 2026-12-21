@@ -6,11 +6,15 @@ import SwiftUI
 struct MotionLabView: View {
     @State private var stamps = 0
     private let place = Place.samples[0]
+    /// A visit a week, ending today.
+    private var sampleDates: [Date] {
+        (0..<place.requiredPunches).map { Date.now.addingTimeInterval(Double($0 - place.requiredPunches + 1) * 7 * 86_400) }
+    }
 
     var body: some View {
         VStack(spacing: 32) {
             PageTitle(text: "Stamp motion")
-            PunchCard(place: place, stamps: stamps)
+            PunchCard(place: place, stamps: stamps, stampDates: sampleDates, cardNumber: 2)
                 .padding(.horizontal, 24)
             Text("\(stamps) of \(place.requiredPunches) stamps")
                 .font(.system(.title2, design: .rounded).weight(.heavy))

@@ -526,6 +526,10 @@ extension CardStyle {
     var ink: Color { MerchantTheme.sample(for: self).ink }
 }
 
+/// A cafe's reward card, styled as a cream paper ticket: the cafe's artwork band, "REWARD CARD" with the reward and
+/// "5 of 8", coffee-bean stamps with the date each was added, dashed empty slots, a FREE slot in the reward colour,
+/// ticket notches with a tear line, and "Stamp 8 is on us". The cafe's colour shows in the artwork and the beans.
+/// When a stamp lands it plays the punch moment (PunchMotion.swift); a full card celebrates.
 struct PunchCard: View {
     let place: Place
     let stamps: Int
@@ -536,12 +540,18 @@ struct PunchCard: View {
     var themeOverride: MerchantTheme? = nil
     var target: Int? = nil
     var rewardIdentifier = ""
+    /// When each stamp was added (Membership.currentStampDates), shown under the beans.
+    var stampDates: [Date] = []
+    /// Shown as "No.02" on the artwork band.
+    var cardNumber: Int? = nil
     @Environment(\.reduceCardMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(MerchantBrandingStore.self) private var branding
     /// The punch card owns the stamp and full-card vibrations (one owner per moment).
     @Environment(HapticsService.self) private var haptics: HapticsService?
-    @ScaledMetric(relativeTo: .body) private var diameter: CGFloat = 44
+    @ScaledMetric(relativeTo: .body) private var diameter: CGFloat = 40
+    @State private var footerHeight: CGFloat = 52
     /// The slot just punched, and counters that replay the punch, the thunk and the full-card party.
     @State private var punched: Int?
     @State private var punchTrigger = 0
@@ -550,97 +560,50 @@ struct PunchCard: View {
 
     private var theme: MerchantTheme { themeOverride ?? branding.theme(for: place) }
     private var allowsMotion: Bool { !reduceMotion && theme.allowsMotion }
-    private var stock: PunchCardStock { PunchCardStock(artwork: theme.artwork) }
     private var requiredPunches: Int { target ?? place.requiredPunches }
+    private var shape: TicketCardShape {
+        TicketCardShape(cornerRadius: compact ? 16 : 22, notchFromBottom: compact ? nil : footerHeight)
+    }
+    /// The cream card stock, warm and a little darker in dark mode.
+    private var face: Color { .adaptive(light: 0xFAF2E2, dark: 0x2A2521) }
+    private var faceEdge: Color { .adaptive(light: 0xE2D3B8, dark: 0x171412) }
+    /// The cafe's colour, deep enough to read as ink on cream (and bright on the dark card).
+    private var bean: Color {
+        colorScheme == .dark ? Color(hex: theme.lightPaper) : Color(hex: theme.lightPaper).mix(with: .black, by: 0.32)
+    }
+    private var slotSize: CGFloat { compact ? 22 : min(diameter, 48) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: compact ? 16 : 24) {
-            if compact {
-                Text(title ?? place.name).font(.system(.headline, design: theme.fontDesign)).fontDesign(theme.fontDesign)
-            }
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    rewardTitle
-                    Spacer(minLength: 0)
-                    rewardTarget
+        VStack(alignment: .leading, spacing: 0) {
+            if !compact { artworkBand }
+            VStack(alignment: .leading, spacing: compact ? 12 : 16) {
+                if compact {
+                    Text(title ?? place.name)
+                        .font(.system(.headline, design: theme.fontDesign)).fontDesign(theme.fontDesign)
                 }
-                VStack(alignment: .leading, spacing: 8) { rewardTitle; rewardTarget }
-            }
-            LazyVGrid(
-                columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: columns),
-                spacing: compact ? 12 : 22
-            ) {
-                ForEach(0..<requiredPunches, id: \.self) { index in
-                    let animatePunch = allowsMotion && !compact && index == punched
-                    ZStack {
-                        if index < stamps {
-                            PunchHole(seed: index)
-                                .stroke(.white.opacity(0.7), lineWidth: 3)
-                                .offset(y: 0.8)
-                            PunchHole(seed: index)
-                                .stroke(theme.ink.opacity(0.55), lineWidth: 1.5)
-                            PunchHole(seed: index)
-                                .fill(.black)
-                                .blendMode(.destinationOut)
-                                .transition(.opacity)
-                        } else {
-                            Circle()
-                                .strokeBorder(theme.ink, lineWidth: compact ? 1 : 2)
-                            if index == requiredPunches - 1 {
-                                // The last slot is the reward.
-                                Circle().fill(Color.reward)
-                                Image(systemName: "gift.fill")
-                                    .font(.system(size: compact ? 10 : 18, weight: .bold))
-                                    .foregroundStyle(Color.onReward)
-                            } else {
-                                Text("\(index + 1)")
-                                    .font(.system(size: compact ? 10 : 16, weight: .bold, design: .rounded)).fontDesign(.rounded)
-                                    .foregroundStyle(theme.ink)
-                                    .background(theme.paper)
-                            }
-                        }
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .lastTextBaseline, spacing: 12) {
+                        heading
+                        Spacer(minLength: 0)
+                        count
                     }
-                    .frame(width: compact ? 24 : min(diameter, 54), height: compact ? 24 : min(diameter, 54))
-                    // The hole pops open just as the punch hits, overshoots a little and settles.
-                    .keyframeAnimator(initialValue: 1.0, trigger: punchTrigger) { slot, scale in
-                        slot.scaleEffect(animatePunch ? scale : 1)
-                    } keyframes: { _ in
-                        MoveKeyframe(0.0)
-                        LinearKeyframe(0.0, duration: PunchTiming.impact)
-                        SpringKeyframe(1.3, duration: 0.1, spring: .snappy)
-                        SpringKeyframe(1.0, duration: 0.4, spring: .bouncy(extraBounce: 0.2))
-                    }
-                    .rotationEffect(.degrees(index < stamps ? Double((index * 7) % 5) - 2 : 0))
-                    .offset(y: index < stamps ? CGFloat(index % 3 - 1) * 1.5 : 0)
-                    .overlay {
-                        // Always in place (just invisible), so the animators already exist when the trigger
-                        // changes; one created at that moment would never see the change and stay still.
-                        if allowsMotion && !compact {
-                            PunchBurst(trigger: punchTrigger, paper: theme.paper, ink: theme.ink)
-                                .opacity(animatePunch ? 1 : 0)
-                            PunchTool(ink: theme.ink)
-                                .frame(width: 42, height: 94)
-                                .keyframeAnimator(initialValue: PunchToolPose(), trigger: punchTrigger) { tool, pose in
-                                    tool
-                                        .scaleEffect(y: pose.squash, anchor: .bottom)
-                                        .rotationEffect(.degrees(pose.rotation), anchor: .bottom)
-                                        .offset(x: 8, y: pose.y)
-                                        .opacity(animatePunch ? pose.opacity : 0)
-                                } keyframes: { _ in
-                                    PunchToolPose.keyframes
-                                }
-                                .allowsHitTesting(false)
-                        }
-                    }
-                    .zIndex(animatePunch ? 1 : 0)
-                    .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 8) { heading; count }
                 }
+                slots
             }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(stamps) of \(requiredPunches) stamps")
-            .accessibilityValue(stamps == requiredPunches ? "Complete" : "Collecting")
-            .accessibilityIdentifier("card.progress")
+            .padding(.horizontal, compact ? 16 : 20)
+            .padding(.top, compact ? 16 : 16)
+            .padding(.bottom, compact ? 16 : 18)
+            if !compact { footer }
         }
+        .foregroundStyle(Color.espresso)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background { face.overlay { PaperGrain(ink: Color.espresso, strength: 0.9) } }
+        .clipShape(shape)
+        .overlay { shape.stroke(Color.espresso.opacity(0.12), lineWidth: 1) }
+        // The card's thickness, then a soft shadow, like a ticket lying on the table.
+        .background { shape.fill(faceEdge).offset(y: 5) }
+        .shadow(color: .black.opacity(0.16), radius: 14, x: 0, y: 10)
         .overlay(alignment: .topTrailing) {
             if celebrating {
                 Text("Card full! 🎉")
@@ -654,28 +617,6 @@ struct PunchCard: View {
                     .transition(.scale(scale: 0.2).combined(with: .opacity))
                     .accessibilityHidden(true)
             }
-        }
-        .foregroundStyle(theme.ink)
-        .fontDesign(theme.fontDesign)
-        .padding(compact ? 16 : 24)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background {
-            stock
-                .fill(theme.paper)
-                .overlay {
-                    PaperGrain(ink: theme.ink, strength: 1.3)
-                        .clipShape(stock)
-                }
-                .overlay {
-                    stock.stroke(.white.opacity(0.35), lineWidth: 0.5).padding(2)
-                }
-        }
-        .background { stock.fill(theme.paperEdge).offset(y: 5) }
-        .compositingGroup()
-        .shadow(color: .black.opacity(0.24), radius: 1, x: 0, y: 2)
-        .shadow(color: .black.opacity(0.14), radius: 12, x: 0, y: 8)
-        .overlay {
-            stock.stroke(theme.ink.opacity(0.22), lineWidth: 0.75)
         }
         // The card takes the hit: it dips and squashes under the punch, then springs back.
         .keyframeAnimator(initialValue: CardHit(), trigger: punchTrigger) { card, hit in
@@ -696,7 +637,7 @@ struct PunchCard: View {
         }
         .overlay {
             if allowsMotion && !compact {
-                ConfettiBurst(trigger: celebrateTrigger, colors: [.reward, theme.ink, .reward, .orange, .yellow, .pink])
+                ConfettiBurst(trigger: celebrateTrigger, colors: [.reward, bean, .reward, .orange, .yellow, .pink])
                     .allowsHitTesting(false)
             }
         }
@@ -723,62 +664,238 @@ struct PunchCard: View {
         }
     }
 
-    private var rewardTitle: some View {
-        Text(reward ?? place.rewardDescription)
-            .font(.system(compact ? .subheadline : .title2, design: theme.fontDesign).weight(.semibold)).fontDesign(theme.fontDesign)
-            .fixedSize(horizontal: false, vertical: true)
-            .accessibilityIdentifier(rewardIdentifier)
+    // MARK: Parts
+
+    private var artworkBand: some View {
+        Group {
+            if themeOverride == nil {
+                MerchantCover(place: place, canRetry: false)
+            } else {
+                MerchantArtwork(theme: theme)
+            }
+        }
+        .frame(height: 92)
+        .frame(maxWidth: .infinity)
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+        .overlay(alignment: .topTrailing) {
+            if let cardNumber {
+                Text(String(format: "No.%02d", cardNumber))
+                    .font(.system(.caption, design: .rounded).weight(.black)).fontDesign(.rounded)
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .overlay { Capsule().strokeBorder(.white, lineWidth: 1.5) }
+                    .padding(10)
+                    .accessibilityLabel("Card \(cardNumber)")
+            }
+        }
+        .padding([.horizontal, .top], 10)
     }
 
-    private var rewardTarget: some View {
-        Text("\(requiredPunches) stamps").font(.caption.monospacedDigit()).fixedSize()
+    private var heading: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("REWARD CARD")
+                .font(.system(.caption2, design: .rounded).weight(.heavy)).fontDesign(.rounded)
+                .tracking(1.4)
+                .opacity(0.7)
+                .accessibilityHidden(true)
+            Text(reward ?? place.rewardDescription)
+                .font(.system(compact ? .subheadline : .title3, design: theme.fontDesign).weight(.bold))
+                .fontDesign(theme.fontDesign)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier(rewardIdentifier)
+        }
+    }
+
+    private var count: some View {
+        HStack(alignment: .lastTextBaseline, spacing: 3) {
+            Text("\(stamps)")
+                .font(.system(compact ? .title3 : .title, design: .rounded).weight(.black)).fontDesign(.rounded)
+                .contentTransition(.numericText(value: Double(stamps)))
+                .animation(.snappy, value: stamps)
+            Text("of \(requiredPunches)")
+                .font(.system(.subheadline, design: .rounded).weight(.bold)).fontDesign(.rounded)
+        }
+        .monospacedDigit()
+        .fixedSize()
+        .accessibilityHidden(true)
+    }
+
+    private var slots: some View {
+        LazyVGrid(
+            columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: columns),
+            spacing: compact ? 10 : 14
+        ) {
+            ForEach(0..<requiredPunches, id: \.self) { index in
+                slot(index)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(stamps) of \(requiredPunches) stamps")
+        .accessibilityValue(stamps == requiredPunches ? "Complete" : "Collecting")
+        .accessibilityIdentifier("card.progress")
+    }
+
+    private func slot(_ index: Int) -> some View {
+        let animatePunch = allowsMotion && !compact && index == punched
+        let isReward = index == requiredPunches - 1
+        return VStack(spacing: 4) {
+            ZStack {
+                if isReward {
+                    if stamps >= requiredPunches {
+                        Circle().fill(Color.reward)
+                    } else {
+                        Circle().strokeBorder(Color.reward, style: StrokeStyle(lineWidth: compact ? 1.5 : 2, dash: [3, 3]))
+                    }
+                    VStack(spacing: 0) {
+                        Image(systemName: "cup.and.saucer.fill")
+                            .font(.system(size: compact ? 8 : 13, weight: .bold))
+                        if !compact {
+                            Text("FREE").font(.system(size: 7, weight: .black, design: .rounded)).fontDesign(.rounded)
+                        }
+                    }
+                    .foregroundStyle(stamps >= requiredPunches ? Color.onReward : Color.reward)
+                } else if index < stamps {
+                    CoffeeBean()
+                        .fill(bean)
+                        .overlay { CoffeeBeanCrease().stroke(face, style: StrokeStyle(lineWidth: compact ? 1.2 : 2.2, lineCap: .round)) }
+                        .padding(compact ? 2 : 3)
+                        .rotationEffect(.degrees(Double((index * 37) % 50) - 25))
+                        .transition(.opacity)
+                } else {
+                    Circle().strokeBorder(bean.opacity(0.45), style: StrokeStyle(lineWidth: compact ? 1 : 1.5, dash: [3, 3]))
+                    Text("\(index + 1)")
+                        .font(.system(size: compact ? 9 : 13, weight: .heavy, design: .rounded)).fontDesign(.rounded)
+                        .foregroundStyle(bean.opacity(0.8))
+                }
+            }
+            .frame(width: slotSize, height: slotSize)
+            // The bean is inked just as the punch lands: it pops in, overshoots a little and settles.
+            .keyframeAnimator(initialValue: 1.0, trigger: punchTrigger) { slot, scale in
+                slot.scaleEffect(animatePunch ? scale : 1)
+            } keyframes: { _ in
+                MoveKeyframe(0.0)
+                LinearKeyframe(0.0, duration: PunchTiming.impact)
+                SpringKeyframe(1.35, duration: 0.1, spring: .snappy)
+                SpringKeyframe(1.0, duration: 0.4, spring: .bouncy(extraBounce: 0.2))
+            }
+            .overlay {
+                // Always in place (just invisible), so the animators already exist when the trigger
+                // changes; one created at that moment would never see the change and stay still.
+                if allowsMotion && !compact {
+                    PunchBurst(trigger: punchTrigger, paper: bean, ink: bean)
+                        .opacity(animatePunch ? 1 : 0)
+                    PunchTool(ink: bean)
+                        .frame(width: 42, height: 94)
+                        .keyframeAnimator(initialValue: PunchToolPose(), trigger: punchTrigger) { tool, pose in
+                            tool
+                                .scaleEffect(y: pose.squash, anchor: .bottom)
+                                .rotationEffect(.degrees(pose.rotation), anchor: .bottom)
+                                .offset(x: 8, y: pose.y)
+                                .opacity(animatePunch ? pose.opacity : 0)
+                        } keyframes: { _ in
+                            PunchToolPose.keyframes
+                        }
+                        .allowsHitTesting(false)
+                }
+            }
+            if !compact && !typeSize.isAccessibilitySize {
+                Text(dateLabel(index))
+                    .font(.system(size: 8, weight: .heavy, design: .rounded)).fontDesign(.rounded)
+                    .tracking(0.4)
+                    .opacity(0.6)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+        }
+        .zIndex(animatePunch ? 1 : 0)
+        .accessibilityHidden(true)
+    }
+
+    private var footer: some View {
+        HStack(spacing: 10) {
+            Label("Stamp \(requiredPunches) is on us", systemImage: "cup.and.saucer.fill")
+                .font(.system(.footnote, design: .rounded).weight(.heavy)).fontDesign(.rounded)
+            Spacer(minLength: 8)
+            Text(city)
+                .font(.system(.caption, design: .rounded).weight(.heavy)).fontDesign(.rounded)
+                .tracking(1)
+                .opacity(0.7)
+        }
+        .lineLimit(2)
+        .padding(.horizontal, 20)
+        .padding(.vertical, 14)
+        .frame(maxWidth: .infinity)
+        .overlay(alignment: .top) {
+            Line().stroke(Color.espresso.opacity(0.3), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
+                .frame(height: 1)
+                .padding(.horizontal, 16)
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { footerHeight = $0 }
+    }
+
+    // MARK: Helpers
+
+    private var city: String {
+        let first = place.neighborhood.split(separator: "/").first.map(String.init) ?? place.neighborhood
+        return first.trimmingCharacters(in: .whitespaces).uppercased()
+    }
+
+    private func dateLabel(_ index: Int) -> String {
+        guard index < stamps, index < stampDates.count else { return " " }
+        return stampDates[index].formatted(.dateTime.month(.abbreviated).day()).uppercased()
     }
 
     private var columns: Int {
-        if compact && !typeSize.isAccessibilitySize { return min(requiredPunches, 6) }
-        return typeSize.isAccessibilitySize ? 3 : (requiredPunches + 1) / 2
+        if typeSize.isAccessibilitySize { return 3 }
+        if compact { return min(requiredPunches, 6) }
+        return requiredPunches <= 6 ? requiredPunches : (requiredPunches + 1) / 2
     }
 }
 
-private struct PunchCardStock: Shape {
-    let artwork: MerchantTheme.Artwork
+/// A card shape with rounded corners and, optionally, a ticket notch on each side above the footer.
+struct TicketCardShape: Shape {
+    var cornerRadius: CGFloat
+    /// Distance from the bottom edge to the notches' centre; nil for no notches.
+    var notchFromBottom: CGFloat?
+    var notchRadius: CGFloat = 9
 
     func path(in rect: CGRect) -> Path {
-        switch artwork {
-        case .cloud:
-            Path(roundedRect: rect, cornerRadius: 24)
-        case .stone:
-            Path(roundedRect: rect, cornerRadius: 3)
-        case .rail:
-            Path { path in
-                let cut: CGFloat = min(16, rect.width / 8, rect.height / 8)
-                path.move(to: CGPoint(x: rect.minX, y: rect.minY))
-                path.addLine(to: CGPoint(x: rect.maxX - cut, y: rect.minY))
-                path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY + cut))
-                path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
-                path.addLine(to: CGPoint(x: rect.minX + cut, y: rect.maxY))
-                path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY - cut))
-                path.closeSubpath()
-            }
+        var path = Path(roundedRect: rect, cornerRadius: cornerRadius)
+        if let notchFromBottom {
+            let y = rect.maxY - notchFromBottom
+            path = path.subtracting(Path(ellipseIn: CGRect(x: rect.minX - notchRadius, y: y - notchRadius,
+                                                         width: notchRadius * 2, height: notchRadius * 2)))
+            path = path.subtracting(Path(ellipseIn: CGRect(x: rect.maxX - notchRadius, y: y - notchRadius,
+                                                         width: notchRadius * 2, height: notchRadius * 2)))
         }
+        return path
     }
 }
 
-private struct PunchHole: Shape {
-    let seed: Int
+private struct Line: Shape {
+    func path(in rect: CGRect) -> Path {
+        Path { $0.move(to: CGPoint(x: rect.minX, y: rect.midY)); $0.addLine(to: CGPoint(x: rect.maxX, y: rect.midY)) }
+    }
+}
 
+/// A coffee bean: a plump oval.
+struct CoffeeBean: Shape {
+    func path(in rect: CGRect) -> Path {
+        Path(ellipseIn: rect.insetBy(dx: rect.width * 0.14, dy: 0))
+    }
+}
+
+/// The S-shaped crease down the middle of a coffee bean.
+struct CoffeeBeanCrease: Shape {
     func path(in rect: CGRect) -> Path {
         var path = Path()
-        for point in 0..<96 {
-            let angle = Double(point) / 96 * .pi * 2
-            let variation = 1 - Double((point * 13 + seed * 17) % 11) * 0.0025
-            let position = CGPoint(
-                x: rect.midX + cos(angle) * rect.width * 0.46 * variation,
-                y: rect.midY + sin(angle) * rect.height * 0.46 * variation
-            )
-            if point == 0 { path.move(to: position) } else { path.addLine(to: position) }
-        }
-        path.closeSubpath()
+        path.move(to: CGPoint(x: rect.midX, y: rect.minY + rect.height * 0.12))
+        path.addCurve(
+            to: CGPoint(x: rect.midX, y: rect.maxY - rect.height * 0.12),
+            control1: CGPoint(x: rect.midX + rect.width * 0.2, y: rect.minY + rect.height * 0.4),
+            control2: CGPoint(x: rect.midX - rect.width * 0.2, y: rect.maxY - rect.height * 0.4)
+        )
         return path
     }
 }
