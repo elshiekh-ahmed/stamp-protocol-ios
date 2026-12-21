@@ -138,7 +138,7 @@ struct ProfileView: View {
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("Built-in: \(AppConfiguration.builtInAPIBaseURL.absoluteString)\nChanges apply the next time you open the app.")
+                Text("Built-in: \(AppConfiguration.builtInAPIBaseURL.absoluteString)\nSign-in: \(AppConfiguration.builtInSignInBaseURL.absoluteString)\nChanges apply the next time you open the app.")
             }
             #endif
             .scrollContentBackground(.hidden)

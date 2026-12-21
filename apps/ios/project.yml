@@ -46,8 +46,9 @@ targets:
         MARKETING_VERSION: "0.1.0"
         # TestFlight build number. TestFlight refuses a number it has already seen, so only ever go up.
         CURRENT_PROJECT_VERSION: 6
-      # Where the app reaches the shared API (AppConfiguration.apiBaseURL) and provider sign-in /
-      # refresh / sign-out (AppConfiguration.signInBaseURL; empty falls back to JOEYY_API_BASE_URL).
+      # Where the app reaches the shared API (AppConfiguration.apiBaseURL) and every sign-in request: methods,
+      # email/phone codes, Apple/Google, refresh, sign-out (AppConfiguration.signInBaseURL; empty falls back to
+      # JOEYY_API_BASE_URL).
       # Release builds of the dev app (the IPA for sideloading) use the hosted dev APIs; release.yml can override
       # them with repository variables. In the dev app the apiBaseURL (or signInBaseURL) user default overrides both.
       configs:

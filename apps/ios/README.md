@@ -536,8 +536,8 @@ exercise repeated-card browsing and independent reward use.
 `-apiBaseURL <url>` points the app (and sign-in, unless `-signInBaseURL <url>` is also set) at another API.
 Without overrides, the app uses the `JOEYY_API_BASE_URL` and `JOEYY_SIGN_IN_BASE_URL` build settings in
 `project.yml`: `http://localhost:8080` for Debug (where `JOEYY_SIGN_IN_BASE_URL` is empty and falls back to
-`JOEYY_API_BASE_URL`), and the hosted dev APIs for Release (Node for `JOEYY_API_BASE_URL`, ASP.NET for provider
-sign-in, refresh, and sign-out via `JOEYY_SIGN_IN_BASE_URL`; `release.yml` overrides them with repository
+`JOEYY_API_BASE_URL`), and the hosted dev APIs for Release (Node for `JOEYY_API_BASE_URL`, ASP.NET for all of
+sign-in, including email codes, via `JOEYY_SIGN_IN_BASE_URL`; `release.yml` overrides them with repository
 variables when set). On a device, long-press the "Local demo…" note at the
 bottom of **You** to view or change the API server; it takes effect the next time the app opens.
 See [docs/setup/dev-database.md](../../docs/setup/dev-database.md).
