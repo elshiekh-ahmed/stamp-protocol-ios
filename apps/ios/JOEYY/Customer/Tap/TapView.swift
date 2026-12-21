@@ -46,9 +46,7 @@ struct TapView: View {
                         }
                     }
                     if store.isBusy && store.cardLoadState != .loading {
-                        ProgressView("Contacting loyalty service...")
-                            .font(.subheadline)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                        VerifyingTap()
                     }
                     if let message = store.message {
                         TapStatusMessage(message: message, identifier: "tap.status")
@@ -186,7 +184,7 @@ struct TapView: View {
                 }
             }
         } else if store.pending != nil {
-            ContentUnavailableView(
+            PlayfulEmptyState(
                 "Tap awaiting confirmation", systemImage: "clock.arrow.circlepath",
                 description: Text("Your chip read is saved. Retry when the service is available so it can confirm your balance without awarding twice.")
             )
@@ -198,13 +196,13 @@ struct TapView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityIdentifier("tap.loadingCards")
             case .failed:
-                ContentUnavailableView(
+                PlayfulEmptyState(
                     "Cards unavailable", systemImage: "wifi.exclamationmark",
                     description: Text("We couldn't check your balances. Refresh your cards when the loyalty service is available.")
                 )
                 .accessibilityIdentifier("tap.unavailableCards")
             case .loaded:
-                ContentUnavailableView("No verified cards yet", systemImage: "wave.3.right",
+                PlayfulEmptyState("No verified cards yet", systemImage: "wave.3.right",
                                        description: Text("Your first verified scan enrolls you automatically."))
                     .accessibilityIdentifier("tap.emptyCards")
             }
@@ -262,5 +260,50 @@ struct TapView: View {
         if let data = await store.passData(for: card) {
             wallet.accept(data, onlyIfInstalled: onlyIfInstalled)
         }
+    }
+}
+
+/// Shown while the server checks a tap: the tap waves ripple and three dots bounce, so the wait feels like
+/// something is happening (game-feel: no bare spinner at a big moment).
+private struct VerifyingTap: View {
+    @Environment(\.appAccent) private var accent
+    @Environment(\.reduceCardMotion) private var reduceMotion
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Image(systemName: "wave.3.right")
+                .font(.title2.weight(.heavy))
+                .foregroundStyle(accent.onSolidColor)
+                .symbolEffect(.variableColor.iterative.reversing, options: .repeat(.continuous), isActive: !reduceMotion)
+                .frame(width: 48, height: 48)
+                .background(accent.solidColor, in: Circle())
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Checking your tap")
+                    .font(.system(.headline, design: .rounded).weight(.heavy))
+                Text("Making sure it's a real JOEYY stand.")
+                    .font(.system(.subheadline, design: .rounded))
+                    .foregroundStyle(Color.muted)
+            }
+            Spacer(minLength: 0)
+            if !reduceMotion {
+                HStack(spacing: 5) {
+                    ForEach(0..<3, id: \.self) { index in
+                        Circle()
+                            .fill(accent.solidColor)
+                            .frame(width: 8, height: 8)
+                            .phaseAnimator([0.0, -7.0, 0.0]) { dot, lift in
+                                dot.offset(y: lift)
+                            } animation: { lift in
+                                .easeInOut(duration: 0.22).delay(lift == -7 ? Double(index) * 0.12 : 0)
+                            }
+                    }
+                }
+                .accessibilityHidden(true)
+            }
+        }
+        .padding(16)
+        .chunkySurface()
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Checking your tap")
     }
 }

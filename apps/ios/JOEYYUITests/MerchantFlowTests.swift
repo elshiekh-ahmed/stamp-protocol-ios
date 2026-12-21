@@ -199,6 +199,9 @@ final class MerchantFlowTests: XCTestCase {
         XCTAssertEqual(app.staticTexts["detail.pendingStamps"].label, "1 stamp queued")
         app.buttons["detail.claim"].tap()
         app.alerts.buttons["Claim reward"].tap()
+        let celebration = app.buttons["celebration.continue"]
+        XCTAssertTrue(celebration.waitForExistence(timeout: 10))
+        celebration.tap()
         XCTAssertTrue(app.staticTexts["coupon.title"].waitForExistence(timeout: 10))
         app.buttons["coupon.use"].tap()
         app.alerts.buttons["Mark as used"].tap()

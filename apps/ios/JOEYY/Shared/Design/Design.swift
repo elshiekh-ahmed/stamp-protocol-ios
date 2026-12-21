@@ -894,3 +894,48 @@ private struct CardZoomSource: ViewModifier {
 extension View {
     func cardZoomSource(_ id: String) -> some View { modifier(CardZoomSource(id: id)) }
 }
+
+/// The app's "nothing here yet" screen, in place of the system's grey one (DESIGN.md: no stock grey islands): a
+/// chunky icon badge that bobs now and then, a bold rounded title and a friendly line. Same arguments as
+/// ContentUnavailableView, so it reads the same to VoiceOver and to UI tests.
+struct PlayfulEmptyState: View {
+    let title: String
+    let systemImage: String
+    var description: Text? = nil
+    @Environment(\.appAccent) private var accent
+    @Environment(\.reduceCardMotion) private var reduceMotion
+
+    init(_ title: String, systemImage: String, description: Text? = nil) {
+        self.title = title
+        self.systemImage = systemImage
+        self.description = description
+    }
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Image(systemName: systemImage)
+                .symbolVariant(.fill)
+                .font(.system(size: 34, weight: .heavy))
+                .foregroundStyle(accent.color)
+                .symbolEffect(.bounce, options: .repeat(.periodic(delay: 2.5)), isActive: !reduceMotion)
+                .frame(width: 84, height: 84)
+                .background(accent.surfaceColor, in: Circle())
+                .background(Color.ruleLip, in: Circle().offset(y: 4))
+                .accessibilityHidden(true)
+            Text(title)
+                .font(.system(.title3, design: .rounded).weight(.heavy))
+                .multilineTextAlignment(.center)
+            if let description {
+                description
+                    .font(.system(.subheadline, design: .rounded).weight(.medium))
+                    .foregroundStyle(Color.muted)
+                    .multilineTextAlignment(.center)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 28)
+        .padding(.horizontal, 20)
+        .accessibilityElement(children: .combine)
+    }
+}

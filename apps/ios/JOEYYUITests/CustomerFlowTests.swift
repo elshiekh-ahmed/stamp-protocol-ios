@@ -354,6 +354,9 @@ final class CustomerFlowTests: XCTestCase {
         reach(claim, in: app)
         claim.tap()
         app.alerts.buttons["Claim reward"].tap()
+        let celebration = app.buttons["celebration.continue"]
+        XCTAssertTrue(celebration.waitForExistence(timeout: 10))
+        celebration.tap()
         XCTAssertTrue(app.staticTexts["coupon.title"].waitForExistence(timeout: 3))
         app.buttons["Done"].tap()
         expectProgress("1 of 6 stamps", in: app)
@@ -419,6 +422,9 @@ final class CustomerFlowTests: XCTestCase {
         expectProgress("6 of 6 stamps", in: app)
         app.buttons["detail.claim"].tap()
         app.alerts.buttons["Claim reward"].tap()
+        let celebration = app.buttons["celebration.continue"]
+        XCTAssertTrue(celebration.waitForExistence(timeout: 10))
+        celebration.tap()
         XCTAssertTrue(app.staticTexts["coupon.title"].waitForExistence(timeout: uiTimeout))
         XCTAssertEqual(app.staticTexts["coupon.title"].label, "Brewed coffee")
         capture("Cloud City - claimed coupon", app: app)
