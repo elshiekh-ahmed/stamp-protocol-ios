@@ -88,7 +88,7 @@ private func scatter(_ index: Int, _ salt: Double) -> Double {
     return value - value.rounded(.down)
 }
 
-/// Paper bits knocked out of the new hole, and a ring that ripples out from it.
+/// Bits flying off the new stamp (ink drops when `paper` is the ink colour), and a ring that ripples out from it.
 struct PunchBurst: View {
     let trigger: Int
     let paper: Color
@@ -107,7 +107,7 @@ struct PunchBurst: View {
                     let distance = 60 + scatter(index, 2) * 45
                     let size = 9 + scatter(index, 3) * 6
                     Circle()
-                        .fill(.white)
+                        .fill(paper)
                         .overlay { Circle().strokeBorder(ink, lineWidth: 1.5) }
                         .frame(width: size, height: size)
                         .scaleEffect(y: 0.55 + 0.45 * abs(cos(t * 9 + Double(index))))

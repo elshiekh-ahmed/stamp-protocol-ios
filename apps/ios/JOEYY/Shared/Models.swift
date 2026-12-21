@@ -130,6 +130,17 @@ struct Membership: Identifiable, Codable, Equatable {
     var isFavorite = false
     var pendingStamps: [StampUpdate] = []
     var savedCards: [SavedCard] = []
+
+    /// When each stamp on the current card was added, oldest first (stamps since the last reward), for the dates
+    /// under the beans on the card. Shorter than `stamps` when older stamps have no recorded event.
+    var currentStampDates: [Date] {
+        let ordered = events.sorted { $0.date < $1.date }
+        let sinceReward = ordered.lastIndex { $0.kind == .reward }.map { Array(ordered[($0 + 1)...]) } ?? ordered
+        return Array(sinceReward.filter { $0.kind == .stamp }.map(\.date).suffix(stamps))
+    }
+
+    /// Which card this is for the place: 1 for the first, 2 after one reward, and so on.
+    var cardNumber: Int { coupons.count + 1 }
 }
 
 struct SavedCard: Identifiable, Codable, Hashable {

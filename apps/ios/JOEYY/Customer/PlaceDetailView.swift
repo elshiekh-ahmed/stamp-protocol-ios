@@ -213,7 +213,8 @@ struct PlaceDetailView: View {
 
     private var loyaltySection: some View {
         VStack(alignment: .leading, spacing: 18) {
-            PunchCard(place: place, stamps: stamps)
+            PunchCard(place: place, stamps: stamps,
+                      stampDates: membership?.currentStampDates ?? [], cardNumber: membership?.cardNumber)
             if active {
                 if let membership {
                     if !membership.pendingStamps.isEmpty {
