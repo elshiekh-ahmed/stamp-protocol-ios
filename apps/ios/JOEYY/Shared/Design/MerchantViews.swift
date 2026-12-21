@@ -536,7 +536,6 @@ private struct DiscoveryTile: View {
                     Text(place.neighborhood.uppercased())
                         .font(.system(.caption, design: .rounded).weight(.heavy))
                         .tracking(1)
-                        .opacity(0.8)
                     Spacer(minLength: 16)
                     BeanStrip(stamps: 0, target: place.requiredPunches,
                               bean: Color(hex: theme.lightPaper).mix(with: .black, by: 0.32))
@@ -627,7 +626,6 @@ struct StackPlaceTile: View {
                     Text(place.neighborhood.uppercased())
                         .font(.system(.caption, design: .rounded).weight(.heavy))
                         .tracking(1)
-                        .opacity(0.8)
                 }
                 if discovery || compact {
                     Text(discovery
@@ -763,9 +761,13 @@ struct BeanStrip: View {
     let stamps: Int
     let target: Int
     let bean: Color
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        HStack(spacing: 12) {
+        // Beans and count side by side, or the count under the beans when large text needs the room.
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
+        return layout {
             HStack(spacing: 4) {
                 ForEach(0..<target, id: \.self) { index in
                     Group {

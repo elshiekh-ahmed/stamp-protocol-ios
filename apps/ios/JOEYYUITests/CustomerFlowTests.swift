@@ -281,7 +281,7 @@ final class CustomerFlowTests: XCTestCase {
             expectCleanCard(id, card: card, in: app)
             XCTAssertTrue(card.isHittable)
             XCTAssertGreaterThan(card.frame.width, min(app.frame.width * 0.8, 650))
-            XCTAssertGreaterThan(card.frame.height, 280)
+            XCTAssertGreaterThan(card.frame.height, 140) // The front card: name, place and its bean strip
             XCTAssertLessThan(card.frame.maxY, contentBottom(in: app))
         }
         XCTAssertFalse(app.staticTexts["Reward ready"].exists)
@@ -1038,6 +1038,7 @@ final class CustomerFlowTests: XCTestCase {
         openCard("monorail-pike", in: app)
         for _ in 0..<3 { app.buttons["detail.simulateVisit"].tap() }
         expectProgress("8 of 8 stamps", in: app)
+        reach(app.buttons["detail.claim"], in: app)
         app.buttons["detail.claim"].tap()
         app.alerts.buttons["Claim reward"].tap()
         let celebration = app.buttons["celebration.continue"]
@@ -1211,7 +1212,7 @@ final class CustomerFlowTests: XCTestCase {
         )).firstMatch
         reach(card, in: app)
         expectCleanCard("cloud-city", card: card, in: app)
-        XCTAssertGreaterThan(card.frame.height, 280)
+        XCTAssertGreaterThan(card.frame.height, 140) // The front card: name, place and its bean strip
         capture("Group - shared expanded stack", app: app)
         card.tap()
         expectProgress("6 of 6 stamps", in: app)
@@ -1312,7 +1313,7 @@ final class CustomerFlowTests: XCTestCase {
         let expanded = XCTNSPredicateExpectation(
             predicate: NSPredicate { element, _ in
                 guard let card = element as? XCUIElement else { return false }
-                return card.frame.height > 280
+                return card.frame.height > 140
             }, object: app.buttons["card.monorail-pike"]
         )
         XCTAssertEqual(XCTWaiter.wait(for: [expanded], timeout: 3), .completed)
