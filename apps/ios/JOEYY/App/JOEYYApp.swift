@@ -202,7 +202,13 @@ struct RootView: View {
         }
         #if JOEYY_DEV
         .fullScreenCover(isPresented: $showingMotionLab) {
-            if ProcessInfo.processInfo.arguments.contains("-celebration") {
+            let arguments = ProcessInfo.processInfo.arguments
+            if let index = arguments.firstIndex(of: "-card-page"), index + 1 < arguments.count {
+                // A cafe's page on its own, for screenshots: "-motion-lab -card-page <place id>".
+                NavigationStack {
+                    PlaceDetailView(place: Place.samples.first { $0.id == arguments[index + 1] } ?? Place.samples[0])
+                }
+            } else if arguments.contains("-celebration") {
                 RewardCelebration(reward: "Espresso", place: "Monorail Espresso") {}
             } else {
                 MotionLabView()

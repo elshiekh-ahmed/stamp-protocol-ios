@@ -1040,3 +1040,28 @@ struct PlayfulEmptyState: View {
         .accessibilityElement(children: .combine)
     }
 }
+
+/// The main action on a cafe's colourful page: a cream pill with bold espresso text that presses down onto a darker
+/// lip, like the card it sits under.
+struct PosterButton: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        let pressed = configuration.isPressed && isEnabled
+        configuration.label
+            .font(.system(.headline, design: .rounded).weight(.black)).fontDesign(.rounded)
+            .textCase(nil)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .foregroundStyle(isEnabled ? Color.espresso : Color.muted)
+            .padding(.horizontal, 28)
+            .padding(.vertical, 16)
+            .frame(maxWidth: .infinity, minHeight: 24)
+            .background(Color.adaptive(light: 0xFAF2E2, dark: 0x2A2521), in: Capsule())
+            .offset(y: pressed ? Chunky.lip : 0)
+            .background(Color.adaptive(light: 0xD9C7A6, dark: 0x120F0D), in: Capsule())
+            .padding(.bottom, Chunky.lip)
+            .animation(Chunky.press, value: pressed)
+            .sensoryFeedback(.impact(flexibility: .soft), trigger: pressed) { _, now in now && Haptic.on }
+    }
+}

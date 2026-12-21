@@ -26,18 +26,15 @@ struct PlaceDetailView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 26) {
-                ViewThatFits(in: .horizontal) {
-                    if !typeSize.isAccessibilitySize {
-                        HStack(alignment: .top, spacing: 32) {
-                            establishmentHeader.frame(minWidth: 340)
-                            loyaltySection.frame(minWidth: 320)
-                        }
-                    }
-                    VStack(alignment: .leading, spacing: 24) {
-                        establishmentHeader
-                        loyaltySection
-                    }
-                }
+                posterHero
+                loyaltySection
+                Text(place.address.uppercased())
+                    .font(.system(.caption, design: .rounded).weight(.heavy)).fontDesign(.rounded)
+                    .tracking(1.2)
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(theme.ink.opacity(0.85))
+                    .frame(maxWidth: .infinity)
+                    .fixedSize(horizontal: false, vertical: true)
 
                 if let feedback {
                     Label(feedback, systemImage: "checkmark.circle")
@@ -92,11 +89,14 @@ struct PlaceDetailView: View {
                 }
             }
             .padding(24)
-            .frame(maxWidth: 1_100)
+            .frame(maxWidth: 600)
             .frame(maxWidth: .infinity)
         }
-        .background { AppBackground() }
+        // The whole page in the cafe's colour, on the same card stock as its card.
+        .background { theme.paper.overlay { PaperGrain(ink: theme.ink) }.ignoresSafeArea() }
         .appNavigationTitle("Card")
+        .tint(theme.ink)
+        .toolbarBackground(.hidden, for: .navigationBar)
         .toolbarVisibility(.visible, for: .navigationBar)
         .toolbar {
             if active {
@@ -196,25 +196,43 @@ struct PlaceDetailView: View {
         }
     }
 
-    private var establishmentHeader: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            MerchantCover(place: place)
-                .frame(height: 200)
-                .clipShape(RoundedRectangle(cornerRadius: 14))
-                .accessibilityIdentifier("detail.cover")
-            Text(place.name)
-                .font(.system(.title, design: theme.fontDesign).weight(.semibold)).fontDesign(theme.fontDesign)
-                .foregroundStyle(.primary)
-                .fixedSize(horizontal: false, vertical: true)
+    /// The cafe's name as a poster, split above and below its card (the card sits over the edges of the words).
+    private var posterHero: some View {
+        let words = place.name.split(separator: " ").map(String.init)
+        let cut = max(1, words.count / 2)
+        let top = words.prefix(cut).joined(separator: " ")
+        let bottom = words.dropFirst(cut).joined(separator: " ")
+        return VStack(spacing: 0) {
+            posterWord(top)
+                .padding(.bottom, -20)
+                .accessibilityLabel(place.name)
                 .accessibilityAddTraits(.isHeader)
-            Text(place.neighborhood).font(.subheadline).foregroundStyle(Color.muted)
+                .accessibilityIdentifier("detail.cover")
+            PunchCard(place: place, stamps: stamps,
+                      stampDates: membership?.currentStampDates ?? [], cardNumber: membership?.cardNumber)
+                .padding(.horizontal, 6)
+                .zIndex(1)
+            if !bottom.isEmpty {
+                posterWord(bottom)
+                    .padding(.top, -16)
+                    .accessibilityHidden(true)
+            }
         }
+        .padding(.top, 8)
+    }
+
+    private func posterWord(_ text: String) -> some View {
+        Text(text.uppercased())
+            .font(.system(size: 78, weight: .black, design: .rounded)).fontDesign(.rounded)
+            .tracking(-1)
+            .lineLimit(1)
+            .minimumScaleFactor(0.3)
+            .foregroundStyle(theme.ink.opacity(0.88))
+            .frame(maxWidth: .infinity)
     }
 
     private var loyaltySection: some View {
         VStack(alignment: .leading, spacing: 18) {
-            PunchCard(place: place, stamps: stamps,
-                      stampDates: membership?.currentStampDates ?? [], cardNumber: membership?.cardNumber)
             if active {
                 if let membership {
                     if !membership.pendingStamps.isEmpty {
@@ -234,7 +252,7 @@ struct PlaceDetailView: View {
                 }
                 if complete {
                     Button("Claim reward") { confirmingRedemption = true }
-                        .buttonStyle(PrimaryButton())
+                        .buttonStyle(PosterButton())
                         .accessibilityIdentifier("detail.claim")
                 } else {
                     #if JOEYY_DEV
@@ -245,13 +263,13 @@ struct PlaceDetailView: View {
                             }
                         } catch { failure = error.localizedDescription }
                     }
-                    .buttonStyle(PrimaryButton())
+                    .buttonStyle(PosterButton())
                     .accessibilityIdentifier("detail.simulateVisit")
                     #else
                     // Stamps come only from tapping the cafe's JOEYY stand (the Tap tab), never from a button.
                     Label("Tap your phone on the JOEYY stand at the counter to collect a stamp.", systemImage: "wave.3.right")
-                        .font(.subheadline)
-                        .foregroundStyle(Color.muted)
+                        .font(.system(.subheadline, design: .rounded).weight(.bold))
+                        .foregroundStyle(theme.ink)
                         .accessibilityIdentifier("detail.tapToStamp")
                     #endif
                 }
@@ -260,7 +278,7 @@ struct PlaceDetailView: View {
                     store.join(place)
                     haptics?.fire(.cardAdded)
                 }
-                    .buttonStyle(PrimaryButton())
+                    .buttonStyle(PosterButton())
                     .accessibilityIdentifier("detail.join")
             }
         }
