@@ -26,7 +26,7 @@ struct RedeemedView: View {
                         let ready = rewardsStore.redemptions.filter(\.isAvailable).count
                         RewardBanner(
                             symbol: "trophy.fill",
-                            title: "You've earned \(earned) \(earned == 1 ? "reward" : "rewards")! 🎉",
+                            title: "You've earned \(earned) \(earned == 1 ? "reward" : "rewards")!",
                             detail: ready > 0 ? "\(ready) ready to claim" : "All claimed. On to the next one!",
                             identifier: "redeemed.summary"
                         )
@@ -386,6 +386,8 @@ struct CouponDetailView: View {
                     }
                 }
                 .padding(24)
+                // Room to scroll the button clear of the tab bar, even at the largest text size.
+                .padding(.bottom, 40)
                 .frame(maxWidth: 620)
                 .frame(maxWidth: .infinity)
             } else {
