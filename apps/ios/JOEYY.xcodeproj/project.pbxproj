@@ -42,6 +42,7 @@
 		860BD9DECFA6FAF09BA497C0 /* TapSignInForm.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0167A4013F96A604BAFF1620 /* TapSignInForm.swift */; };
 		86B6E7205B827B55571F01D6 /* TapWelcomeHeader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 926092AF88D1382F62E1E295 /* TapWelcomeHeader.swift */; };
 		9B7406FDDDD278F6EB23A0BF /* RewardCelebration.swift in Sources */ = {isa = PBXBuildFile; fileRef = B34F3D2C7B891AC39A989523 /* RewardCelebration.swift */; };
+		A11A584456A721F9C9A998E1 /* Paper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42047F4D109F36FEAA6C5B98 /* Paper.swift */; };
 		A6EDC82847293FF7DA960E62 /* MerchantViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12880CD427FAB7881B0D736A /* MerchantViews.swift */; };
 		A83B728DE20838DD7940A18D /* MerchantImageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD5BD3BDD970491A6AD189E4 /* MerchantImageTests.swift */; };
 		A912A35E5CA6389D38311FB0 /* NoremaLogo.png in Resources */ = {isa = PBXBuildFile; fileRef = DED8EDC75CB917C7DD34DE44 /* NoremaLogo.png */; };
@@ -109,6 +110,7 @@
 		3501F521490463DFB75EAE92 /* MerchantFlowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MerchantFlowTests.swift; sourceTree = "<group>"; };
 		3DC48D95FEA601BC5E99F56C /* BusinessStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BusinessStoreTests.swift; sourceTree = "<group>"; };
 		3E71FB6F8C4369E860F7BBB8 /* JOEYYApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JOEYYApp.swift; sourceTree = "<group>"; };
+		42047F4D109F36FEAA6C5B98 /* Paper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Paper.swift; sourceTree = "<group>"; };
 		459DBE3937597DEF7697AC76 /* TapStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TapStoreTests.swift; sourceTree = "<group>"; };
 		4BE8090860BBE9223CC03A0D /* HapticsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HapticsTests.swift; sourceTree = "<group>"; };
 		4C274B3E2032A6673BFF2484 /* Design.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Design.swift; sourceTree = "<group>"; };
@@ -252,6 +254,7 @@
 				4C274B3E2032A6673BFF2484 /* Design.swift */,
 				8A34DB52048849CC8F6F6B3A /* MerchantBranding.swift */,
 				12880CD427FAB7881B0D736A /* MerchantViews.swift */,
+				42047F4D109F36FEAA6C5B98 /* Paper.swift */,
 				A13B840E8DCA9E86D5892DCC /* PunchMotion.swift */,
 				B34F3D2C7B891AC39A989523 /* RewardCelebration.swift */,
 				216E77162877378A45A23A8B /* SurfacePanel.swift */,
@@ -452,6 +455,7 @@
 				10CD5BB566FA025381A7443C /* Models.swift in Sources */,
 				B3529C43DE09EF468EA1A641 /* MotionLab.swift in Sources */,
 				76D9D7700E670C13BAC3D890 /* NFCTagScanner.swift in Sources */,
+				A11A584456A721F9C9A998E1 /* Paper.swift in Sources */,
 				85D50578787DD8C5627A08AA /* PartnerStore.swift in Sources */,
 				4407D0994DAF4F90DC6182D3 /* PlaceDetailView.swift in Sources */,
 				459A56A882119FA61ACE6F94 /* ProfileView.swift in Sources */,
