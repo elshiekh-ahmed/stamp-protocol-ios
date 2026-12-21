@@ -256,8 +256,12 @@ struct RewardBanner: View {
         }
     }
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     private func content(chevron: Bool) -> some View {
-        HStack(spacing: 14) {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(spacing: 14))
+        return layout {
             Image(systemName: symbol)
                 .font(.title3.weight(.black))
                 .foregroundStyle(Color.onReward)
@@ -571,6 +575,8 @@ struct PunchCard: View {
     /// The cafe's colour, deep enough to read as ink on cream.
     private var bean: Color { Color(hex: theme.lightPaper).mix(with: .black, by: 0.32) }
     private var slotSize: CGFloat { compact ? 22 : min(diameter, 48) }
+    /// Small print on the cream ticket (slot numbers, dates, labels): solid, at 5.9:1 on cream, never faded.
+    static let smallInk = Color(hex: 0x6B5A4A)
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -669,7 +675,7 @@ struct PunchCard: View {
     private var artworkBand: some View {
         Group {
             if themeOverride == nil {
-                MerchantCover(place: place, canRetry: false)
+                MerchantCover(place: place, canRetry: true)
             } else {
                 MerchantArtwork(theme: theme)
             }
@@ -697,7 +703,7 @@ struct PunchCard: View {
             Text("REWARD CARD")
                 .font(.system(.caption2, design: .rounded).weight(.heavy)).fontDesign(.rounded)
                 .tracking(1.4)
-                .opacity(0.7)
+                .foregroundStyle(Self.smallInk)
                 .accessibilityHidden(true)
             Text(reward ?? place.rewardDescription)
                 .font(.system(compact ? .subheadline : .title3, design: .rounded).weight(.heavy))
@@ -770,7 +776,7 @@ struct PunchCard: View {
                     Circle().strokeBorder(bean.opacity(0.45), style: StrokeStyle(lineWidth: compact ? 1 : 1.5, dash: [3, 3]))
                     Text("\(index + 1)")
                         .font(.system(size: compact ? 9 : 13, weight: .heavy, design: .rounded)).fontDesign(.rounded)
-                        .foregroundStyle(bean.opacity(0.8))
+                        .foregroundStyle(Self.smallInk)
                 }
             }
             .frame(width: slotSize, height: slotSize)
@@ -807,7 +813,7 @@ struct PunchCard: View {
                 Text(dateLabel(index))
                     .font(.system(size: 8, weight: .heavy, design: .rounded)).fontDesign(.rounded)
                     .tracking(0.4)
-                    .opacity(0.6)
+                    .foregroundStyle(Self.smallInk)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
             }
@@ -817,17 +823,24 @@ struct PunchCard: View {
     }
 
     private var footer: some View {
-        HStack(spacing: 10) {
-            Label(stamps >= requiredPunches ? "Your free \((reward ?? place.rewardDescription).lowercased()) is ready"
-                  : "Stamp \(requiredPunches) is on us", systemImage: "cup.and.saucer.fill")
-                .font(.system(.footnote, design: .rounded).weight(.heavy)).fontDesign(.rounded)
-            Spacer(minLength: 8)
-            Text(city)
-                .font(.system(.caption, design: .rounded).weight(.heavy)).fontDesign(.rounded)
-                .tracking(1)
-                .opacity(0.7)
+        let offer = Label(stamps >= requiredPunches ? "Your free \((reward ?? place.rewardDescription).lowercased()) is ready"
+                          : "Stamp \(requiredPunches) is on us", systemImage: "cup.and.saucer.fill")
+            .font(.system(.footnote, design: .rounded).weight(.heavy)).fontDesign(.rounded)
+            .fixedSize(horizontal: false, vertical: true)
+        let town = Text(city)
+            .font(.system(.caption, design: .rounded).weight(.heavy)).fontDesign(.rounded)
+            .tracking(1)
+            .foregroundStyle(Self.smallInk)
+            .fixedSize(horizontal: false, vertical: true)
+        return Group {
+            // Side by side, or stacked when large text can't fit both on one line.
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 6) { offer; town }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                HStack(spacing: 10) { offer; Spacer(minLength: 8); town }
+            }
         }
-        .lineLimit(2)
         .padding(.horizontal, 20)
         .padding(.vertical, 14)
         .frame(maxWidth: .infinity)
