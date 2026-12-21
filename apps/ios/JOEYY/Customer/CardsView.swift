@@ -556,7 +556,7 @@ struct SearchView: View {
                             .foregroundStyle(Color.muted)
                     }
                     CollectionSearchField(
-                        prompt: "Business name or client ID", query: $query, identifier: "search.query"
+                        prompt: "Search cafes (or a client ID)", query: $query, identifier: "search.query"
                     )
                     if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         if Place.discovery.isEmpty {
