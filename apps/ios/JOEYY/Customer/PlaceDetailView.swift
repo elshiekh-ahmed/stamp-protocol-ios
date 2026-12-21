@@ -196,7 +196,7 @@ struct PlaceDetailView: View {
         }
     }
 
-    /// The cafe's name as a poster, split above and below its card (the card sits over the edges of the words).
+    /// The cafe's name as a poster, split above and below its card. The card never covers the words.
     private var posterHero: some View {
         let words = place.name.split(separator: " ").map(String.init)
         let cut = max(1, words.count / 2)
@@ -204,7 +204,7 @@ struct PlaceDetailView: View {
         let bottom = words.dropFirst(cut).joined(separator: " ")
         return VStack(spacing: 0) {
             posterWord(top)
-                .padding(.bottom, -20)
+                .padding(.bottom, 6)
                 .accessibilityLabel(place.name)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("detail.cover")
@@ -214,7 +214,7 @@ struct PlaceDetailView: View {
                 .zIndex(1)
             if !bottom.isEmpty {
                 posterWord(bottom)
-                    .padding(.top, -16)
+                    .padding(.top, 10)
                     .accessibilityHidden(true)
             }
         }
