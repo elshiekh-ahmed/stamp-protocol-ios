@@ -14,7 +14,7 @@ struct MotionLabView: View {
     var body: some View {
         VStack(spacing: 32) {
             PageTitle(text: "Stamp motion")
-            PunchCard(place: place, stamps: stamps, stampDates: sampleDates, cardNumber: 2)
+            PunchCard(place: place, stamps: stamps, stampDates: sampleDates)
                 .padding(.horizontal, 24)
             Text("\(stamps) of \(place.requiredPunches) stamps")
                 .font(.system(.title2, design: .rounded).weight(.heavy))

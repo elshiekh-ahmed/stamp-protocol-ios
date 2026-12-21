@@ -700,8 +700,8 @@ struct PunchCard: View {
                 .opacity(0.7)
                 .accessibilityHidden(true)
             Text(reward ?? place.rewardDescription)
-                .font(.system(compact ? .subheadline : .title3, design: theme.fontDesign).weight(.bold))
-                .fontDesign(theme.fontDesign)
+                .font(.system(compact ? .subheadline : .title3, design: .rounded).weight(.heavy))
+                .fontDesign(.rounded)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier(rewardIdentifier)
         }
@@ -744,6 +744,10 @@ struct PunchCard: View {
                 if isReward {
                     if stamps >= requiredPunches {
                         Circle().fill(Color.reward)
+                            // A ready reward glows softly.
+                            .phaseAnimator([false, true]) { glow, on in
+                                glow.shadow(color: Color.reward.opacity(allowsMotion && on ? 0.8 : 0.3), radius: on ? 10 : 3)
+                            } animation: { _ in .easeInOut(duration: 1.1) }
                     } else {
                         Circle().strokeBorder(Color.reward, style: StrokeStyle(lineWidth: compact ? 1.5 : 2, dash: [3, 3]))
                     }
@@ -814,7 +818,8 @@ struct PunchCard: View {
 
     private var footer: some View {
         HStack(spacing: 10) {
-            Label("Stamp \(requiredPunches) is on us", systemImage: "cup.and.saucer.fill")
+            Label(stamps >= requiredPunches ? "Your free \((reward ?? place.rewardDescription).lowercased()) is ready"
+                  : "Stamp \(requiredPunches) is on us", systemImage: "cup.and.saucer.fill")
                 .font(.system(.footnote, design: .rounded).weight(.heavy)).fontDesign(.rounded)
             Spacer(minLength: 8)
             Text(city)
@@ -842,7 +847,9 @@ struct PunchCard: View {
     }
 
     private func dateLabel(_ index: Int) -> String {
-        guard index < stamps, index < stampDates.count else { return " " }
+        guard index < stamps, index < stampDates.count, index != requiredPunches - 1 else {
+            return index == requiredPunches - 1 && stamps >= requiredPunches ? "READY" : " "
+        }
         return stampDates[index].formatted(.dateTime.month(.abbreviated).day()).uppercased()
     }
 
@@ -1044,23 +1051,28 @@ struct PlayfulEmptyState: View {
 /// The main action on a cafe's colourful page: a cream pill with bold espresso text that presses down onto a darker
 /// lip, like the card it sits under.
 struct PosterButton: ButtonStyle {
+    /// Teal, for claiming a reward (DESIGN.md: teal means you've earned something).
+    var reward = false
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
         let pressed = configuration.isPressed && isEnabled
+        let fill = reward ? Color.reward : Color.adaptive(light: 0xFAF2E2, dark: 0xEDE4D3)
+        let lip = reward ? Color.reward.mix(with: .black, by: 0.3) : Color.adaptive(light: 0xCDB894, dark: 0xA8977B)
         configuration.label
             .font(.system(.headline, design: .rounded).weight(.black)).fontDesign(.rounded)
             .textCase(nil)
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
-            .foregroundStyle(isEnabled ? Color.espresso : Color.muted)
+            .foregroundStyle(reward ? Color.onReward : Color(hex: 0x2B1D14))
+            .opacity(isEnabled ? 1 : 0.5)
             .padding(.horizontal, 28)
-            .padding(.vertical, 16)
+            .padding(.vertical, 18)
             .frame(maxWidth: .infinity, minHeight: 24)
-            .background(Color.adaptive(light: 0xFAF2E2, dark: 0x2A2521), in: Capsule())
-            .offset(y: pressed ? Chunky.lip : 0)
-            .background(Color.adaptive(light: 0xD9C7A6, dark: 0x120F0D), in: Capsule())
-            .padding(.bottom, Chunky.lip)
+            .background(fill, in: Capsule())
+            .offset(y: pressed ? 5 : 0)
+            .background(lip, in: Capsule())
+            .padding(.bottom, 5)
             .animation(Chunky.press, value: pressed)
             .sensoryFeedback(.impact(flexibility: .soft), trigger: pressed) { _, now in now && Haptic.on }
     }

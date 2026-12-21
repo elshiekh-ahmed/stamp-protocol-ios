@@ -94,7 +94,7 @@ struct PlaceDetailView: View {
         }
         // The whole page in the cafe's colour, on the same card stock as its card.
         .background { theme.paper.overlay { PaperGrain(ink: theme.ink) }.ignoresSafeArea() }
-        .appNavigationTitle("Card")
+        .appNavigationTitle("")
         .tint(theme.ink)
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbarVisibility(.visible, for: .navigationBar)
@@ -208,8 +208,7 @@ struct PlaceDetailView: View {
                 .accessibilityLabel(place.name)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("detail.cover")
-            PunchCard(place: place, stamps: stamps,
-                      stampDates: membership?.currentStampDates ?? [], cardNumber: membership?.cardNumber)
+            PunchCard(place: place, stamps: stamps, stampDates: membership?.currentStampDates ?? [])
                 .padding(.horizontal, 6)
                 .zIndex(1)
             if !bottom.isEmpty {
@@ -245,14 +244,19 @@ struct PlaceDetailView: View {
                     }
                     let available = membership.coupons.filter { $0.usedAt == nil }.count
                     if available > 0 {
-                        Text("\(available) available \(available == 1 ? "reward" : "rewards") in Redeemed")
-                            .font(.subheadline)
+                        Label("\(available) \(available == 1 ? "reward" : "rewards") ready in Redeemed", systemImage: "gift.fill")
+                            .font(.system(.subheadline, design: .rounded).weight(.heavy))
+                            .foregroundStyle(Color.onReward)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 8)
+                            .background(Color.reward, in: Capsule())
+                            .frame(maxWidth: .infinity)
                             .accessibilityIdentifier("detail.availableRewards")
                     }
                 }
                 if complete {
-                    Button("Claim reward") { confirmingRedemption = true }
-                        .buttonStyle(PosterButton())
+                    Button("Claim reward", systemImage: "gift.fill") { confirmingRedemption = true }
+                        .buttonStyle(PosterButton(reward: true))
                         .accessibilityIdentifier("detail.claim")
                 } else {
                     #if JOEYY_DEV

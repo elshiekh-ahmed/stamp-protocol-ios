@@ -710,7 +710,7 @@ final class CustomerFlowTests: XCTestCase {
             app.buttons["Done"].tap()
             expectProgress("0 of 6 stamps", in: app)
             XCTAssertEqual(app.staticTexts["detail.availableRewards"].label,
-                           "\(mode == "Light" ? 2 : 3) available rewards in Redeemed")
+                           "\(mode == "Light" ? 2 : 3) rewards ready in Redeemed")
             for _ in 0..<6 { app.buttons["detail.simulateVisit"].tap() }
             app.navigationBars.buttons["Back"].tap()
         }
@@ -719,7 +719,7 @@ final class CustomerFlowTests: XCTestCase {
         app.launch()
         openCard("cloud-city", in: app)
         expectProgress("6 of 6 stamps", in: app)
-        XCTAssertEqual(app.staticTexts["detail.availableRewards"].label, "3 available rewards in Redeemed")
+        XCTAssertEqual(app.staticTexts["detail.availableRewards"].label, "3 rewards ready in Redeemed")
     }
 
     func testFreshInstallChoosesCustomerAndRemembersCompletion() {
