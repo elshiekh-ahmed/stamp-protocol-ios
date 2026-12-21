@@ -526,32 +526,29 @@ private struct DiscoveryTile: View {
                     caption.foregroundStyle(theme.ink)
                 }
             } else {
-                ZStack(alignment: .bottomLeading) {
-                    GeometryReader { geometry in
-                        MerchantCover(place: place, canRetry: false, poster: true)
-                            .frame(width: geometry.size.width, height: geometry.size.height)
-                            .scaleEffect(allowsMotion ? 1.12 : 1)
-                            .scrollTransition(.interactive, axis: .horizontal) { content, phase in
-                                content.offset(x: allowsMotion ? phase.value * -24 : 0)
-                            }
-                    }
-                    VStack(spacing: 0) {
-                        Spacer(minLength: 235)
-                        caption
-                            .foregroundStyle(.white)
-                            .background {
-                                VStack(spacing: 0) {
-                                    LinearGradient(
-                                        colors: [.clear, .black.opacity(0.9)],
-                                        startPoint: .top, endPoint: .bottom
-                                    )
-                                    .frame(height: 80)
-                                    Color.black.opacity(0.9)
-                                }
-                                .padding(.top, -80)
-                            }
-                    }
+                // A mini poster: the cafe's colour, its name big, and the card you'd collect.
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(place.name.uppercased())
+                        .font(.system(size: 44, weight: .black, design: .rounded))
+                        .tracking(-0.5)
+                        .lineLimit(3)
+                        .minimumScaleFactor(0.5)
+                    Text(place.neighborhood.uppercased())
+                        .font(.system(.caption, design: .rounded).weight(.heavy))
+                        .tracking(1)
+                        .opacity(0.8)
+                    Spacer(minLength: 16)
+                    BeanStrip(stamps: 0, target: place.requiredPunches,
+                              bean: Color(hex: theme.lightPaper).mix(with: .black, by: 0.32))
+                    Label("Free \(place.rewardDescription.lowercased()) after \(place.requiredPunches) stamps",
+                          systemImage: "cup.and.saucer.fill")
+                        .font(.system(.subheadline, design: .rounded).weight(.heavy))
                 }
+                .foregroundStyle(theme.ink)
+                .fontDesign(.rounded)
+                .padding(22)
+                .frame(maxWidth: .infinity, minHeight: 340, alignment: .topLeading)
+                .background { PaperGrain(ink: theme.ink) }
             }
         }
         .background(theme.paper)
@@ -622,33 +619,37 @@ struct StackPlaceTile: View {
                     .clipShape(RoundedRectangle(cornerRadius: 8))
                     .padding([.top, .horizontal], 20)
             }
-            HStack(alignment: .top, spacing: 12) {
-                if compact && !typeSize.isAccessibilitySize {
-                    MerchantCover(place: place, canRetry: false, poster: discovery)
-                        .frame(width: 44, height: 44)
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
+            VStack(alignment: .leading, spacing: 6) {
+                Text(place.name)
+                    .font(.system(compact ? .title3 : .title, design: .rounded).weight(.black))
+                    .fixedSize(horizontal: false, vertical: true)
+                if !compact {
+                    Text(place.neighborhood.uppercased())
+                        .font(.system(.caption, design: .rounded).weight(.heavy))
+                        .tracking(1)
+                        .opacity(0.8)
                 }
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(place.name)
-                        .font(.system(compact ? .headline : .title2, design: theme.fontDesign).weight(.medium)).fontDesign(theme.fontDesign)
-                    if !compact { Text(place.neighborhood).font(.caption) }
+                if discovery || compact {
                     Text(discovery
                          ? "\(place.requiredPunches) stamps / \(place.rewardDescription)\(isAdded ? " / Added" : "")"
                          : stamps == place.requiredPunches ? "Full card" : "\(stamps) of \(place.requiredPunches) punches")
-                        .font(.subheadline.monospacedDigit())
+                        .font(.system(.subheadline, design: .rounded).weight(.bold).monospacedDigit())
                         .contentTransition(.numericText(value: Double(stamps)))
                         .animation(.snappy, value: stamps)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .fixedSize(horizontal: false, vertical: true)
             .padding(.trailing, selecting && !typeSize.isAccessibilitySize ? 44 : 0)
             .padding(20)
             .padding(.bottom, compact ? 16 : 0)
             .frame(maxWidth: .infinity, alignment: .leading)
             .foregroundStyle(theme.ink)
-            .fontDesign(theme.fontDesign)
-            if !compact {
+            .fontDesign(.rounded)
+            if !compact && !discovery {
+                // The front card shows the beans you've collected on a strip of cream ticket.
+                BeanStrip(stamps: stamps, target: place.requiredPunches,
+                          bean: Color(hex: theme.lightPaper).mix(with: .black, by: 0.32))
+                    .padding([.horizontal, .bottom], 14)
+            } else if !compact {
                 MerchantCover(place: place, canRetry: false, poster: discovery)
                     .frame(height: theme.stackCoverHeight)
             }
@@ -754,5 +755,52 @@ struct BrandingPreviewView: View {
             } message: { Text(failure ?? "") }
         }
         .interactiveDismissDisabled(loading)
+    }
+}
+
+/// A row of coffee beans on a cream ticket strip with "5 of 8": the Home card's glance at progress.
+struct BeanStrip: View {
+    let stamps: Int
+    let target: Int
+    let bean: Color
+
+    var body: some View {
+        HStack(spacing: 12) {
+            HStack(spacing: 4) {
+                ForEach(0..<target, id: \.self) { index in
+                    Group {
+                        if index == target - 1 {
+                            Image(systemName: "cup.and.saucer.fill")
+                                .font(.system(size: 9, weight: .bold))
+                                .foregroundStyle(stamps >= target ? Color.onReward : Color.reward)
+                                .frame(width: 20, height: 20)
+                                .background { Circle().fill(stamps >= target ? Color.reward : .clear) }
+                                .overlay { Circle().strokeBorder(Color.reward, style: StrokeStyle(lineWidth: 1.5, dash: stamps >= target ? [] : [2, 2])) }
+                        } else if index < stamps {
+                            CoffeeBean().fill(bean)
+                                .overlay { CoffeeBeanCrease().stroke(Color(hex: 0xFAF2E2), style: StrokeStyle(lineWidth: 1.4, lineCap: .round)) }
+                                .rotationEffect(.degrees(Double((index * 37) % 50) - 25))
+                        } else {
+                            Circle().strokeBorder(bean.opacity(0.4), style: StrokeStyle(lineWidth: 1.2, dash: [2, 2]))
+                        }
+                    }
+                    .frame(width: 20, height: 20)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(alignment: .lastTextBaseline, spacing: 2) {
+                Text("\(stamps)").font(.system(.title2, design: .rounded).weight(.black))
+                    .contentTransition(.numericText(value: Double(stamps)))
+                    .animation(.snappy, value: stamps)
+                Text("of \(target)").font(.system(.caption, design: .rounded).weight(.bold))
+            }
+            .monospacedDigit()
+            .fixedSize()
+        }
+        .foregroundStyle(Color(hex: 0x2B1D14))
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .background(Color(hex: 0xFAF2E2), in: RoundedRectangle(cornerRadius: 12))
+        .accessibilityHidden(true)
     }
 }

@@ -216,12 +216,13 @@ extension Color {
         })
     }
 
-    static let paper = Color.adaptive(light: 0xFFFAF4, dark: 0x131A1E)
-    static let surface = Color.adaptive(light: 0xFFFFFF, dark: 0x1D262B)
-    static let muted = Color.adaptive(light: 0x5F625D, dark: 0xB4BCC0)
-    static let rule = Color.adaptive(light: 0xEBE4DA, dark: 0x34424A)
+    // Dark mode is warm espresso, not blue-grey, so it sits with the coffee palette.
+    static let paper = Color.adaptive(light: 0xFFFAF4, dark: 0x1C1511)
+    static let surface = Color.adaptive(light: 0xFFFFFF, dark: 0x2A201A)
+    static let muted = Color.adaptive(light: 0x5F625D, dark: 0xCDBFB2)
+    static let rule = Color.adaptive(light: 0xEBE4DA, dark: 0x45372C)
     /// The thicker bottom edge of chunky panels and plain buttons.
-    static let ruleLip = Color.adaptive(light: 0xDDD3C6, dark: 0x2A363D)
+    static let ruleLip = Color.adaptive(light: 0xDDD3C6, dark: 0x34291F)
     /// Everyday text: a very dark espresso instead of pure black (and a warm off-white in dark mode).
     static let espresso = Color.adaptive(light: 0x2B1D14, dark: 0xF6EEE7)
     /// The third colour (DESIGN.md, 60-30-10), used sparingly and only for rewards and wins.
@@ -564,13 +565,11 @@ struct PunchCard: View {
     private var shape: TicketCardShape {
         TicketCardShape(cornerRadius: compact ? 16 : 22, notchFromBottom: compact ? nil : footerHeight)
     }
-    /// The cream card stock, warm and a little darker in dark mode.
-    private var face: Color { .adaptive(light: 0xFAF2E2, dark: 0x2A2521) }
-    private var faceEdge: Color { .adaptive(light: 0xE2D3B8, dark: 0x171412) }
-    /// The cafe's colour, deep enough to read as ink on cream (and bright on the dark card).
-    private var bean: Color {
-        colorScheme == .dark ? Color(hex: theme.lightPaper) : Color(hex: theme.lightPaper).mix(with: .black, by: 0.32)
-    }
+    /// The cream card stock. Paper doesn't invert: in dark mode it stays cream, just a little dimmer.
+    private var face: Color { Color(hex: colorScheme == .dark ? 0xEDE4D3 : 0xFAF2E2) }
+    private var faceEdge: Color { Color(hex: colorScheme == .dark ? 0xA8977B : 0xE2D3B8) }
+    /// The cafe's colour, deep enough to read as ink on cream.
+    private var bean: Color { Color(hex: theme.lightPaper).mix(with: .black, by: 0.32) }
     private var slotSize: CGFloat { compact ? 22 : min(diameter, 48) }
 
     var body: some View {
@@ -596,11 +595,12 @@ struct PunchCard: View {
             .padding(.bottom, compact ? 16 : 18)
             if !compact { footer }
         }
-        .foregroundStyle(Color.espresso)
+        .foregroundStyle(Color(hex: 0x2B1D14))
+        .environment(\.colorScheme, .light)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background { face.overlay { PaperGrain(ink: Color.espresso, strength: 0.9) } }
+        .background { face.overlay { PaperGrain(ink: Color(hex: 0x2B1D14), strength: 0.9).environment(\.colorScheme, .light) } }
         .clipShape(shape)
-        .overlay { shape.stroke(Color.espresso.opacity(0.12), lineWidth: 1) }
+        .overlay { shape.stroke(Color(hex: 0x2B1D14).opacity(0.12), lineWidth: 1) }
         // The card's thickness, then a soft shadow, like a ticket lying on the table.
         .background { shape.fill(faceEdge).offset(y: 5) }
         .shadow(color: .black.opacity(0.16), radius: 14, x: 0, y: 10)
@@ -832,7 +832,7 @@ struct PunchCard: View {
         .padding(.vertical, 14)
         .frame(maxWidth: .infinity)
         .overlay(alignment: .top) {
-            Line().stroke(Color.espresso.opacity(0.3), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
+            Line().stroke(Color(hex: 0x2B1D14).opacity(0.3), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
                 .frame(height: 1)
                 .padding(.horizontal, 16)
         }
