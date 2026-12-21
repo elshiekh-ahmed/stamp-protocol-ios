@@ -49,6 +49,8 @@ final class CustomerFlowTests: XCTestCase {
         let bottom = contentBottom(in: app)
         let navigationBar = app.navigationBars.firstMatch
         let top = navigationBar.exists ? navigationBar.frame.maxY : app.frame.minY + 60
+        // Lists load rows lazily, so a row further down may not exist until scrolled to.
+        for _ in 0..<8 where !element.exists { app.swipeUp() }
         for _ in 0..<10 where !element.isHittable || element.frame.maxY > bottom {
             if element.frame.minY < top { app.swipeDown() }
             else { app.swipeUp() }
@@ -298,7 +300,8 @@ final class CustomerFlowTests: XCTestCase {
         XCTAssertFalse(app.textFields["home.query"].exists)
         XCTAssertFalse(app.buttons["home.groups"].exists)
         XCTAssertFalse(app.buttons["Archived cards"].exists)
-        XCTAssertLessThan(app.buttons["card.monorail-pike"].frame.minY, app.frame.height * 0.3)
+        // The teal "free treats are waiting" banner sits between the title and the cards.
+        XCTAssertLessThan(app.buttons["card.monorail-pike"].frame.minY, app.frame.height * 0.4)
         app.buttons["home.search"].tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3))
         search("Monorail", field: "home.query", in: app)
@@ -318,6 +321,7 @@ final class CustomerFlowTests: XCTestCase {
         for mode in ["Light", "Dark"] {
             let app = launch()
             app.tabBars.buttons["You"].tap()
+            reach(app.buttons["settings.appearance"], in: app)
             app.buttons["settings.appearance"].tap()
             app.buttons[mode].tap()
             app.tabBars.buttons["Home"].tap()
@@ -452,6 +456,9 @@ final class CustomerFlowTests: XCTestCase {
         XCTAssertFalse(app.staticTexts["coupon.title"].exists)
         app.buttons["detail.claim"].tap()
         app.alerts.buttons["Claim reward"].tap()
+        let celebration = app.buttons["celebration.continue"]
+        XCTAssertTrue(celebration.waitForExistence(timeout: 10))
+        celebration.tap()
         XCTAssertTrue(app.staticTexts["coupon.title"].waitForExistence(timeout: 5))
         XCTAssertEqual(app.staticTexts["coupon.title"].label, "Brewed coffee")
         app.buttons["Done"].tap()
@@ -594,6 +601,7 @@ final class CustomerFlowTests: XCTestCase {
             ] : []
             let app = launch(extra: extra)
             app.tabBars.buttons["You"].tap()
+            reach(app.buttons["settings.appearance"], in: app)
             app.buttons["settings.appearance"].tap()
             app.buttons[mode].tap()
             app.tabBars.buttons["Search"].tap()
@@ -672,6 +680,7 @@ final class CustomerFlowTests: XCTestCase {
         let app = launch()
         for mode in ["Light", "Dark"] {
             app.tabBars.buttons["You"].tap()
+            reach(app.buttons["settings.appearance"], in: app)
             app.buttons["settings.appearance"].tap()
             app.buttons[mode].tap()
             let disclosure = app.staticTexts["settings.demoDisclosure"]
@@ -691,6 +700,9 @@ final class CustomerFlowTests: XCTestCase {
             try app.performAccessibilityAudit(for: [.textClipped])
             claim.tap()
             app.alerts.buttons["Claim reward"].tap()
+            let celebration = app.buttons["celebration.continue"]
+            XCTAssertTrue(celebration.waitForExistence(timeout: 10))
+            celebration.tap()
             XCTAssertTrue(app.staticTexts["coupon.title"].waitForExistence(timeout: 3))
             XCTAssertFalse(app.buttons["coupon.wallet"].exists)
             capture("Streamlined reward ticket - \(mode)", app: app)
@@ -771,6 +783,7 @@ final class CustomerFlowTests: XCTestCase {
         let app = launch()
         for mode in ["Light", "Dark"] {
             app.tabBars.buttons["You"].tap()
+            reach(app.buttons["settings.appearance"], in: app)
             app.buttons["settings.appearance"].tap()
             app.buttons[mode].tap()
             let setup = app.buttons["settings.setup"]
@@ -818,6 +831,7 @@ final class CustomerFlowTests: XCTestCase {
         let app = launch()
         app.tabBars.buttons["You"].tap()
         XCTAssertTrue(app.buttons["settings.appearance"].exists)
+        reach(app.switches["Reward reminders"], in: app)
         XCTAssertTrue(app.switches["Reward reminders"].exists)
         XCTAssertTrue(app.switches["News & offers"].exists)
         XCTAssertTrue(app.staticTexts["Notifications aren't connected yet."].exists)
@@ -904,6 +918,7 @@ final class CustomerFlowTests: XCTestCase {
         app.buttons["detail.simulateVisit"].tap()
         app.tabBars.buttons["You"].tap()
         let reminders = app.switches["Reward reminders"]
+        reach(reminders, in: app)
         reminders.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
         XCTAssertEqual(reminders.value as? String, "1")
         let setup = app.buttons["settings.setup"]
@@ -952,6 +967,7 @@ final class CustomerFlowTests: XCTestCase {
         for mode in ["Light", "Dark"] {
             let app = launch()
             app.tabBars.buttons["You"].tap()
+            reach(app.buttons["settings.appearance"], in: app)
             app.buttons["settings.appearance"].tap()
             app.buttons[mode].tap()
             settle(1.5)
@@ -999,6 +1015,9 @@ final class CustomerFlowTests: XCTestCase {
         capture("Cloud City - largest text", app: app)
         claim.tap()
         app.alerts.buttons["Claim reward"].tap()
+        let celebration = app.buttons["celebration.continue"]
+        XCTAssertTrue(celebration.waitForExistence(timeout: 10))
+        celebration.tap()
         XCTAssertTrue(app.staticTexts["coupon.title"].waitForExistence(timeout: uiTimeout))
         let use = app.buttons["coupon.use"]
         reach(use, in: app)
@@ -1021,6 +1040,9 @@ final class CustomerFlowTests: XCTestCase {
         expectProgress("8 of 8 stamps", in: app)
         app.buttons["detail.claim"].tap()
         app.alerts.buttons["Claim reward"].tap()
+        let celebration = app.buttons["celebration.continue"]
+        XCTAssertTrue(celebration.waitForExistence(timeout: 10))
+        celebration.tap()
         XCTAssertTrue(app.staticTexts["coupon.title"].waitForExistence(timeout: uiTimeout))
         XCTAssertEqual(app.staticTexts["coupon.title"].label, "Espresso")
     }
@@ -1423,7 +1445,7 @@ final class CustomerFlowTests: XCTestCase {
                 // Native floating bars and scroll-edge overlays fade underlying content.
                 if underTabBar || underScrollEdge { return true }
             }
-            let attachment = XCTAttachment(string: "\(issue.detailedDescription)\n\(element.debugDescription)")
+            let attachment = XCTAttachment(string: "\(issue.detailedDescription)\n'\(element.label)' at \(element.frame)\n\(element.debugDescription)")
             attachment.name = issue.auditType == .contrast ? "App-owned contrast issue" : "App-owned clipping issue"
             attachment.lifetime = .keepAlways
             self.add(attachment)

@@ -8,9 +8,10 @@ struct TapWelcomeHeader: View {
 
     var body: some View {
         VStack(spacing: 18) {
-            HStack(spacing: 8) {
-                context
-                testMode
+            // Side by side, or stacked when large text can't fit both on one line.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { context; testMode }
+                VStack(spacing: 8) { context; testMode }
             }
             if !signedIn && !typeSize.isAccessibilitySize {
                 TapIllustration()
@@ -23,7 +24,7 @@ struct TapWelcomeHeader: View {
 
             Text(prototype ? "Real chip verification on the backend. No customer account needed." : signedIn
                  ? "Your cafe cards, one visit at a time."
-                 : "Tap your phone at the counter and watch your stamps stack up ☕️")
+                 : "Tap your phone at the counter and watch your stamps stack up.")
                 .font(.system(.body, design: .rounded).weight(.semibold))
                 .foregroundStyle(Color.muted)
                 .multilineTextAlignment(.center)
