@@ -555,8 +555,6 @@ struct SearchView: View {
                             .font(.subheadline)
                             .foregroundStyle(Color.muted)
                     }
-                    RewardBanner(symbol: "gift.fill", title: "Every card ends in a treat",
-                                 detail: "Collect stamps at any JOEYY cafe.", identifier: "search.rewards")
                     CollectionSearchField(
                         prompt: "Business name or client ID", query: $query, identifier: "search.query"
                     )

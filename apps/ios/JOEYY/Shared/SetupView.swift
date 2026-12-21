@@ -144,7 +144,7 @@ private struct SetupCardStack: View {
                 }
                 PunchCard(
                     place: Place.samples[0], stamps: 5, compact: true,
-                    title: "JOEYY Intl", reward: "Stamp protocol"
+                    title: "JOEYY", reward: "Every 8th coffee is on us"
                 )
                     .frame(width: width)
                     .offset(y: 24)
