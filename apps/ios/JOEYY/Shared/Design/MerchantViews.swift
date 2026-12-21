@@ -118,6 +118,7 @@ struct MerchantArtwork: View {
     var body: some View {
         ZStack {
             theme.paper
+            PaperGrain(ink: theme.ink)
             Canvas { context, size in
                 switch theme.artwork {
                 case .rail:
@@ -652,10 +653,12 @@ struct StackPlaceTile: View {
                     .frame(height: theme.stackCoverHeight)
             }
         }
-        .background(theme.paper)
+        .background { theme.paper.overlay { PaperGrain(ink: theme.ink) } }
         .clipShape(RoundedRectangle(cornerRadius: 14))
         .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(theme.ink.opacity(0.18)))
-        .shadow(color: .black.opacity(0.08), radius: 5, y: 3)
+        // The card's thickness: a darker paper edge just below it, like a real piece of card stock.
+        .background(theme.paperEdge, in: RoundedRectangle(cornerRadius: 14).offset(y: 4))
+        .shadow(color: .black.opacity(0.10), radius: 6, y: 5)
         .contentShape(RoundedRectangle(cornerRadius: 14))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(place.name), \(place.rewardDescription)")

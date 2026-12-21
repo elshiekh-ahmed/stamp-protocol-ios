@@ -663,13 +663,14 @@ struct PunchCard: View {
             stock
                 .fill(theme.paper)
                 .overlay {
-                    CardStockTexture()
+                    PaperGrain(ink: theme.ink, strength: 1.3)
                         .clipShape(stock)
                 }
                 .overlay {
                     stock.stroke(.white.opacity(0.35), lineWidth: 0.5).padding(2)
                 }
         }
+        .background { stock.fill(theme.paperEdge).offset(y: 5) }
         .compositingGroup()
         .shadow(color: .black.opacity(0.24), radius: 1, x: 0, y: 2)
         .shadow(color: .black.opacity(0.14), radius: 12, x: 0, y: 8)
@@ -760,23 +761,6 @@ private struct PunchCardStock: Shape {
                 path.closeSubpath()
             }
         }
-    }
-}
-
-private struct CardStockTexture: View {
-    var body: some View {
-        Canvas { context, size in
-            for index in 0..<180 {
-                let x = CGFloat((index * 73 + 19) % 997) / 997 * size.width
-                let y = CGFloat((index * 137 + 41) % 991) / 991 * size.height
-                var fiber = Path()
-                fiber.move(to: CGPoint(x: x, y: y))
-                fiber.addLine(to: CGPoint(x: x + CGFloat(index % 3 + 1), y: y + 0.5))
-                context.stroke(fiber, with: .color(.white.opacity(0.14)), lineWidth: 0.5)
-            }
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
     }
 }
 
