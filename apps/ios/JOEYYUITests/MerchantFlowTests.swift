@@ -231,7 +231,7 @@ final class MerchantFlowTests: XCTestCase {
         card.tap()
         XCTAssertEqual(progress.label, "1 of 6 stamps")
         XCTAssertFalse(app.staticTexts["detail.pendingStamps"].exists)
-        app.tabBars.buttons["Redeemed"].tap()
+        app.tabBars.buttons["Rewards"].tap()
         app.segmentedControls["redeemed.collection"].buttons["Used"].tap()
         app.buttons["coupon.cloud-city.stack"].tap()
         XCTAssertEqual(app.staticTexts["coupon.status"].label, "USED")

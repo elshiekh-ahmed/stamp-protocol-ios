@@ -11,9 +11,9 @@ struct RedeemedView: View {
                 VStack(alignment: .leading, spacing: 28) {
                     VStack(alignment: .leading, spacing: 8) {
                         ViewThatFits(in: .horizontal) {
-                            HStack { PageTitle(text: "Redeemed"); Spacer(); memoriesButton }
+                            HStack { PageTitle(text: "Rewards"); Spacer(); memoriesButton }
                             VStack(alignment: .leading, spacing: 12) {
-                                PageTitle(text: "Redeemed")
+                                PageTitle(text: "Rewards")
                                 memoriesButton
                             }
                         }

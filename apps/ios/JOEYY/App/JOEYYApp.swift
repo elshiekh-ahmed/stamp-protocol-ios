@@ -155,7 +155,7 @@ struct RootView: View {
                     Tab("Search", systemImage: "magnifyingglass", value: .search) {
                         SearchView()
                     }
-                    Tab("Redeemed", systemImage: "ticket", value: .redeemed) {
+                    Tab("Rewards", systemImage: "gift", value: .redeemed) {
                         RedeemedView()
                     }
                     .badge(store.redemptions.filter(\.isAvailable).count)
