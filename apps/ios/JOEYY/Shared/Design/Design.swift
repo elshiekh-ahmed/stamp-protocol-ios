@@ -604,7 +604,7 @@ struct PunchCard: View {
         .foregroundStyle(Color(hex: 0x2B1D14))
         .environment(\.colorScheme, .light)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background { face.overlay { PaperGrain(ink: Color(hex: 0x2B1D14), strength: 0.9).environment(\.colorScheme, .light) } }
+        .background { face.overlay { PaperGrain(ink: Color(hex: 0x2B1D14), strength: 1.4).environment(\.colorScheme, .light) } }
         .clipShape(shape)
         .overlay { shape.stroke(Color(hex: 0x2B1D14).opacity(0.12), lineWidth: 1) }
         // The card's thickness, then a soft shadow, like a ticket lying on the table.
