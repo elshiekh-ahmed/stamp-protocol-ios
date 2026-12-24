@@ -34,6 +34,7 @@
 		5A19796BA100A62281F703E9 /* MerchantBranding.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A34DB52048849CC8F6F6B3A /* MerchantBranding.swift */; };
 		5F5D9EC487B5BD9B21BE6F6C /* SignInProviders.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8EFF31A10AB7D75943234F84 /* SignInProviders.swift */; };
 		620D593F130C32482FB1C801 /* TapCardRenderingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5FAFD11CF5B6B4D2A9A8EE62 /* TapCardRenderingTests.swift */; };
+		66D27670384C30480FCB741A /* CardAlbum.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B23D669302B6FE7265C9175 /* CardAlbum.swift */; };
 		6F85A82E20EDD513F555821F /* TapStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64108458DA29D44ED14537FB /* TapStore.swift */; };
 		76D3EFA72C9EC1C0684DB364 /* TapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8DF007854AED34620DCF094A /* TapView.swift */; };
 		76D9D7700E670C13BAC3D890 /* NFCTagScanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A14C9FAFA4CBEA1DDEB05B7 /* NFCTagScanner.swift */; };
@@ -130,6 +131,7 @@
 		7BDFE789690983B8723CDCF9 /* UtilityButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UtilityButton.swift; sourceTree = "<group>"; };
 		8A34DB52048849CC8F6F6B3A /* MerchantBranding.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MerchantBranding.swift; sourceTree = "<group>"; };
 		8B0339F665A2F4E807A6F52B /* TapFlowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TapFlowTests.swift; sourceTree = "<group>"; };
+		8B23D669302B6FE7265C9175 /* CardAlbum.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardAlbum.swift; sourceTree = "<group>"; };
 		8CA82D5FE0446BAB48582E04 /* LiveCafesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveCafesTests.swift; sourceTree = "<group>"; };
 		8DF007854AED34620DCF094A /* TapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TapView.swift; sourceTree = "<group>"; };
 		8EFF31A10AB7D75943234F84 /* SignInProviders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignInProviders.swift; sourceTree = "<group>"; };
@@ -294,6 +296,7 @@
 		D8735DB0376B4C56B06B760E /* Customer */ = {
 			isa = PBXGroup;
 			children = (
+				8B23D669302B6FE7265C9175 /* CardAlbum.swift */,
 				5D619C26A8610968E5B3A1F7 /* CardsView.swift */,
 				27A1FB2726D36148B684BC9C /* PlaceDetailView.swift */,
 				66464BC659B79D108A19FFE3 /* ProfileView.swift */,
@@ -454,6 +457,7 @@
 				304C53A4779A632F9F60DBAC /* BusinessRootView.swift in Sources */,
 				551A21DC77DE54E9E3082C95 /* BusinessSampleData.swift in Sources */,
 				C2A5E98F19784BF828269904 /* BusinessSettingsView.swift in Sources */,
+				66D27670384C30480FCB741A /* CardAlbum.swift in Sources */,
 				4438339A27D4F492E83B3647 /* CardRouter.swift in Sources */,
 				B4F8C8B140322740C923495F /* CardsView.swift in Sources */,
 				C712D73032E2F820782BF096 /* Design.swift in Sources */,
