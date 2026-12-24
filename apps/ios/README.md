@@ -8,15 +8,19 @@ The rest of the monorepo (the web page and the shared API) is described in the
 
 ## Live NFC / personal Wallet (the Tap tab)
 
-The Tap tab talks to the **NFC/Wallet api** (`LoyaltyAPIBaseURL`, set from `LOYALTY_API_BASE_URL` in
-`Config/App.xcconfig` or the ignored `Config/Local.xcconfig`). That is a different service from the shared API
-that the rest of the app uses (`JOEYY_API_BASE_URL`): on Azure it is `joeyy-api`, served by the ASP.NET port in
-[`services/api-dotnet`](../../services/api-dotnet/README.md).
+The Tap tab has two modes, chosen by the `LOYALTY_PROTOTYPE_MODE` build setting:
 
-The **Tap** tab is a separate experience for real customer accounts,
-foreground NTAG 424 DNA reads, server-confirmed personal cards, and native Wallet
-installation/replacement. The original customer and business screens below
-remain local demos; they are not silently migrated or treated as real balances.
+- **`NO`: the JOEYY account** (`AccountTapView`). The person signs in with the app's normal sign-in, and the tab shows
+  that account's cards from the server (`/v1/customer/cards`, `/taps` and `/cards/{id}/pass` at `JOEYY_API_BASE_URL`,
+  served by [`services/api-dotnet`](../../services/api-dotnet/README.md) with `WEB_ROUTES=1`). These are the same
+  cards the website shows for the same account, so a stamp earned in either place appears in both. Signed out, the tab
+  asks the person to sign in, and keeps a tapped chip link until they do.
+- **`YES`: the anonymous NFC prototype** (`TapView`). No account: each phone gets its own test card from the older
+  NFC/Wallet routes (`/api/v1/*` at `LOYALTY_API_BASE_URL`, set in `Config/App.xcconfig` or the ignored
+  `Config/Local.xcconfig`). These test cards are separate from account cards and are not carried over.
+
+Both add foreground NTAG 424 DNA reads and native Wallet installation. The original customer and business screens
+below remain local demos; they are not silently migrated or treated as real balances.
 
 See [native NFC + Wallet backend setup, device flow, and limitations](../../services/api/native-nfc.md). Local
 signing files and customer data are ignored, not committed. Real NFC and final
