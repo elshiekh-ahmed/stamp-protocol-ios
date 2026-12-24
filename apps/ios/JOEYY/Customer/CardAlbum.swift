@@ -1,8 +1,7 @@
 import SwiftUI
 
-/// The top of Home: your cards as big swipeable posters, one cafe each, neighbours peeking in at the sides. The card
-/// you most likely want is first: a reward ready to use, then the card closest to its reward, then the most recently
-/// visited. Tapping a poster opens the cafe's page.
+/// The top of Home: your cards as big swipeable posters, one cafe each, neighbours peeking in at the sides, most
+/// recently used first (where you last got a stamp). Tapping a poster opens the cafe's page.
 struct CardAlbum: View {
     let places: [Place]
     @Environment(LoyaltyStore.self) private var store
@@ -61,19 +60,9 @@ struct CardAlbum: View {
         store.membership(for: place)?.coupons.filter { $0.usedAt == nil }.count ?? 0
     }
 
-    /// Your cards in the order you'd most likely want them.
+    /// Your cards, most recently used first.
     static func ordered(_ places: [Place], in store: LoyaltyStore) -> [Place] {
-        func ready(_ place: Place) -> Bool {
-            guard let membership = store.membership(for: place) else { return false }
-            return membership.stamps >= place.requiredPunches || membership.coupons.contains { $0.usedAt == nil }
-        }
-        func toGo(_ place: Place) -> Int { place.requiredPunches - (store.membership(for: place)?.stamps ?? 0) }
-        func lastVisit(_ place: Place) -> Date { store.membership(for: place)?.events.map(\.date).max() ?? .distantPast }
-        return places.sorted { first, second in
-            if ready(first) != ready(second) { return ready(first) }
-            if toGo(first) != toGo(second) { return toGo(first) < toGo(second) }
-            return lastVisit(first) > lastVisit(second)
-        }
+        store.recentFirst(places)
     }
 }
 
