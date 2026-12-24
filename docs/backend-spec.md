@@ -344,12 +344,13 @@ customers.
 | GET | `/v1/places?query=` | Search by business name or exact client ID (not location). **No token needed** |
 | GET | `/v1/places/{placeId}` | A business and its live card configuration. **No token needed** |
 | POST | `/v1/customer/cards` | Enroll in a business (idempotent) |
-| GET | `/v1/customer/cards` | Open cards with progress, archived state, and favorites |
+| GET | `/v1/customer/cards` | The account's cards: the same ones, in the same shape, as the website's `/v1/web/me/cards`. **Built** (ASP.NET, with `WEB_ROUTES=1`). Archived state and favorites are not built |
+| POST | `/v1/customer/taps` | A chip tap from the app, `{ url }`: the same check, stamp and answers as `/v1/web/taps`. **Built** |
 | POST | `/v1/customer/cards/{cardId}/claim` | Optionally close a full card early |
 | PATCH | `/v1/customer/cards/{cardId}` | Archive or restore; favorite or unfavorite |
 | GET | `/v1/customer/rewards` | Available and used rewards (the Redeemed tab) |
 | GET, PUT, DELETE | `/v1/customer/groups[/{id}]` | Groups (unique names, 1–40 characters) |
-| POST | `/v1/customer/cards/{cardId}/pass` | A signed Wallet pass |
+| POST | `/v1/customer/cards/{cardId}/pass` | A signed Wallet pass, the one the website gives for the same card. **Built** |
 
 ### 8.2a Website diners (cookie session)
 

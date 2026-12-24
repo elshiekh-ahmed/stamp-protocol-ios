@@ -160,6 +160,39 @@ public sealed class WebWalletTests : IClassFixture<WebFixture>, IAsyncLifetime
     }
 
     [Fact]
+    public async Task TheAppGetsTheSamePassAsTheWebsiteAndItsTapsPushTheUpdate()
+    {
+        // The diner's guest becomes an account, as a first sign-in on the website makes it; the app signs in to it.
+        var diner = await DinerWithPass();
+        var subject = $"apple:{Guid.NewGuid():N}";
+        await web.Db.Execute("UPDATE customers SET subject = $2 WHERE id = (SELECT customer_id FROM web_wallet_passes WHERE serial = $1)", diner.Serial, subject);
+        var token = app.CustomerToken(subject);
+        var card = Assert.Single((await app.Get("/v1/customer/cards", token)).Json.GetProperty("cards").EnumerateArray());
+        var pass = $"/v1/customer/cards/{card.GetProperty("card").GetProperty("cardId").GetGuid()}/pass";
+
+        var download = await app.Post(pass, token);
+        Assert.Equal(200, download.Code);
+        Assert.Equal("application/vnd.apple.pkpass", download.Header("Content-Type"));
+        Assert.StartsWith("PK", download.Body);
+        // Still the one pass the website made, and nobody else's token reaches it.
+        Assert.Equal(1, await Count("web_wallet_passes WHERE serial = $1 AND NOT superseded", diner.Serial));
+        Assert.Equal(1, await Count("web_wallet_passes"));
+        await web.Db.Execute("INSERT INTO customers (subject) VALUES ('apple:stranger') ON CONFLICT DO NOTHING");
+        Assert.Equal(404, (await app.Post(pass, app.CustomerToken("apple:stranger"))).Code);
+        Assert.Equal(404, (await app.Post("/v1/customer/cards/not-a-card/pass", token)).Code);
+
+        // Wallet holds the pass; a stamp from the app reaches it like one from the website.
+        Assert.Equal(201, (await Register(diner, "device-app", Token(7))).Code);
+        await Settle();
+        pushes.Clear();
+        var tapped = (await app.Post("/v1/customer/taps", token, new { url = $"https://try.thejoeyy.site/tagtt?picc_data={diner.Cafe.Tag}.{Next()}&cmac=dev" })).Json;
+        Assert.Equal("stamped", Outcome(tapped));
+        Assert.True(tapped.GetProperty("state").GetProperty("walletPass").GetProperty("autoUpdates").GetBoolean());
+        await Until(() => pushes.Contains(Token(7)));
+        Assert.Contains("\"punches\":2,", await Shown(diner.Serial));
+    }
+
+    [Fact]
     public async Task ADinerAddsTheirCardWalletRegistersItAndAStampPushesTheUpdate()
     {
         var cafe = await web.Cafe(5);

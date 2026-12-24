@@ -29,7 +29,7 @@ public static partial class WebEndpoints
         catch (InvalidOperationException) { return null; }
     }
 
-    private static string? Text(JsonElement body, string name) => body.TryGetProperty(name, out var value) ? Text(value) : null;
+    internal static string? Text(JsonElement body, string name) => body.TryGetProperty(name, out var value) ? Text(value) : null;
 
     private static async Task<JsonElement> ObjectBody(HttpRequest request)
     {
