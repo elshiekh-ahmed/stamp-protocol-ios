@@ -196,7 +196,7 @@ final class CustomerFlowTests: XCTestCase {
 
     func testNativeRedeemedDraggingKeepsTicketStacksAndPersists() {
         let app = launch()
-        app.tabBars.buttons["Redeemed"].tap()
+        app.tabBars.buttons["Rewards"].tap()
         let monorail = app.buttons["coupon.monorail-pike.stack"]
         let cloud = app.buttons["coupon.cloud-city.stack"]
         reach(cloud, in: app)
@@ -208,7 +208,7 @@ final class CustomerFlowTests: XCTestCase {
         app.terminate()
         app.launchArguments = ["-ui-testing", "-skip-welcome"]
         app.launch()
-        app.tabBars.buttons["Redeemed"].tap()
+        app.tabBars.buttons["Rewards"].tap()
         expectBefore(cloud, monorail)
         capture("Saved reward ticket order", app: app)
         for card in [monorail, cloud] {
@@ -258,7 +258,7 @@ final class CustomerFlowTests: XCTestCase {
         reach(app.buttons["home.stack.expand"], in: app)
         app.buttons["home.stack.expand"].tap()
         capture("Home - expanded stack", app: app)
-        for tab in ["Home", "Search", "Redeemed", "You"] {
+        for tab in ["Home", "Search", "Rewards", "You"] {
             XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label == %@", tab)).firstMatch.exists)
         }
         for id in places {
@@ -286,8 +286,10 @@ final class CustomerFlowTests: XCTestCase {
         XCTAssertFalse(app.textFields["home.query"].exists)
         XCTAssertFalse(app.buttons["home.groups"].exists)
         XCTAssertFalse(app.buttons["Archived cards"].exists)
-        // The teal "free treats are waiting" banner sits between the title and the cards.
-        XCTAssertLessThan(app.buttons["card.monorail-pike"].frame.minY, app.frame.height * 0.4)
+        // Under the title and the teal "free treats are waiting" banner, the album of cards comes first.
+        let album = app.descendants(matching: .any)["home.album"]
+        XCTAssertTrue(album.waitForExistence(timeout: 3))
+        XCTAssertLessThan(album.frame.minY, app.frame.height * 0.4)
         app.buttons["home.search"].tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3))
         search("Monorail", field: "home.query", in: app)
@@ -350,7 +352,7 @@ final class CustomerFlowTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["coupon.title"].waitForExistence(timeout: 3))
         app.buttons["Done"].tap()
         expectProgress("1 of 6 stamps", in: app)
-        app.tabBars.buttons["Redeemed"].tap()
+        app.tabBars.buttons["Rewards"].tap()
         app.buttons["redeemed.memories"].tap()
         app.buttons["memory.cloud-city.stack"].tap()
         expectProgress("6 of 6 stamps", in: app)
@@ -422,7 +424,7 @@ final class CustomerFlowTests: XCTestCase {
         expectProgress("0 of 6 stamps", in: app)
         XCTAssertFalse(app.buttons["detail.claim"].exists)
         XCTAssertTrue(app.buttons["detail.simulateVisit"].exists)
-        app.tabBars.buttons["Redeemed"].tap()
+        app.tabBars.buttons["Rewards"].tap()
         XCTAssertEqual(app.buttons.matching(NSPredicate(
             format: "identifier BEGINSWITH 'coupon.cloud-city.'"
         )).count, 1)
@@ -450,7 +452,7 @@ final class CustomerFlowTests: XCTestCase {
         app.buttons["Done"].tap()
         expectProgress("1 of 6 stamps", in: app)
         XCTAssertFalse(app.buttons["detail.claim"].exists)
-        app.tabBars.buttons["Redeemed"].tap()
+        app.tabBars.buttons["Rewards"].tap()
         XCTAssertEqual(app.buttons.matching(NSPredicate(
             format: "identifier BEGINSWITH 'coupon.cloud-city.'"
         )).count, 1)
@@ -467,7 +469,7 @@ final class CustomerFlowTests: XCTestCase {
         XCTAssertTrue(app.buttons["detail.claim"].exists)
         XCTAssertFalse(app.buttons["detail.simulateVisit"].exists)
         capture("Monorail - full punch card", app: app)
-        app.tabBars.buttons["Redeemed"].tap()
+        app.tabBars.buttons["Rewards"].tap()
         XCTAssertEqual(app.buttons.matching(NSPredicate(
             format: "identifier BEGINSWITH 'coupon.monorail-pike.'"
         )).count, 1)
@@ -475,7 +477,7 @@ final class CustomerFlowTests: XCTestCase {
 
     func testRedeemedSamplesCanBeUsedOnceWithoutChangingStamps() {
         let app = launch()
-        app.tabBars.buttons["Redeemed"].tap()
+        app.tabBars.buttons["Rewards"].tap()
         for id in places {
             XCTAssertEqual(app.buttons.matching(NSPredicate(
                 format: "identifier BEGINSWITH %@", "coupon.\(id)."
@@ -696,7 +698,7 @@ final class CustomerFlowTests: XCTestCase {
             app.buttons["Done"].tap()
             expectProgress("0 of 6 stamps", in: app)
             XCTAssertEqual(app.staticTexts["detail.availableRewards"].label,
-                           "\(mode == "Light" ? 2 : 3) rewards ready in Redeemed")
+                           "\(mode == "Light" ? 2 : 3) rewards ready in Rewards")
             for _ in 0..<6 { app.buttons["detail.simulateVisit"].tap() }
             app.navigationBars.buttons["Back"].tap()
         }
@@ -705,7 +707,7 @@ final class CustomerFlowTests: XCTestCase {
         app.launch()
         openCard("cloud-city", in: app)
         expectProgress("6 of 6 stamps", in: app)
-        XCTAssertEqual(app.staticTexts["detail.availableRewards"].label, "3 rewards ready in Redeemed")
+        XCTAssertEqual(app.staticTexts["detail.availableRewards"].label, "3 rewards ready in Rewards")
     }
 
     func testFreshInstallChoosesCustomerAndRemembersCompletion() {
@@ -863,7 +865,7 @@ final class CustomerFlowTests: XCTestCase {
 
     func testRepeatedRewardCardsStayInOneSearchableStackAndUseIndependently() {
         let app = launch(extra: ["-many-rewards"])
-        app.tabBars.buttons["Redeemed"].tap()
+        app.tabBars.buttons["Rewards"].tap()
         XCTAssertEqual(app.buttons.matching(NSPredicate(
             format: "identifier BEGINSWITH 'coupon.cloud-city.'"
         )).count, 1)
@@ -917,7 +919,7 @@ final class CustomerFlowTests: XCTestCase {
         XCTAssertFalse(app.buttons["detail.simulateVisit"].exists)
         app.tabBars.buttons["You"].tap()
         XCTAssertEqual(app.switches["Reward reminders"].value as? String, "1")
-        app.tabBars.buttons["Redeemed"].tap()
+        app.tabBars.buttons["Rewards"].tap()
         XCTAssertEqual(app.buttons.matching(NSPredicate(
             format: "identifier BEGINSWITH 'coupon.'"
         )).count, 3)
@@ -932,7 +934,7 @@ final class CustomerFlowTests: XCTestCase {
             "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL",
             "-reduce-motion", "-many-rewards"
         ])
-        app.tabBars.buttons["Redeemed"].tap()
+        app.tabBars.buttons["Rewards"].tap()
         search("Cloud", field: "coupon.query", in: app)
         let stack = app.buttons["coupon.cloud-city.stack"]
         reach(stack, in: app)
@@ -971,7 +973,7 @@ final class CustomerFlowTests: XCTestCase {
                 app.navigationBars.buttons["Back"].tap()
                 XCTAssertTrue(app.descendants(matching: .any)["detail.cover"].waitForNonExistence(timeout: uiTimeout))
             }
-            app.tabBars.buttons["Redeemed"].tap()
+            app.tabBars.buttons["Rewards"].tap()
             try audit(app)
             for id in places {
                 let coupon = app.buttons.matching(NSPredicate(
@@ -1112,7 +1114,7 @@ final class CustomerFlowTests: XCTestCase {
         XCTAssertTrue((app.buttons["card.monorail-pike"].value as? String)?.contains("Favorite") == true)
         openCard("monorail-pike", in: app)
         expectProgress("5 of 8 stamps", in: app)
-        app.tabBars.buttons["Redeemed"].tap()
+        app.tabBars.buttons["Rewards"].tap()
         XCTAssertEqual(app.buttons.matching(NSPredicate(
             format: "identifier BEGINSWITH 'coupon.'"
         )).count, 3)

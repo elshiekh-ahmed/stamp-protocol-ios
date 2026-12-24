@@ -180,7 +180,7 @@ struct PlaceDetailView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Save the ticket in Redeemed and start your next card.")
+            Text("Save the ticket in Rewards and start your next card.")
         }
         .confirmationDialog("Move this card to Memories?", isPresented: $confirmingArchive, titleVisibility: .visible) {
             Button("Move to Memories") {
@@ -257,7 +257,7 @@ struct PlaceDetailView: View {
                     }
                     let available = membership.coupons.filter { $0.usedAt == nil }.count
                     if available > 0 {
-                        Label("\(available) \(available == 1 ? "reward" : "rewards") ready in Redeemed", systemImage: "gift.fill")
+                        Label("\(available) \(available == 1 ? "reward" : "rewards") ready in Rewards", systemImage: "gift.fill")
                             .font(.system(.subheadline, design: .rounded).weight(.heavy))
                             .foregroundStyle(Color.onReward)
                             .padding(.horizontal, 14)
