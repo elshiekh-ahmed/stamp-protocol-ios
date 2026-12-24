@@ -49,15 +49,6 @@ struct MerchantCover: View {
                         DiscoveryArtwork(theme: theme)
                     } else {
                         MerchantArtwork(theme: theme)
-                        if Place.discoverable.contains(place) {
-                            Text(place.initials)
-                                .font(.system(
-                                    size: min(geometry.size.width, geometry.size.height) * 0.46,
-                                    weight: .medium
-                                ))
-                                .tracking(-4)
-                                .foregroundStyle(theme.ink)
-                        }
                     }
                     if branding.coverURL(for: place) != nil {
                         if failure != nil && !canRetry {
@@ -115,46 +106,9 @@ struct MerchantCover: View {
 struct MerchantArtwork: View {
     let theme: MerchantTheme
 
+    /// Without a photo, a cafe shows a little illustrated storefront in its colours.
     var body: some View {
-        ZStack {
-            theme.paper
-            PaperGrain(ink: theme.ink)
-            Canvas { context, size in
-                switch theme.artwork {
-                case .rail:
-                    for index in 0..<7 {
-                        var line = Path()
-                        let x = CGFloat(index) * size.width / 5 - size.width / 4
-                        line.move(to: CGPoint(x: x, y: 0))
-                        line.addLine(to: CGPoint(x: x + size.width * 0.6, y: size.height))
-                        context.stroke(line, with: .color(theme.ink.opacity(0.13)), lineWidth: 14)
-                    }
-                case .cloud:
-                    for index in 0..<3 {
-                        let diameter = size.width * 0.7
-                        let rect = CGRect(
-                            x: CGFloat(index) * size.width * 0.3 - diameter / 3,
-                            y: size.height * (index.isMultiple(of: 2) ? 0.15 : 0.48),
-                            width: diameter, height: diameter
-                        )
-                        context.fill(Path(ellipseIn: rect), with: .color(theme.ink.opacity(0.09)))
-                    }
-                case .stone:
-                    for index in 0..<5 {
-                        let width = size.width / 4
-                        let rect = CGRect(
-                            x: CGFloat(index) * width * 0.83 - width / 3,
-                            y: size.height * 0.15 + CGFloat(index % 2) * size.height * 0.2,
-                            width: width, height: size.height * 0.85
-                        )
-                        context.stroke(
-                            Path(roundedRect: rect, cornerRadius: width * 0.4),
-                            with: .color(theme.ink.opacity(0.2)), lineWidth: 2
-                        )
-                    }
-                }
-            }
-        }
+        Storefront(theme: theme)
     }
 }
 
