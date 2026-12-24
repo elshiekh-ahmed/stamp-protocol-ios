@@ -1,65 +1,141 @@
 import SwiftUI
+import UIKit
 
-/// Real card stock on top of a cafe's paper colour: tiny ink specks and light flecks, short fibres, and soft light
-/// falling across from the top left. The same pattern every time (no randomness), drawn once per size.
+/// Card stock on top of a cafe's paper colour. Real paper is felt more than seen, so this stays quiet:
+/// - a fine grain (a tiled noise texture with a few faint fibres baked in) that only nudges the colour a little
+///   lighter or darker, never changing its hue;
+/// - soft, cloudy tone, like the uneven density of real card;
+/// - a whisper of light across the sheet.
+/// The textures are made once, from a fixed seed, so every card looks the same every time.
 struct PaperGrain: View {
+    /// Kept so call sites read naturally; the texture works on any colour.
     let ink: Color
-    /// 1 is the everyday amount; more for big surfaces like the punch card.
+    /// 1 is the everyday amount; a little more for big surfaces like the reward card.
     var strength: Double = 1
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        // On dark paper, white flecks read as static, so they stay faint.
-        let flecks = colorScheme == .dark ? 0.25 : 1.0
-        Canvas { context, size in
-            let area = size.width * size.height
-            // Light across the sheet: a little brighter top left, a little shaded bottom right.
-            context.fill(
-                Path(CGRect(origin: .zero, size: size)),
-                with: .linearGradient(
-                    Gradient(stops: [
-                        .init(color: .white.opacity(0.20 * strength * (colorScheme == .dark ? 0.4 : 1)), location: 0),
-                        .init(color: .clear, location: 0.45),
-                        .init(color: .black.opacity(0.10 * strength), location: 1),
-                    ]),
-                    startPoint: .zero, endPoint: CGPoint(x: size.width, y: size.height)
-                )
+        let dark = colorScheme == .dark
+        ZStack {
+            Image(uiImage: PaperTexture.mottle)
+                .resizable(resizingMode: .tile)
+                .blendMode(.softLight)
+                .opacity((dark ? 0.4 : 0.7) * strength)
+            Image(uiImage: PaperTexture.grain)
+                .resizable(resizingMode: .tile)
+                .blendMode(.overlay)
+                .opacity((dark ? 0.55 : 0.9) * strength)
+            LinearGradient(
+                stops: [
+                    .init(color: .white.opacity((dark ? 0.03 : 0.08) * strength), location: 0),
+                    .init(color: .clear, location: 0.5),
+                    .init(color: .black.opacity(0.05 * strength), location: 1),
+                ],
+                startPoint: .topLeading, endPoint: .bottomTrailing
             )
-            // Specks: mostly faint ink, some light flecks.
-            let specks = min(Int(area / 70), 3_000)
-            for index in 0..<specks {
-                let x = Self.unit(index, 1) * size.width
-                let y = Self.unit(index, 2) * size.height
-                let radius = 0.35 + Self.unit(index, 3) * 0.9
-                let light = index.isMultiple(of: 3)
-                context.fill(
-                    Path(ellipseIn: CGRect(x: x, y: y, width: radius * 2, height: radius * 2)),
-                    with: .color(light ? .white.opacity(0.35 * strength * flecks) : ink.opacity(0.11 * strength))
-                )
-            }
-            // Fibres: short, slightly curved strands.
-            let fibres = min(Int(area / 900), 400)
-            for index in 0..<fibres {
-                let start = CGPoint(x: Self.unit(index, 4) * size.width, y: Self.unit(index, 5) * size.height)
-                let angle = Self.unit(index, 6) * .pi * 2
-                let length = 4 + Self.unit(index, 7) * 9
-                let end = CGPoint(x: start.x + cos(angle) * length, y: start.y + sin(angle) * length)
-                let bend = CGPoint(x: (start.x + end.x) / 2 + sin(angle) * 2, y: (start.y + end.y) / 2 - cos(angle) * 2)
-                var fibre = Path()
-                fibre.move(to: start)
-                fibre.addQuadCurve(to: end, control: bend)
-                context.stroke(fibre, with: .color(index.isMultiple(of: 2)
-                    ? .white.opacity(0.28 * strength * flecks) : ink.opacity(0.07 * strength)), lineWidth: 0.6)
-            }
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
+}
 
-    /// A repeatable "random" number in 0..<1.
-    private static func unit(_ index: Int, _ salt: Double) -> Double {
-        let value = sin(Double(index) * 12.9898 + salt * 78.233) * 43_758.5453
-        return value - value.rounded(.down)
+/// The two paper textures, generated once.
+enum PaperTexture {
+    /// Fine grain: per-pixel grey noise around mid-grey (which `overlay` leaves unchanged), with faint fibres.
+    /// 256 px at 2x, so the grain is half a point and the tile repeats every 128 pt.
+    static let grain: UIImage = {
+        let size = 256
+        var random = SeededRandom(seed: 0x4A4F_4559)
+        var pixels = [UInt8](repeating: 0, count: size * size * 4)
+        for index in 0..<(size * size) {
+            // Mostly gentle variation, an occasional slightly stronger fleck of tooth.
+            let spread = random.unit() < 0.05 ? 56.0 : 26.0
+            let value = UInt8(clamping: Int(128 + (random.unit() + random.unit() - 1) * spread))
+            pixels[index * 4] = value
+            pixels[index * 4 + 1] = value
+            pixels[index * 4 + 2] = value
+            pixels[index * 4 + 3] = 255
+        }
+        guard let context = makeContext(&pixels, size: size) else { return UIImage() }
+        // A few long, thin, faint fibres.
+        context.setLineWidth(0.6)
+        context.setLineCap(.round)
+        for _ in 0..<26 {
+            let light = random.unit() < 0.5
+            context.setStrokeColor(gray: light ? 0.66 : 0.36, alpha: 0.6)
+            let start = CGPoint(x: random.unit() * Double(size), y: random.unit() * Double(size))
+            let angle = random.unit() * .pi * 2
+            let length = 10 + random.unit() * 22
+            let end = CGPoint(x: start.x + cos(angle) * length, y: start.y + sin(angle) * length)
+            let bend = CGPoint(x: (start.x + end.x) / 2 + sin(angle) * 4, y: (start.y + end.y) / 2 - cos(angle) * 4)
+            context.move(to: start)
+            context.addQuadCurve(to: end, control: bend)
+            context.strokePath()
+        }
+        guard let image = context.makeImage() else { return UIImage() }
+        return UIImage(cgImage: image, scale: 2, orientation: .up)
+    }()
+
+    /// Cloudy tone: soft round patches, a little lighter or darker than mid-grey, tiling seamlessly every 320 pt.
+    static let mottle: UIImage = {
+        let size = 320
+        guard let context = CGContext(data: nil, width: size, height: size, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return UIImage() }
+        context.setFillColor(gray: 0.5, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: size, height: size))
+        var random = SeededRandom(seed: 0x5041_5045)
+        for _ in 0..<34 {
+            let center = CGPoint(x: random.unit() * Double(size), y: random.unit() * Double(size))
+            let radius = 40 + random.unit() * 90
+            let tone: CGFloat = random.unit() < 0.5 ? 0.35 : 0.65
+            guard let gradient = CGGradient(
+                colorsSpace: CGColorSpaceCreateDeviceGray(),
+                colors: [CGColor(gray: tone, alpha: 0.22), CGColor(gray: tone, alpha: 0)] as CFArray,
+                locations: [0, 1]
+            ) else { continue }
+            // Drawn again one tile over in each direction, so patches crossing an edge continue on the other side.
+            for dx in [-1, 0, 1] {
+                for dy in [-1, 0, 1] {
+                    let shifted = CGPoint(x: center.x + Double(dx * size), y: center.y + Double(dy * size))
+                    context.drawRadialGradient(gradient, startCenter: shifted, startRadius: 0,
+                                               endCenter: shifted, endRadius: radius, options: [])
+                }
+            }
+        }
+        guard let image = context.makeImage() else { return UIImage() }
+        return UIImage(cgImage: image, scale: 1, orientation: .up)
+    }()
+
+    /// A drawing context that owns its memory, starting from `pixels` (RGBA, `size` x `size`).
+    private static func makeContext(_ pixels: inout [UInt8], size: Int) -> CGContext? {
+        let space = CGColorSpaceCreateDeviceRGB()
+        let info = CGImageAlphaInfo.premultipliedLast.rawValue
+        guard let owned = CGContext(data: nil, width: size, height: size, bitsPerComponent: 8,
+                                    bytesPerRow: 0, space: space, bitmapInfo: info) else { return nil }
+        // The pixel buffer is only valid inside this closure, so draw it into the owned context here.
+        pixels.withUnsafeMutableBytes { buffer in
+            if let start = CGContext(data: buffer.baseAddress, width: size, height: size, bitsPerComponent: 8,
+                                     bytesPerRow: size * 4, space: space, bitmapInfo: info)?.makeImage() {
+                owned.draw(start, in: CGRect(x: 0, y: 0, width: size, height: size))
+            }
+        }
+        return owned
+    }
+}
+
+/// A tiny repeatable random number generator (SplitMix64), so the textures never change between launches.
+private struct SeededRandom {
+    private var state: UInt64
+    init(seed: UInt64) { state = seed }
+
+    mutating func unit() -> Double {
+        state &+= 0x9E37_79B9_7F4A_7C15
+        var value = state
+        value = (value ^ (value >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        value = (value ^ (value >> 27)) &* 0x94D0_49BB_1331_11EB
+        value ^= value >> 31
+        return Double(value >> 11) / Double(1 << 53)
     }
 }
 
