@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		06B143994D284012671784E6 /* LiveCafesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8CA82D5FE0446BAB48582E04 /* LiveCafesTests.swift */; };
 		10CD5BB566FA025381A7443C /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E4E1D0431B2D144053ECF57 /* Models.swift */; };
 		1369762A374846D8DED7FCF6 /* TapStatusMessage.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA70B6DB36B916B4477C66DC /* TapStatusMessage.swift */; };
 		21885EF0A297EBB1097D41E1 /* SignInView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1603B0FE4F6F467B1FE64866 /* SignInView.swift */; };
@@ -20,6 +21,7 @@
 		400EEA171BEE8CD543C31D93 /* MerchantFlowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3501F521490463DFB75EAE92 /* MerchantFlowTests.swift */; };
 		4407D0994DAF4F90DC6182D3 /* PlaceDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 27A1FB2726D36148B684BC9C /* PlaceDetailView.swift */; };
 		442140B1747FC23BBBC23D78 /* Haptics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11A4C8785F72DDA276A01BA2 /* Haptics.swift */; };
+		4438339A27D4F492E83B3647 /* CardRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 731887D6EFF0FC8663969146 /* CardRouter.swift */; };
 		459A56A882119FA61ACE6F94 /* ProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66464BC659B79D108A19FFE3 /* ProfileView.swift */; };
 		484CF0DAB04DCCDC3A1242EB /* AccountStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24C32556FC97F3DFA3F3B649 /* AccountStoreTests.swift */; };
 		4D0E08445FC15869A9695001 /* BusinessModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 642A666CAC43517397D4A1DC /* BusinessModels.swift */; };
@@ -122,9 +124,11 @@
 		64108458DA29D44ED14537FB /* TapStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TapStore.swift; sourceTree = "<group>"; };
 		642A666CAC43517397D4A1DC /* BusinessModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BusinessModels.swift; sourceTree = "<group>"; };
 		66464BC659B79D108A19FFE3 /* ProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileView.swift; sourceTree = "<group>"; };
+		731887D6EFF0FC8663969146 /* CardRouter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardRouter.swift; sourceTree = "<group>"; };
 		7BDFE789690983B8723CDCF9 /* UtilityButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UtilityButton.swift; sourceTree = "<group>"; };
 		8A34DB52048849CC8F6F6B3A /* MerchantBranding.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MerchantBranding.swift; sourceTree = "<group>"; };
 		8B0339F665A2F4E807A6F52B /* TapFlowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TapFlowTests.swift; sourceTree = "<group>"; };
+		8CA82D5FE0446BAB48582E04 /* LiveCafesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveCafesTests.swift; sourceTree = "<group>"; };
 		8DF007854AED34620DCF094A /* TapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TapView.swift; sourceTree = "<group>"; };
 		8EFF31A10AB7D75943234F84 /* SignInProviders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignInProviders.swift; sourceTree = "<group>"; };
 		926092AF88D1382F62E1E295 /* TapWelcomeHeader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TapWelcomeHeader.swift; sourceTree = "<group>"; };
@@ -199,6 +203,7 @@
 				24C32556FC97F3DFA3F3B649 /* AccountStoreTests.swift */,
 				3DC48D95FEA601BC5E99F56C /* BusinessStoreTests.swift */,
 				4BE8090860BBE9223CC03A0D /* HapticsTests.swift */,
+				8CA82D5FE0446BAB48582E04 /* LiveCafesTests.swift */,
 				EA38619749D36CC949E79A1D /* LoyaltyStoreTests.swift */,
 				DD5BD3BDD970491A6AD189E4 /* MerchantImageTests.swift */,
 				5FAFD11CF5B6B4D2A9A8EE62 /* TapCardRenderingTests.swift */,
@@ -212,6 +217,7 @@
 			isa = PBXGroup;
 			children = (
 				0770F89DB29E7DB078C61D3D /* BugReport.swift */,
+				731887D6EFF0FC8663969146 /* CardRouter.swift */,
 				11A4C8785F72DDA276A01BA2 /* Haptics.swift */,
 				1E4E1D0431B2D144053ECF57 /* Models.swift */,
 				DDB2F6DEF26898A14FCC1E40 /* MotionLab.swift */,
@@ -445,6 +451,7 @@
 				304C53A4779A632F9F60DBAC /* BusinessRootView.swift in Sources */,
 				551A21DC77DE54E9E3082C95 /* BusinessSampleData.swift in Sources */,
 				C2A5E98F19784BF828269904 /* BusinessSettingsView.swift in Sources */,
+				4438339A27D4F492E83B3647 /* CardRouter.swift in Sources */,
 				B4F8C8B140322740C923495F /* CardsView.swift in Sources */,
 				C712D73032E2F820782BF096 /* Design.swift in Sources */,
 				442140B1747FC23BBBC23D78 /* Haptics.swift in Sources */,
@@ -488,6 +495,7 @@
 				484CF0DAB04DCCDC3A1242EB /* AccountStoreTests.swift in Sources */,
 				2D45F8424D8CCECFD50388AA /* BusinessStoreTests.swift in Sources */,
 				CFEE33ED2E0AF368C9E1990C /* HapticsTests.swift in Sources */,
+				06B143994D284012671784E6 /* LiveCafesTests.swift in Sources */,
 				F4B3E721804645C1B2918F35 /* LoyaltyStoreTests.swift in Sources */,
 				A83B728DE20838DD7940A18D /* MerchantImageTests.swift in Sources */,
 				620D593F130C32482FB1C801 /* TapCardRenderingTests.swift in Sources */,

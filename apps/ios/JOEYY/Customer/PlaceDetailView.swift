@@ -28,13 +28,15 @@ struct PlaceDetailView: View {
             VStack(alignment: .leading, spacing: 26) {
                 posterHero
                 loyaltySection
-                Text(place.address.uppercased())
+                if !place.address.isEmpty {
+                    Text(place.address.uppercased())
                     .font(.system(.caption, design: .rounded).weight(.heavy)).fontDesign(.rounded)
                     .tracking(1.2)
                     .multilineTextAlignment(.center)
                     .foregroundStyle(theme.ink.opacity(0.85))
                     .frame(maxWidth: .infinity)
                     .fixedSize(horizontal: false, vertical: true)
+                }
 
                 if let feedback {
                     Label(feedback, systemImage: "checkmark.circle")
@@ -109,6 +111,7 @@ struct PlaceDetailView: View {
                         Button("Groups", systemImage: "folder") { sheet = .groups }
                         Button("Preview branding", systemImage: "photo") { sheet = .branding }
                         #if JOEYY_DEV
+                        if !place.isLive {
                         Button("Queue demo stamp", systemImage: "clock.badge.plus") {
                             do {
                                 try store.enqueueStamp(to: place, id: UUID())
@@ -116,6 +119,7 @@ struct PlaceDetailView: View {
                             } catch { failure = error.localizedDescription }
                         }
                         .accessibilityIdentifier("detail.queueStamp")
+                        }
                         #endif
                         Button("Move to Memories", systemImage: "tray.and.arrow.down") { confirmingArchive = true }
                     }
@@ -196,6 +200,15 @@ struct PlaceDetailView: View {
         }
     }
 
+    private var tapToStamp: some View {
+        Label("Tap your phone on the JOEYY stand at the counter to collect a stamp.", systemImage: "wave.3.right")
+            .font(.system(.subheadline, design: .rounded).weight(.bold))
+            .foregroundStyle(theme.ink)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
+            .accessibilityIdentifier("detail.tapToStamp")
+    }
+
     /// The cafe's name as a poster, split above and below its card. The card never covers the words.
     private var posterHero: some View {
         let words = place.name.split(separator: " ").map(String.init)
@@ -260,6 +273,9 @@ struct PlaceDetailView: View {
                         .accessibilityIdentifier("detail.claim")
                 } else {
                     #if JOEYY_DEV
+                    if place.isLive {
+                        tapToStamp
+                    } else {
                     Button("Add demo stamp") {
                         do {
                             try withAnimation(reduceMotion || !theme.allowsMotion ? nil : .spring(response: 0.25, dampingFraction: 0.8)) {
@@ -269,12 +285,10 @@ struct PlaceDetailView: View {
                     }
                     .buttonStyle(PosterButton())
                     .accessibilityIdentifier("detail.simulateVisit")
+                    }
                     #else
                     // Stamps come only from tapping the cafe's JOEYY stand (the Tap tab), never from a button.
-                    Label("Tap your phone on the JOEYY stand at the counter to collect a stamp.", systemImage: "wave.3.right")
-                        .font(.system(.subheadline, design: .rounded).weight(.bold))
-                        .foregroundStyle(theme.ink)
-                        .accessibilityIdentifier("detail.tapToStamp")
+                    tapToStamp
                     #endif
                 }
             } else {

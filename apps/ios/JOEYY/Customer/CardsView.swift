@@ -12,7 +12,16 @@ struct HomeView: View {
     @State private var editingGroup: PlaceGroup?
     @State private var groupPage = 0
     @Environment(\.reduceCardMotion) private var reduceMotion
+    @Environment(CardRouter.self) private var router
     @Namespace private var cardZoom
+    @State private var path: [Place] = []
+
+    /// Shows the cafe the router asked for (after a tap), on top of Home.
+    private func openRequestedCard() {
+        guard let place = router.request else { return }
+        router.request = nil
+        path = [place]
+    }
 
     private var selectedGroup: PlaceGroup? {
         guard case .group(let id) = filter else { return nil }
@@ -52,7 +61,7 @@ struct HomeView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 20) {
                     HStack(alignment: .top, spacing: 12) {
@@ -143,6 +152,7 @@ struct HomeView: View {
                 PlaceDetailView(place: $0).navigationTransition(.zoom(sourceID: $0.id, in: cardZoom))
             }
             .environment(\.cardZoom, cardZoom)
+            .onChange(of: router.request, initial: true) { openRequestedCard() }
             .sheet(isPresented: $showingArchive) { MemoriesView() }
             .sheet(isPresented: $showingGroups) { GroupsView() }
             .sheet(isPresented: $choosingGroup) {

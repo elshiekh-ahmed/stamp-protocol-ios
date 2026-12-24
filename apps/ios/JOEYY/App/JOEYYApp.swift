@@ -9,6 +9,7 @@ struct JOEYYApp: App {
     @State private var screens = ScreenTracker()
     @State private var tapLinks = TapLinkInbox()
     @State private var haptics: HapticsService
+    @State private var router = CardRouter()
     @Environment(\.scenePhase) private var scenePhase
     private let defaults: UserDefaults
     @AppStorage("appearance") private var appearance = "System"
@@ -99,6 +100,7 @@ struct JOEYYApp: App {
                 .environment(screens)
                 .environment(tapLinks)
                 .environment(haptics)
+                .environment(router)
                 .onChange(of: scenePhase) { if scenePhase == .background { haptics.stop() } }
                 .defaultAppStorage(defaults)
                 .environment(\.appAccent, AppAccent(rawValue: accent) ?? .orange)
@@ -132,6 +134,7 @@ struct RootView: View {
     @Environment(MerchantBrandingStore.self) private var branding
     @Environment(PartnerStore.self) private var business
     @Environment(TapLinkInbox.self) private var tapLinks
+    @Environment(CardRouter.self) private var router
     @AppStorage("hasSeenWelcome") private var hasCompletedSetup = false
     @State private var tab = AppTab.home
     /// The side chosen on the setup landing; reopened on the next launch.
@@ -167,7 +170,20 @@ struct RootView: View {
                 BusinessRootView(onSetup: { setupEntry = .replay })
             }
         }
+        // Real cards from the server (chip taps) are on Home from launch, not only after visiting Tap.
+        .task {
+            guard !ProcessInfo.processInfo.arguments.contains("-ui-testing") else { return }
+            let live = TapStore(mode: .configured)
+            await live.refresh()
+            if live.isSignedIn { store.syncLive(live.cards) }
+        }
         .onChange(of: tapLinks.revision) { openTapTab() }
+        // A cafe's card was asked for (after a tap): Home shows it.
+        .onChange(of: router.request) {
+            guard router.request != nil else { return }
+            experience = .customer
+            tab = .home
+        }
         .onAppear {
             #if JOEYY_DEV
             // Tools/screenshots.sh opens each tab with "-start-tab <name>" to photograph it.

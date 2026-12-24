@@ -4,6 +4,10 @@ struct TapView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(TapLinkInbox.self) private var links
     @Environment(HapticsService.self) private var haptics: HapticsService?
+    @Environment(LoyaltyStore.self) private var loyalty
+    @Environment(CardRouter.self) private var router
+    /// A tap waiting to open its cafe's card until the Wallet sheet closes.
+    @State private var pendingLanding: LiveCard?
     @State private var store = TapStore(mode: .configured)
     @State private var scanner = NFCTagScanner()
     @State private var wallet = TapWallet()
@@ -24,7 +28,7 @@ struct TapView: View {
                     if store.isSignedIn {
                         accountControls
                         if let verification = store.lastVerification {
-                            Label("Backend verified. Read counter \(verification.counter)", systemImage: "checkmark.shield")
+                            Label("Stamp confirmed by the cafe's stand", systemImage: "checkmark.seal.fill")
                                 .font(.subheadline)
                                 .foregroundStyle(Color.primary)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -68,6 +72,7 @@ struct TapView: View {
             .toolbarVisibility(.hidden, for: .navigationBar)
             .task {
                 await store.refresh()
+                loyalty.syncLive(store.cards)
                 await openIncomingLink()
             }
             // A chip link that opened the app waits in the inbox until the screen is free to use it.
@@ -76,9 +81,20 @@ struct TapView: View {
             .onChange(of: store.pending) { Task { await openIncomingLink() } }
             .onChange(of: busy) { Task { await openIncomingLink() } }
             .onChange(of: scenePhase) {
-                if scenePhase == .active && !busy { Task { await store.refresh() } }
+                if scenePhase == .active && !busy {
+                    Task {
+                        await store.refresh()
+                        loyalty.syncLive(store.cards)
+                    }
+                }
             }
-            .sheet(item: $wallet.presentation, onDismiss: { wallet.finished() }) { item in
+            .sheet(item: $wallet.presentation, onDismiss: {
+                wallet.finished()
+                if let card = pendingLanding {
+                    pendingLanding = nil
+                    landOnCard(card)
+                }
+            }) { item in
                 AddLoyaltyPassSheet(pass: item.pass) { wallet.finished() }
             }
             .confirmationDialog("Discard pending tap?", isPresented: $discardConfirmation) {
@@ -96,13 +112,7 @@ struct TapView: View {
 
     private var prototypeControls: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Just the chip and your test card.")
-                .font(.headline)
-            Text("No name, email or password. Start the prototype, then scan a cafe chip to verify it on the backend.")
-                .font(.subheadline)
-                .foregroundStyle(Color.muted)
-                .fixedSize(horizontal: false, vertical: true)
-            Button(store.session == nil ? "Start NFC prototype" : "Resume NFC prototype", systemImage: "wave.3.right") {
+            Button(store.session == nil ? "Start collecting" : "Continue", systemImage: "wave.3.right") {
                 Task { await store.startPrototype() }
             }
             .buttonStyle(PrimaryButton())
@@ -121,7 +131,7 @@ struct TapView: View {
     private var accountControls: some View {
         VStack(alignment: .leading, spacing: 20) {
             HStack(spacing: 12) {
-                Label(store.mode == .prototype ? "Anonymous test card" : store.session?.username ?? "",
+                Label(store.mode == .prototype ? "Your cards" : store.session?.username ?? "",
                       systemImage: store.mode == .prototype ? "wave.3.right" : "person.crop.circle")
                     .font(.subheadline)
                     .foregroundStyle(Color.muted)
@@ -153,6 +163,7 @@ struct TapView: View {
                         wallet.message = nil
                         if let card = await store.retry() {
                             await updateWallet(for: card, onlyIfInstalled: store.mode != .prototype)
+                            landOnCard(card)
                         }
                     }
                 }
@@ -231,6 +242,7 @@ struct TapView: View {
             isScanning = false
             if let card = await store.submit(url: url) {
                 await updateWallet(for: card, onlyIfInstalled: store.mode != .prototype)
+                landOnCard(card)
             } else {
                 // The punch card owns the success thunk; a tap that didn't count gets a soft "nope".
                 haptics?.fire(.scanFailed)
@@ -250,8 +262,24 @@ struct TapView: View {
         wallet.message = nil
         if let card = await store.submitIncoming(from: links) {
             await updateWallet(for: card, onlyIfInstalled: store.mode != .prototype)
+            landOnCard(card)
         } else if store.message != nil {
             haptics?.fire(.scanFailed)
+        }
+    }
+
+    /// After a tap counts: open the cafe's card on Home, then add the stamp there so the punch lands in view.
+    /// If the Wallet sheet is up, wait until it closes.
+    private func landOnCard(_ card: LiveCard) {
+        guard wallet.presentation == nil else {
+            pendingLanding = card
+            return
+        }
+        let place = loyalty.prepareLive(card)
+        router.open(place)
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(0.9))
+            loyalty.syncLive(store.cards)
         }
     }
 

@@ -13,16 +13,16 @@ struct TapWelcomeHeader: View {
                 HStack(spacing: 8) { context; testMode }
                 VStack(spacing: 8) { context; testMode }
             }
-            if !signedIn && !typeSize.isAccessibilitySize {
+            if (!signedIn || prototype) && !typeSize.isAccessibilitySize {
                 TapIllustration()
                     .padding(.vertical, 4)
             }
-            PageTitle(text: prototype ? "Read. Verify.\nStamp." : signedIn ? "Your visits" : "Every visit\nadds up!", size: 40)
+            PageTitle(text: signedIn && !prototype ? "Your visits" : "Every visit\nadds up!", size: 40)
                 .multilineTextAlignment(.center)
-                .accessibilityLabel(prototype ? "Read. Verify. Stamp." : signedIn ? "Your visits" : "Every visit adds up!")
+                .accessibilityLabel(signedIn && !prototype ? "Your visits" : "Every visit adds up!")
                 .accessibilityIdentifier("tap.heading")
 
-            Text(prototype ? "Real chip verification on the backend. No customer account needed." : signedIn
+            Text(prototype ? "Tap your phone on the JOEYY stand at the counter. No sign-up needed." : signedIn
                  ? "Your cafe cards, one visit at a time."
                  : "Tap your phone at the counter and watch your stamps stack up.")
                 .font(.system(.body, design: .rounded).weight(.semibold))
@@ -34,7 +34,7 @@ struct TapWelcomeHeader: View {
     }
 
     private var context: some View {
-        Eyebrow(text: prototype ? "NFC prototype" : "At the counter")
+        Eyebrow(text: "At the counter")
             .foregroundStyle(accent.color)
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
