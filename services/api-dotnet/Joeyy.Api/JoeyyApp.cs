@@ -103,6 +103,7 @@ public static class JoeyyApp
         if (web is not null)
         {
             app.MapWeb(pool, web, images, time);
+            app.MapCustomer(pool, web, images, time);
             if (web.Wallet is not null)
             {
                 web.Wallet.Log = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Joeyy.WebWallet");
