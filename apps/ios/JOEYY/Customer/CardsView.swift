@@ -87,6 +87,14 @@ struct HomeView: View {
                             identifier: "home.rewards"
                         ) { tab = .redeemed }
                     }
+                    if filter == .all && !showingSearch && !store.activePlaces.isEmpty {
+                        CardAlbum(places: CardAlbum.ordered(store.activePlaces, in: store))
+                        if !store.activePlaces.contains(where: \.isLive) {
+                            HowItWorks()
+                        }
+                        SectionHeading(title: "All cards")
+                            .padding(.top, 6)
+                    }
                     if showingSearch {
                         CollectionSearchField(
                             prompt: filter == .groups ? "Find a group" : "Find your places",
@@ -121,11 +129,11 @@ struct HomeView: View {
                             Button("Edit group") { editingGroup = selectedGroup }
                         }
                     } else if store.activePlaces.isEmpty {
-                        ContentUnavailableView {
-                            Label("No cards", systemImage: "rectangle.stack")
-                        } actions: {
-                            Button("Search for a business") { tab = .search }
-                        }
+                        PlayfulEmptyState("No cards yet", systemImage: "rectangle.stack",
+                                          description: Text("Your first tap at a JOEYY cafe starts its card."))
+                        HowItWorks()
+                        Button("Find a JOEYY cafe", systemImage: "magnifyingglass") { tab = .search }
+                            .buttonStyle(PrimaryButton())
                     } else if places.isEmpty {
                         ContentUnavailableView {
                             Text(query.isEmpty && filter == .favorites ? "No favorites" : "No matching places")
