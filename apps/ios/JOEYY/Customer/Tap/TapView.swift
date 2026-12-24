@@ -1,14 +1,13 @@
 import SwiftUI
 
+/// The Tap tab of the anonymous NFC prototype: a test card per phone, kept by the older /api/v1 service.
+/// Builds for the real account use `AccountTapView`.
 struct TapView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(TapLinkInbox.self) private var links
     @State private var store = TapStore(mode: .configured)
     @State private var scanner = NFCTagScanner()
     @State private var wallet = TapWallet()
-    @State private var username = ""
-    @State private var password = ""
-    @State private var createAccount = true
     @State private var isScanning = false
     @State private var discardConfirmation = false
     @State private var endPrototypeConfirmation = false
@@ -30,19 +29,8 @@ struct TapView: View {
                                 .accessibilityIdentifier("tap.verification")
                         }
                         realCards
-                    } else if store.mode == .prototype {
-                        prototypeControls
                     } else {
-                        TapSignInForm(username: $username, password: $password,
-                                      createAccount: $createAccount, busy: busy,
-                                      authenticate: authenticate)
-                        if store.session != nil {
-                            Button("Sign out on this device", role: .destructive) {
-                                Task { await store.logout() }
-                            }
-                            .frame(minHeight: 44)
-                            .disabled(busy)
-                        }
+                        prototypeControls
                     }
                     if store.isBusy && store.cardLoadState != .loading {
                         ProgressView("Contacting loyalty service...")
@@ -65,7 +53,6 @@ struct TapView: View {
                 .frame(maxWidth: .infinity)
             }
             .background { AppBackground() }
-            .scrollDismissesKeyboard(.interactively)
             .toolbarVisibility(.hidden, for: .navigationBar)
             .task {
                 await store.refresh()
@@ -209,17 +196,9 @@ struct TapView: View {
         }
     }
 
-    private func authenticate() {
-        Task {
-            await store.authenticate(username: username, password: password, create: createAccount)
-            password = ""
-        }
-    }
-
     private func signOut() async {
         await store.logout()
         wallet.message = nil
-        password = ""
     }
 
     private func scan() async {

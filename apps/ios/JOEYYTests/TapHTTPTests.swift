@@ -16,15 +16,6 @@ final class TapHTTPTests: XCTestCase {
         XCTAssertEqual(data, Data("fixture-pass".utf8))
     }
 
-    func testAccountValidationDisplaysTheServicesActionableMessage() async {
-        do {
-            _ = try await api().authenticate(username: "fixture", password: "fixture-password", create: true)
-            XCTFail("The fixture rejects this account.")
-        } catch {
-            XCTAssertEqual(error.localizedDescription, "That username is already taken.")
-        }
-    }
-
     func testExpiredServerAddressExplainsWhySavedTapCannotBeConfirmed() async {
         do {
             _ = try await api(host: "missing.cafe.test").cards(token: "fixture-session")
@@ -112,11 +103,9 @@ private final class TapHTTPFixture: URLProtocol, @unchecked Sendable {
             contentType = "application/vnd.apple.pkpass"
             data = Data("fixture-pass".utf8)
         } else {
-            XCTAssertEqual(url.path, "/api/v1/accounts")
-            XCTAssertEqual(request.httpMethod, "POST")
-            status = 409
+            status = 404
             contentType = "application/json"
-            data = Data(#"{"error":"That username is already taken."}"#.utf8)
+            data = Data(#"{"error":"notFound"}"#.utf8)
         }
         guard let response = HTTPURLResponse(url: url, statusCode: status,
                                               httpVersion: nil, headerFields: ["Content-Type": contentType]) else {

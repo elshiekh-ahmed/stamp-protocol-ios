@@ -34,36 +34,6 @@ final class TapStore {
         }
     }
 
-    static func validCredentials(username: String, password: String) -> Bool {
-        username.range(of: "\\A[A-Za-z0-9._-]{3,40}\\z", options: .regularExpression) != nil &&
-        password.count >= 12 && password.utf16.count <= 128
-    }
-
-    func authenticate(username: String, password: String, create: Bool) async {
-        guard !isBusy else { return }
-        guard mode == .account else {
-            message = "No customer sign-in is needed in the NFC prototype."
-            return
-        }
-        guard Self.validCredentials(username: username, password: password) else {
-            message = "Use a 3–40 character username (ASCII letters, digits, dot, underscore or hyphen) and a password of 12–128 characters."
-            return
-        }
-        isBusy = true
-        defer { isBusy = false }
-        do {
-            var authenticated = try await api.authenticate(username: username, password: password, create: create)
-            if authenticated.username == session?.username { authenticated.pending = session?.pending }
-            try storage.save(authenticated)
-            session = authenticated
-            needsSignIn = false
-            cards = []
-            if await loadCards(token: authenticated.token) {
-                message = cards.isEmpty ? "Ready. Your first verified cafe scan creates your card." : "Your cards are up to date."
-            }
-        } catch { report(error) }
-    }
-
     func startPrototype() async {
         guard mode == .prototype, !isBusy else { return }
         isBusy = true

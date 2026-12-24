@@ -14,19 +14,15 @@ final class TapFlowTests: XCTestCase {
         app.tabBars.buttons["Tap"].tap()
         XCTAssertTrue(app.staticTexts["tap.heading"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.descendants(matching: .any)["tap.testMode"].exists)
-        if app.textFields["tap.username"].exists {
-            XCTAssertTrue(app.textFields["tap.username"].isHittable)
-            XCTAssertTrue(app.secureTextFields["tap.password"].isHittable)
-            XCTAssertFalse(app.buttons["tap.authenticate"].isEnabled)
-        } else {
-            XCTAssertTrue(app.buttons["Scan cafe tag"].exists || app.buttons["Retry pending tap"].exists)
-        }
+        // Nobody is signed in during UI tests, so the Tap tab asks for the JOEYY account instead of scanning.
+        XCTAssertTrue(app.buttons["tap.signIn"].isHittable)
+        XCTAssertFalse(app.buttons["Scan cafe tag"].exists)
         revealTestInformation(in: app)
         XCTAssertTrue(app.staticTexts["These verified cards are separate from your local demo cards."].exists)
         XCTAssertTrue(app.staticTexts["Hardware test only. Factory zero-key tags are not secure for production rewards."].exists)
 
         let screenshot = XCTAttachment(screenshot: app.screenshot())
-        screenshot.name = "Native Tap - real account"
+        screenshot.name = "Tap - signed out"
         screenshot.lifetime = .keepAlways
         add(screenshot)
 
@@ -43,10 +39,7 @@ final class TapFlowTests: XCTestCase {
             app.buttons[mode].tap()
             app.tabBars.buttons["Tap"].tap()
             XCTAssertTrue(app.staticTexts["tap.heading"].waitForExistence(timeout: 5))
-            if app.textFields["tap.username"].exists {
-                XCTAssertTrue(app.secureTextFields["tap.password"].isHittable)
-                XCTAssertFalse(app.buttons["tap.authenticate"].isEnabled)
-            }
+            XCTAssertTrue(app.buttons["tap.signIn"].isHittable)
             capture("Tap - \(mode)", app: app)
             try auditVisibleContent(in: app)
         }
@@ -73,9 +66,7 @@ final class TapFlowTests: XCTestCase {
         XCTAssertTrue(start.waitForExistence(timeout: 5))
         XCTAssertTrue(start.isEnabled)
         XCTAssertTrue(start.isHittable)
-        XCTAssertFalse(app.textFields["tap.username"].exists)
-        XCTAssertFalse(app.secureTextFields["tap.password"].exists)
-        XCTAssertFalse(app.buttons["tap.authenticate"].exists)
+        XCTAssertFalse(app.buttons["tap.signIn"].exists)
         capture("Tap - anonymous NFC prototype", app: app)
         try auditVisibleContent(in: app)
     }
@@ -87,7 +78,7 @@ final class TapFlowTests: XCTestCase {
         app.tabBars.buttons["Tap"].tap()
         let start = app.buttons["tap.startPrototype"]
         reach(start, in: app)
-        XCTAssertFalse(app.secureTextFields["tap.password"].exists)
+        XCTAssertFalse(app.buttons["tap.signIn"].exists)
         capture("Tap - anonymous prototype largest text", app: app)
         try auditVisibleContent(in: app, types: [.textClipped])
     }
