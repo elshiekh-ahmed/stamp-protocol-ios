@@ -226,7 +226,7 @@ final class CustomerFlowTests: XCTestCase {
         expectBefore(cloud, monorail)
     }
 
-    func testNativeDraggingCanMoveACardToAnotherPage() {
+    func testHomeShowsEveryCardInOneStackWithoutPages() {
         let app = launch()
         app.tabBars.buttons["Search"].tap()
         app.buttons["discover.saint-bread"].tap()
@@ -234,26 +234,12 @@ final class CustomerFlowTests: XCTestCase {
         reach(join, in: app)
         join.tap()
         app.tabBars.buttons["Home"].tap()
-        let saint = app.buttons["card.saint-bread"]
-        let next = app.buttons["home.stack.next"]
-        reach(next, in: app)
-        saint.press(forDuration: 0.8, thenDragTo: next)
-        XCTAssertEqual(app.staticTexts["home.stack.position"].value as? String, "2 of 2")
-        XCTAssertTrue(saint.waitForExistence(timeout: 3))
-        XCTAssertFalse(app.buttons["card.monorail-pike"].exists)
-        saint.press(forDuration: 0.8, thenDragTo: app.buttons["home.stack.previous"])
-        XCTAssertEqual(app.staticTexts["home.stack.position"].value as? String, "1 of 2")
-        expectBefore(saint, app.buttons["card.monorail-pike"])
-        reach(next, in: app)
-        saint.press(forDuration: 0.8, thenDragTo: next)
-        app.buttons["home.stack.previous"].tap()
-        XCTAssertFalse(saint.exists)
-        app.terminate()
-        app.launchArguments = ["-ui-testing", "-skip-welcome"]
-        app.launch()
-        XCTAssertFalse(saint.exists)
-        app.buttons["home.stack.next"].tap()
-        XCTAssertTrue(saint.waitForExistence(timeout: 3))
+        // A fourth card no longer goes to a second page: every card is in the one stack.
+        for id in ["monorail-pike", "cloud-city", "five-stones-kirkland", "saint-bread"] {
+            XCTAssertTrue(app.buttons["card.\(id)"].waitForExistence(timeout: 3), id)
+        }
+        XCTAssertFalse(app.buttons["home.stack.next"].exists)
+        XCTAssertFalse(app.staticTexts["home.stack.position"].exists)
     }
 
     func testHomeUsesOneExpandableStackWithoutLayoutModes() {

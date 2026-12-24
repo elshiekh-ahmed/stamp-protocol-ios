@@ -106,8 +106,8 @@ struct CardHistoryCollection: View {
                     query.isEmpty ? emptyTitle : "No matching cards", systemImage: "rectangle.stack"
                 )
             }
-            let window = CollectionWindow(count: places.count, page: page, size: 3)
-            ForEach(Array(places[window.range])) { place in
+            // Every place in one list; no pages of three.
+            ForEach(places) { place in
                 let cards = entries.filter { $0.place == place }
                 if let first = cards.first {
                     NavigationLink {
@@ -125,8 +125,6 @@ struct CardHistoryCollection: View {
                                                 enabled: collection != .memories))
                 }
             }
-            CollectionPager(page: $page, count: places.count, size: 3, identifier: prefix,
-                            onCardDrop: cardDropHandler)
         }
         .onChange(of: query) { page = 0 }
         .alert("Couldn't reorder cards", isPresented: Binding(

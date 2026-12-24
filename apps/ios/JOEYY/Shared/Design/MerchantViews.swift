@@ -244,10 +244,8 @@ struct PlaceStack: View {
     @State private var page = 0
 
     private var spread: Bool { expanded || typeSize.isAccessibilitySize }
-    private var visiblePlaces: [Place] {
-        let window = CollectionWindow(count: places.count, page: page, size: spread ? 6 : 3)
-        return Array(places[window.range])
-    }
+    /// Every card in one stack: people have a handful, and pages of three left empty space under them.
+    private var visiblePlaces: [Place] { places }
     private var selectedPlaces: [Place] { store.activePlaces.filter { selected.contains($0.id) } }
     private var allowsMotion: Bool {
         !reduceMotion && places.allSatisfy { branding.theme(for: $0).allowsMotion }
@@ -274,8 +272,6 @@ struct PlaceStack: View {
                 }
             }
             if selecting { selectionActions }
-            CollectionPager(page: $page, count: places.count, size: spread ? 6 : 3, identifier: identifier,
-                            onCardDrop: cardDropHandler)
         }
         .sheet(isPresented: $showingGroups, onDismiss: finishSelection) {
             GroupMembershipView(places: selectedPlaces)
@@ -622,7 +618,7 @@ struct StackPlaceTile: View {
                 Text(place.name)
                     .font(.system(compact ? .title3 : .title, design: .rounded).weight(.black))
                     .fixedSize(horizontal: false, vertical: true)
-                if !compact {
+                if !compact && !place.neighborhood.isEmpty {
                     Text(place.neighborhood.uppercased())
                         .font(.system(.caption, design: .rounded).weight(.heavy))
                         .tracking(1)

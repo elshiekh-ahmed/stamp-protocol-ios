@@ -68,10 +68,17 @@ struct Place: Identifiable, Hashable {
     /// The cafes the app knows about. The dev app has a built-in sample list. The prod app starts with none: real
     /// cafes come from the server (the next phase), so customers only ever see real places and real stamps.
     #if JOEYY_DEV
-    static let catalog = samples + discoverable
+    static let builtIn = samples + discoverable
     #else
-    static let catalog: [Place] = []
+    static let builtIn: [Place] = []
     #endif
+
+    /// Every cafe the app can show: the built-in list plus the real cafes this phone has a card at (from chip
+    /// taps, see LiveCafes), so real cards appear on Home like any other.
+    static var catalog: [Place] { builtIn + LiveCafes.places }
+
+    /// A real cafe from the server rather than the built-in list.
+    var isLive: Bool { id.hasPrefix(LiveCafes.idPrefix) }
 
     /// The cafes shown under "Places to know" in Search.
     static var discovery: [Place] {
@@ -282,6 +289,8 @@ final class LoyaltyStore {
 
     init(defaults: UserDefaults = .standard, reset: Bool = false) {
         self.defaults = defaults
+        // Real cafes first, so their saved cards are recognised when the cards load.
+        LiveCafes.load(from: defaults, reset: reset)
         if reset {
             resetDemo()
         } else if let data = defaults.data(forKey: key) {
@@ -694,5 +703,95 @@ final class LoyaltyStore {
         } catch {
             storageError = "Your changes could not be saved: \(error.localizedDescription)."
         }
+    }
+}
+
+/// The real cafes this phone has a card at, learned from the server after chip taps and remembered between
+/// launches. Each becomes a Place with id "live-<cafe id>", the cafe's real name and stamp target, and a card
+/// style picked from its id, so it has its own colours.
+enum LiveCafes {
+    static let idPrefix = "live-"
+    private static let placesKey = "joeyy.live.cafes.v1"
+    private static let seenKey = "joeyy.live.seen.v1"
+
+    /// Read on the main thread only (by the views and the store).
+    nonisolated(unsafe) private(set) static var places: [Place] = []
+
+    private struct Saved: Codable, Equatable {
+        let cafeId: UUID
+        let name: String
+        let target: Int
+    }
+
+    static func place(cafeId: UUID, name: String, target: Int) -> Place {
+        let styles = CardStyle.allCases
+        let pick = withUnsafeBytes(of: cafeId.uuid) { $0.reduce(0) { $0 &+ Int($1) } }
+        return Place(id: idPrefix + cafeId.uuidString, clientID: cafeId.uuidString, name: name,
+                     neighborhood: "", address: "", requiredPunches: min(max(target, Place.punchRange.lowerBound),
+                                                                         Place.punchRange.upperBound),
+                     rewardDescription: "Free drink", website: "", cardStyle: styles[pick % styles.count])
+    }
+
+    static func load(from defaults: UserDefaults, reset: Bool) {
+        if reset {
+            defaults.removeObject(forKey: placesKey)
+            defaults.removeObject(forKey: seenKey)
+        }
+        let saved = defaults.data(forKey: placesKey).flatMap { try? JSONDecoder().decode([Saved].self, from: $0) } ?? []
+        places = saved.map { place(cafeId: $0.cafeId, name: $0.name, target: $0.target) }
+    }
+
+    /// Adds (or renames) the card's cafe and remembers it.
+    @discardableResult
+    static func register(_ card: LiveCard, in defaults: UserDefaults) -> Place {
+        let place = place(cafeId: card.cafeId, name: card.cafeName, target: card.target)
+        var saved = defaults.data(forKey: placesKey).flatMap { try? JSONDecoder().decode([Saved].self, from: $0) } ?? []
+        let entry = Saved(cafeId: card.cafeId, name: card.cafeName, target: card.target)
+        if let index = saved.firstIndex(where: { $0.cafeId == card.cafeId }) {
+            guard saved[index] != entry else { return place }
+            saved[index] = entry
+        } else {
+            saved.append(entry)
+        }
+        defaults.set(try? JSONEncoder().encode(saved), forKey: placesKey)
+        places = saved.map { self.place(cafeId: $0.cafeId, name: $0.name, target: $0.target) }
+        return place
+    }
+
+    /// The server's stamp count for each cafe as of the last sync.
+    static func lastSeen(in defaults: UserDefaults) -> [String: Int] {
+        defaults.dictionary(forKey: seenKey) as? [String: Int] ?? [:]
+    }
+
+    static func setLastSeen(_ seen: [String: Int], in defaults: UserDefaults) {
+        defaults.set(seen, forKey: seenKey)
+    }
+}
+
+extension LoyaltyStore {
+    /// Makes sure a real cafe and an (empty) card for it exist, without applying any new stamps yet: used to open
+    /// the cafe's page first, so the stamp can then land on it.
+    @discardableResult
+    func prepareLive(_ card: LiveCard) -> Place {
+        let place = LiveCafes.register(card, in: defaults)
+        if membership(for: place) == nil { join(place) }
+        if membership(for: place)?.archived == true { setArchived(false, for: place) }
+        return place
+    }
+
+    /// Brings real cards from the server (chip taps) into the app's cards, so they show on Home, Redeemed and the
+    /// cafe's page like any other. Only what changed since the last sync is applied: new stamps (dated now), or a
+    /// new card started after a full one, so a reward already claimed here never comes back.
+    func syncLive(_ cards: [LiveCard]) {
+        var seen = LiveCafes.lastSeen(in: defaults)
+        for card in cards {
+            let place = prepareLive(card)
+            let last = seen[place.id] ?? 0
+            guard card.stamps != last else { continue }
+            let added = card.stamps > last ? card.stamps - last : card.stamps
+            for _ in 0..<added { _ = try? enqueueStamp(to: place, id: UUID()) }
+            seen[place.id] = card.stamps
+        }
+        LiveCafes.setLastSeen(seen, in: defaults)
     }
 }

@@ -835,10 +835,10 @@ struct PunchCard: View {
         return Group {
             // Side by side, or stacked when large text can't fit both on one line.
             if typeSize.isAccessibilitySize {
-                VStack(alignment: .leading, spacing: 6) { offer; town }
+                VStack(alignment: .leading, spacing: 6) { offer; if !city.isEmpty { town } }
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else {
-                HStack(spacing: 10) { offer; Spacer(minLength: 8); town }
+                HStack(spacing: 10) { offer; Spacer(minLength: 8); if !city.isEmpty { town } }
             }
         }
         .padding(.horizontal, 20)

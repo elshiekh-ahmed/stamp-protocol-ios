@@ -25,11 +25,7 @@ struct LiveCard: Codable, Identifiable, Equatable, Sendable {
     let rewardsAvailable: Int
     let updatedAt: String
 
-    var place: Place {
-        Place(id: "live-\(cafeId)", clientID: cafeId.uuidString, name: cafeName,
-              neighborhood: "Verified visits", address: "", requiredPunches: target,
-              rewardDescription: "Cafe reward", website: "", cardStyle: .rail)
-    }
+    var place: Place { LiveCafes.place(cafeId: cafeId, name: cafeName, target: target) }
 }
 
 struct TapRequest: Codable, Equatable, Sendable {
