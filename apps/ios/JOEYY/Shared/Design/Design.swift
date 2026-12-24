@@ -680,7 +680,7 @@ struct PunchCard: View {
                 MerchantArtwork(theme: theme)
             }
         }
-        .frame(height: 92)
+        .frame(height: 118)
         .frame(maxWidth: .infinity)
         .clipShape(RoundedRectangle(cornerRadius: 14))
         .overlay(alignment: .topTrailing) {
