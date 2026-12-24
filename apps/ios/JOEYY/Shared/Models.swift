@@ -450,7 +450,22 @@ final class LoyaltyStore {
         ordered(activePlaces.filter { group.placeIDs.contains($0.id) }, in: .group(group.id))
     }
 
+    /// When you last used a card: your latest stamp there (or when you added it). Rewards don't count.
+    func lastVisit(_ place: Place) -> Date {
+        membership(for: place)?.events.filter { $0.kind != .reward }.map(\.date).max() ?? .distantPast
+    }
+
+    /// Most recently used first; cards used at the same moment keep their order.
+    func recentFirst(_ places: [Place]) -> [Place] {
+        places.enumerated().sorted { first, second in
+            let firstVisit = lastVisit(first.element), secondVisit = lastVisit(second.element)
+            return firstVisit != secondVisit ? firstVisit > secondVisit : first.offset < second.offset
+        }.map(\.element)
+    }
+
     func ordered(_ places: [Place], in collection: CardOrderCollection) -> [Place] {
+        // Home is most recently used first, until you drag a card into your own order.
+        if collection == .home && cardOrders[collection.key] == nil { return recentFirst(places) }
         let ids = cardOrders[collection.key] ?? (collection == .redeemed ? rewardPlaces.map(\.id) : [])
         let byID = Dictionary(uniqueKeysWithValues: places.map { ($0.id, $0) })
         let positioned = Set(ids)

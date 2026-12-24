@@ -59,4 +59,20 @@ final class LiveCafesTests: XCTestCase {
         let place = try XCTUnwrap(Place.catalog.first { $0.name == "Yesake Cafe" })
         XCTAssertEqual(reopened.membership(for: place)?.stamps, 4)
     }
+
+    func testHomeIsMostRecentlyUsedFirstUntilYouDragYourOwnOrder() throws {
+        let store = LoyaltyStore(defaults: defaults, reset: true)
+        let samples = Place.samples
+        // The demo cards were all last used at the same moment, so they keep their order.
+        XCTAssertEqual(store.ordered(store.activePlaces, in: .home).map(\.id), samples.map(\.id))
+        // A new stamp at the last cafe moves it to the front.
+        try store.addStamp(to: samples[2])
+        XCTAssertEqual(store.ordered(store.activePlaces, in: .home).first?.id, samples[2].id)
+        // A real tap counts as using it too.
+        store.syncLive([card(1)])
+        XCTAssertEqual(store.ordered(store.activePlaces, in: .home).first?.name, "Yesake Cafe")
+        // Once you drag a card, your own order wins.
+        try store.moveCard(samples[1].id, to: store.ordered(store.activePlaces, in: .home)[0].id, in: .home)
+        XCTAssertEqual(store.ordered(store.activePlaces, in: .home).first?.id, samples[1].id)
+    }
 }
