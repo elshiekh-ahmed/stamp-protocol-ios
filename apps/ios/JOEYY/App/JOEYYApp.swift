@@ -188,7 +188,7 @@ struct RootView: View {
             #if JOEYY_DEV
             // Tools/screenshots.sh opens each tab with "-start-tab <name>" to photograph it.
             let arguments = ProcessInfo.processInfo.arguments
-            if arguments.contains("-ui-testing"), let index = arguments.firstIndex(of: "-start-tab"),
+            if let index = arguments.firstIndex(of: "-start-tab"),
                index + 1 < arguments.count {
                 tab = AppTab(name: arguments[index + 1]) ?? tab
             }

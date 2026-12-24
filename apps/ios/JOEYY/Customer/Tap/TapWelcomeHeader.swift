@@ -13,7 +13,8 @@ struct TapWelcomeHeader: View {
                 HStack(spacing: 8) { context; testMode }
                 VStack(spacing: 8) { context; testMode }
             }
-            if (!signedIn || prototype) && !typeSize.isAccessibilitySize {
+            // Before you start, the illustration explains the tap; once you're collecting, the scan button is the hero.
+            if !signedIn && !typeSize.isAccessibilitySize {
                 TapIllustration()
                     .padding(.vertical, 4)
             }
