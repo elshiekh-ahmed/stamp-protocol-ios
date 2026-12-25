@@ -8,7 +8,7 @@ using Joeyy.Api.Passes;
 namespace Joeyy.Api.Web;
 
 /// <summary>Apple Wallet settings for the website's passes: the WALLET_* variables of the Node API.</summary>
-public sealed partial record WebWalletConfig(string PassType, string TeamId, string BaseUrl, SigningIdentity Identity)
+public sealed partial record WebWalletConfig(string PassType, string TeamId, string BaseUrl, string SiteUrl, SigningIdentity Identity)
 {
     private static readonly string[] Names = ["WALLET_PASS_TYPE_ID", "WALLET_TEAM_ID", "WALLET_SIGNER_CERT", "WALLET_SIGNER_KEY", "WALLET_WWDR_CERT", "PUBLIC_BASE_URL"];
 
@@ -34,7 +34,9 @@ public sealed partial record WebWalletConfig(string PassType, string TeamId, str
         try
         {
             var identity = SigningIdentity.Load(Pem(Get("WALLET_SIGNER_CERT")), Pem(Get("WALLET_SIGNER_KEY")), Get("WALLET_SIGNER_KEY_PASSPHRASE"), Pem(Get("WALLET_WWDR_CERT")));
-            return new WebWalletConfig(Get("WALLET_PASS_TYPE_ID"), Get("WALLET_TEAM_ID"), baseUrl, identity);
+            // The pass updates itself from this API, but its links open the website, which can have its own address.
+            var site = Get("WEB_ORIGINS").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault();
+            return new WebWalletConfig(Get("WALLET_PASS_TYPE_ID"), Get("WALLET_TEAM_ID"), baseUrl, site ?? baseUrl, identity);
         }
         catch
         {
@@ -107,7 +109,7 @@ public static class WebPass
         var left = card.Required - card.Punches;
         var visits = $"{card.Punches}/{card.Required}";
         var ready = card.RewardsReady > 0;
-        var link = $"{config.BaseUrl}/c?open={card.BusinessId}";
+        var link = $"{config.SiteUrl}/c?open={card.BusinessId}";
         var count = !ready ? new Field("count", "To go", $"{left}")
             : card.RewardsReady > 1 ? new Field("count", "Rewards", $"{card.RewardsReady}")
             : new Field("count", "Visits", visits);

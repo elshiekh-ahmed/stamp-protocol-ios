@@ -56,6 +56,16 @@ public sealed partial class ServerProcessTests
     }
 
     [Fact]
+    public async Task ServerRefusesToStartInProdWithTheTestDatabase()
+    {
+        using var process = Launch(new() { ["NODE_ENV"] = "production", ["PGHOST"] = "joeyy-dev-pg.postgres.database.azure.com" });
+        var stderr = await process.StandardError.ReadToEndAsync();
+        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.Equal(1, process.ExitCode);
+        Assert.StartsWith("This server is prod (NODE_ENV is production) but these settings belong to test: PGHOST", stderr);
+    }
+
+    [Fact]
     public async Task ServerRefusesToStartWithAMistypedSignInClientId()
     {
         var env = new Dictionary<string, string?>(TestDatabase.Env)

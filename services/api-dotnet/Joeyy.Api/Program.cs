@@ -22,6 +22,7 @@ try
     }
 
     // Validate the opt-in configuration before creating a pool or opening the listener.
+    EnvironmentGuard.Check(env);
     var config = NativeConfig.FromEnvironment(env);
     var web = WebServices.FromEnvironment(env);
     var images = ImageStore.FromEnvironment(env);

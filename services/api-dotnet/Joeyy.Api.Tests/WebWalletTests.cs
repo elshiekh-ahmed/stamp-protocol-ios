@@ -137,6 +137,9 @@ public sealed class WebWalletTests : IClassFixture<WebFixture>, IAsyncLifetime
     {
         Assert.Null(WebWalletConfig.FromEnvironment(new Dictionary<string, string?>()));
         Assert.Equal("https://joeyy.test", config.BaseUrl);
+        // The pass's links open the website: this address, unless the site has its own.
+        Assert.Equal("https://joeyy.test", config.SiteUrl);
+        Assert.Equal("https://site.test", WebWalletConfig.FromEnvironment(Env(("WEB_ORIGINS", "https://site.test, https://other.test")))!.SiteUrl);
         void Refused(string mentions, string name, string? value) =>
             Assert.Contains(mentions, Assert.Throws<ConfigurationException>(() => WebWalletConfig.FromEnvironment(Env((name, value)))).Message);
         Refused("WALLET_SIGNER_KEY", "WALLET_SIGNER_KEY", null);
