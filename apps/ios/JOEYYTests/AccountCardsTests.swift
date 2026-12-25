@@ -99,6 +99,24 @@ final class AccountCardsTests: XCTestCase {
         XCTAssertNil(store.unanswered)
     }
 
+    func testATapThatKeepsFailingNeverBlocksTheNextTap() async {
+        let fake = FakeAccountCardsAPI()
+        let store = AccountTapStore(api: fake) { "token-1" }
+        fake.failure = TapError.message("This server doesn't have account cards switched on yet.")
+        _ = await store.submit(url: chipLink)
+        _ = await store.retry()
+        XCTAssertEqual(store.unanswered, chipLink)
+
+        let nextLink = chipLink + "&next=1"
+        _ = await store.submit(url: nextLink)
+        XCTAssertEqual(store.unanswered, nextLink)
+
+        fake.failure = nil
+        let card = await store.submit(url: chipLink)
+        XCTAssertEqual(card, fake.card)
+        XCTAssertNil(store.unanswered)
+    }
+
     func testAnAnswerThatChangesNoCardStillClearsTheTap() async {
         let fake = FakeAccountCardsAPI()
         fake.answer = AccountTapResult(card: nil, message: "That isn't a JOEYY stand.")

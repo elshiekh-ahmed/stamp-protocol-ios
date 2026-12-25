@@ -84,20 +84,19 @@ struct AccountTapView: View {
 
     private func controls(_ store: AccountTapStore) -> some View {
         VStack(alignment: .leading, spacing: 20) {
+            Button("Scan cafe tag", systemImage: "wave.3.right") { Task { await scan() } }
+                .buttonStyle(PrimaryButton())
+                .disabled(busy)
+            // Offered beside scanning, never instead of it: a new scan or tapped chip simply replaces this tap.
             if store.unanswered != nil {
-                Text("Finish your last tap").font(.headline)
-                Text("We couldn't confirm it. Trying again never adds a second stamp.")
+                Text("We couldn't confirm your last tap. Trying again never adds a second stamp.")
                     .font(.subheadline)
                     .foregroundStyle(Color.muted)
                     .fixedSize(horizontal: false, vertical: true)
                 Button("Try again") { Task { _ = await store.retry() } }
-                    .buttonStyle(PrimaryButton())
+                    .buttonStyle(SecondaryButton())
                     .disabled(busy)
                     .accessibilityIdentifier("tap.retry")
-            } else {
-                Button("Scan cafe tag", systemImage: "wave.3.right") { Task { await scan() } }
-                    .buttonStyle(PrimaryButton())
-                    .disabled(busy)
             }
             if isScanning {
                 Button("Cancel scan") { scanner.cancel() }

@@ -143,7 +143,7 @@ final class AccountTapStore {
     private(set) var cards: [LiveCard] = []
     private(set) var cardLoadState = TapStore.CardLoadState.notLoaded
     private(set) var isBusy = false
-    /// A chip link whose answer never arrived (no connection, or the server was down). Trying it again is safe.
+    /// The last chip link that got no usable answer. Trying it again is safe, and the next tap replaces it.
     private(set) var unanswered: String?
     var message: String?
     @ObservationIgnored private let api: any AccountCardsAPI

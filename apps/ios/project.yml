@@ -46,20 +46,16 @@ targets:
         MARKETING_VERSION: "0.1.0"
         # TestFlight build number. TestFlight refuses a number it has already seen, so only ever go up.
         CURRENT_PROJECT_VERSION: 6
-      # Where the app reaches the shared API (AppConfiguration.apiBaseURL: the account's cards, taps and Wallet
-      # passes under /v1/customer) and every sign-in request: methods, email/phone codes, Apple/Google, refresh,
-      # sign-out (AppConfiguration.signInBaseURL; empty falls back to JOEYY_API_BASE_URL). Both must be the same
-      # backend, because the cards routes only accept tokens that backend signed.
-      # Release builds of the dev app (the IPA for sideloading) use the hosted dev API (ASP.NET); release.yml can
-      # override it with repository variables. In the dev app the apiBaseURL (or signInBaseURL) user default
-      # overrides both.
+      # Where the app reaches the backend (AppConfiguration.apiBaseURL): every sign-in request (methods,
+      # email/phone codes, Apple/Google, refresh, sign-out) and the account's cards, taps and Wallet passes under
+      # /v1/customer. Release builds of the dev app (the IPA for sideloading) use the hosted dev API (ASP.NET);
+      # release.yml can override it with a repository variable. In the dev app the apiBaseURL user default
+      # overrides it.
       configs:
         Debug:
           JOEYY_API_BASE_URL: http://localhost:8080
-          JOEYY_SIGN_IN_BASE_URL: ""
         Release:
           JOEYY_API_BASE_URL: https://joeyy-api.happycoast-32e2d60b.westus.azurecontainerapps.io
-          JOEYY_SIGN_IN_BASE_URL: ""
         # The prod app. Its addresses are set here, not in the ignored Config/Local.xcconfig, so a developer's
         # local settings can never leak into it.
         Production:
@@ -67,7 +63,6 @@ targets:
           INFOPLIST_KEY_CFBundleDisplayName: JOEYY
           SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited)"
           JOEYY_API_BASE_URL: https://api.thejoeyy.site
-          JOEYY_SIGN_IN_BASE_URL: https://api.thejoeyy.site
           LOYALTY_API_BASE_URL: https://api.thejoeyy.site
           LOYALTY_PROTOTYPE_MODE: NO
           # The prod Google iOS client, once it exists (docs/environments.md). Empty switches Google sign-in off.
