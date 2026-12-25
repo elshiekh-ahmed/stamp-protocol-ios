@@ -142,37 +142,30 @@ final class AccountCardsTests: XCTestCase {
         XCTAssertEqual(store.cards, [fake.card])
     }
 
-    func testASignedOutAccountIsToldToSignInAndSignOutClearsTheScreen() async {
+    func testASignedOutAccountIsToldToSignIn() async {
         let fake = FakeAccountCardsAPI()
         let store = AccountTapStore(api: fake) { throw AuthError.signedOut }
         await store.refresh()
         XCTAssertEqual(store.message, "You were signed out. Sign in again.")
         XCTAssertTrue(fake.tokens.isEmpty)
-
-        let signedIn = AccountTapStore(api: fake) { "token-1" }
-        await signedIn.refresh()
-        signedIn.clear()
-        XCTAssertTrue(signedIn.cards.isEmpty)
-        XCTAssertEqual(signedIn.cardLoadState, .notLoaded)
-        XCTAssertNil(signedIn.message)
     }
 
-    func testATapSentAsTheSignInEndsIsOfferedAgainAfterSigningBackIn() async {
-        let fake = FakeAccountCardsAPI()
-        var signedOut = true
-        let store = AccountTapStore(api: fake) {
-            if signedOut { throw AuthError.signedOut }
-            return "token-2"
-        }
+    func testATapSentAsTheSignInEndsWaitsWithTheTappedLinks() async throws {
+        let store = AccountTapStore(api: FakeAccountCardsAPI()) { throw AuthError.signedOut }
         _ = await store.submit(url: chipLink)
-        store.clear()
         XCTAssertEqual(store.unanswered, chipLink)
 
-        signedOut = false
-        let card = await store.retry()
-        XCTAssertEqual(card, fake.card)
-        XCTAssertEqual(fake.taps, [chipLink])
-        XCTAssertNil(store.unanswered)
+        // The view drops that store and puts the link back; a scanned link need not be on the app's own domain.
+        let inbox = TapLinkInbox(host: "other.test")
+        let link = try XCTUnwrap(URL(string: chipLink))
+        inbox.putBack(link)
+        XCTAssertEqual(inbox.url, link)
+        XCTAssertEqual(inbox.revision, 1)
+
+        // A newer tap that is already waiting is not replaced by the older one.
+        inbox.putBack(try XCTUnwrap(URL(string: chipLink + "&older=1")))
+        XCTAssertEqual(inbox.take(), link)
+        XCTAssertNil(inbox.take())
     }
 }
 

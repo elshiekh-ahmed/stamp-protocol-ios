@@ -39,14 +39,12 @@ Check the domain with `node Tools/check-tap-link.mjs https://YOUR-CHIP-DOMAIN`.
 
 Customer onboarding belongs to a separate workstream. For the NFC prototype, use
 `NATIVE_PROTOTYPE_MODE=1` on the enabled native backend and build the app with
-`LOYALTY_PROTOTYPE_MODE=YES`. The production-style account flow remains available
-with the app setting `NO`; prototype access is off by default on the server and
+`LOYALTY_PROTOTYPE_MODE=YES`. Prototype access is off by default on the server and
 is forbidden in production.
 
 The Tap screen offers **Start NFC prototype**, without a name, email or password.
 An anonymous per-install session only identifies this phone's test card; it does
-not verify a customer. Its Keychain entry is separate from the existing account
-and pending tap. Reopening/resuming keeps the same card and saved request.
+not verify a customer. Reopening/resuming keeps the same card and saved request.
 
 The chip generates encrypted data and an authentication code. The phone forwards
 the original read to the backend; the private SDM service decrypts and verifies it
@@ -177,15 +175,16 @@ The editable icon artwork is `Resources/AppIcon.svg`.
    TestFlight app and accept their invitations. External testers require the
    separate beta review/invitation flow.
 
-For a live Tap build, use the guarded archive command (run from `apps/ios`) instead of reusing an old
-temporary URL:
+For a no-account prototype build, use the guarded archive command (run from `apps/ios`) instead of reusing an old
+temporary URL. An account build (`LOYALTY_PROTOTYPE_MODE=NO`) never calls that server, so archive it in Xcode as
+above:
 
 ```sh
-node Tools/archive-live-tap.mjs https://YOUR-PERMANENT-API-HOST
+node Tools/archive-live-tap.mjs https://YOUR-PERMANENT-API-HOST --prototype
 ```
 
 It rejects disposable Cloudflare addresses, checks `/api/v1/healthz` for native
-NFC readiness (not just the partner database health), and pins that exact HTTPS
+NFC readiness and prototype mode (not just the partner database health), and pins that exact HTTPS
 origin into the signed archive, requiring the server's Wallet `PUBLIC_BASE_URL`
 to match. It does not create hosting, upload the build, or approve use of
 factory-key tags for valuable rewards. Configure HTTPS hosting separately, or
