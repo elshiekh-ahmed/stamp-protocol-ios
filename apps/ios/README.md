@@ -8,15 +8,19 @@ The rest of the monorepo (the web page and the shared API) is described in the
 
 ## Live NFC / personal Wallet (the Tap tab)
 
-The Tap tab talks to the **NFC/Wallet api** (`LoyaltyAPIBaseURL`, set from `LOYALTY_API_BASE_URL` in
-`Config/App.xcconfig` or the ignored `Config/Local.xcconfig`). That is a different service from the shared API
-that the rest of the app uses (`JOEYY_API_BASE_URL`): on Azure it is `joeyy-api`, served by the ASP.NET port in
-[`services/api-dotnet`](../../services/api-dotnet/README.md).
+The Tap tab has two modes, chosen by the `LOYALTY_PROTOTYPE_MODE` build setting:
 
-The **Tap** tab is a separate experience for real customer accounts,
-foreground NTAG 424 DNA reads, server-confirmed personal cards, and native Wallet
-installation/replacement. The original customer and business screens below
-remain local demos; they are not silently migrated or treated as real balances.
+- **`NO`: the JOEYY account** (`AccountTapView`). The person signs in with the app's normal sign-in, and the tab shows
+  that account's cards from the server (`/v1/customer/cards`, `/taps` and `/cards/{id}/pass` at `JOEYY_API_BASE_URL`,
+  served by [`services/api-dotnet`](../../services/api-dotnet/README.md) with `WEB_ROUTES=1`). These are the same
+  cards the website shows for the same account, so a stamp earned in either place appears in both. Signed out, the tab
+  asks the person to sign in, and keeps a tapped chip link until they do.
+- **`YES`: the anonymous NFC prototype** (`TapView`). No account: each phone gets its own test card from the older
+  NFC/Wallet routes (`/api/v1/*` at `LOYALTY_API_BASE_URL`, set in `Config/App.xcconfig` or the ignored
+  `Config/Local.xcconfig`). These test cards are separate from account cards and are not carried over.
+
+Both add foreground NTAG 424 DNA reads and native Wallet installation. The original customer and business screens
+below remain local demos; they are not silently migrated or treated as real balances.
 
 See [native NFC + Wallet backend setup, device flow, and limitations](../../services/api/native-nfc.md). Local
 signing files and customer data are ignored, not committed. Real NFC and final
@@ -35,14 +39,12 @@ Check the domain with `node Tools/check-tap-link.mjs https://YOUR-CHIP-DOMAIN`.
 
 Customer onboarding belongs to a separate workstream. For the NFC prototype, use
 `NATIVE_PROTOTYPE_MODE=1` on the enabled native backend and build the app with
-`LOYALTY_PROTOTYPE_MODE=YES`. The production-style account flow remains available
-with the app setting `NO`; prototype access is off by default on the server and
+`LOYALTY_PROTOTYPE_MODE=YES`. Prototype access is off by default on the server and
 is forbidden in production.
 
 The Tap screen offers **Start NFC prototype**, without a name, email or password.
 An anonymous per-install session only identifies this phone's test card; it does
-not verify a customer. Its Keychain entry is separate from the existing account
-and pending tap. Reopening/resuming keeps the same card and saved request.
+not verify a customer. Reopening/resuming keeps the same card and saved request.
 
 The chip generates encrypted data and an authentication code. The phone forwards
 the original read to the backend; the private SDM service decrypts and verifies it
@@ -183,15 +185,16 @@ The editable icon artwork is `Resources/AppIcon.svg`.
    TestFlight app and accept their invitations. External testers require the
    separate beta review/invitation flow.
 
-For a live Tap build, use the guarded archive command (run from `apps/ios`) instead of reusing an old
-temporary URL:
+For a no-account prototype build, use the guarded archive command (run from `apps/ios`) instead of reusing an old
+temporary URL. An account build (`LOYALTY_PROTOTYPE_MODE=NO`) never calls that server, so archive it in Xcode as
+above:
 
 ```sh
-node Tools/archive-live-tap.mjs https://YOUR-PERMANENT-API-HOST
+node Tools/archive-live-tap.mjs https://YOUR-PERMANENT-API-HOST --prototype
 ```
 
 It rejects disposable Cloudflare addresses, checks `/api/v1/healthz` for native
-NFC readiness (not just the partner database health), and pins that exact HTTPS
+NFC readiness and prototype mode (not just the partner database health), and pins that exact HTTPS
 origin into the signed archive, requiring the server's Wallet `PUBLIC_BASE_URL`
 to match. It does not create hosting, upload the build, or approve use of
 factory-key tags for valuable rewards. Configure HTTPS hosting separately, or
@@ -543,12 +546,10 @@ and skipped everywhere except nightly. Logs and JSON results are uploaded for ev
 `-many-rewards` similarly creates 12 additional completed Cloud City cards to
 exercise repeated-card browsing and independent reward use.
 `-business-sample` (with `-ui-testing -reset-demo`) loads the Norema business sample.
-`-apiBaseURL <url>` points the app (and sign-in, unless `-signInBaseURL <url>` is also set) at another API.
-Without overrides, the app uses the `JOEYY_API_BASE_URL` and `JOEYY_SIGN_IN_BASE_URL` build settings in
-`project.yml`: `http://localhost:8080` for Debug (where `JOEYY_SIGN_IN_BASE_URL` is empty and falls back to
-`JOEYY_API_BASE_URL`), and the hosted dev APIs for Release (Node for `JOEYY_API_BASE_URL`, ASP.NET for all of
-sign-in, including email codes, via `JOEYY_SIGN_IN_BASE_URL`; `release.yml` overrides them with repository
-variables when set). On a device, long-press the "Local demo…" note at the
+`-apiBaseURL <url>` points the app (sign-in and the account's cards) at another API.
+Without it, the app uses the `JOEYY_API_BASE_URL` build setting in `project.yml`: `http://localhost:8080` for
+Debug and the hosted dev API (ASP.NET) for Release (`release.yml` overrides it with a repository variable when
+set). On a device, long-press the "Local demo…" note at the
 bottom of **You** to view or change the API server; it takes effect the next time the app opens.
 See [docs/setup/dev-database.md](../../docs/setup/dev-database.md).
 Automated checks do not replace a VoiceOver or physical-device review.

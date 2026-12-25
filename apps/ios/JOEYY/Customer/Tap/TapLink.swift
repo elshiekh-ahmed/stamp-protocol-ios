@@ -67,6 +67,13 @@ final class TapLinkInbox {
         return true
     }
 
+    /// Keeps a link that was taken but could not be sent because the sign-in ended, unless a newer one is waiting.
+    func putBack(_ url: URL) {
+        guard self.url == nil else { return }
+        self.url = url
+        revision += 1
+    }
+
     /// Hands the waiting link over once.
     func take() -> URL? {
         defer { url = nil }
