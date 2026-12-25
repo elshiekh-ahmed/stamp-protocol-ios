@@ -152,6 +152,16 @@ With a free Apple ID, sideloaded apps expire after 7 days; reinstall to refresh.
 ## Sharing through TestFlight
 
 Use TestFlight for teammates to install the app without Xcode or sideloading.
+
+**From GitHub (normal way):** Actions → **TestFlight** → Run workflow, choose `dev` or `prod`
+(`.github/workflows/testflight.yml`). It archives on GitHub's Mac, signs with the team's App Store Connect API key,
+sets the build number itself, and uploads. `dev` runs `Tools/archive-live-tap.mjs` (the same service health
+check as below); `prod` builds scheme `JOEYY Prod` and only from a verified commit. A dry run archives without
+signing or uploading. Setup and details: [docs/how-to-update.md](../../docs/how-to-update.md#1-updating-the-swift-app).
+Extra `xcodebuild` arguments can be passed to the archive script after `--`.
+
+The manual steps below still work from a Mac.
+
 The app includes an opaque 1024-pixel icon, iPad orientations, and the export
 compliance declaration for its use of standard operating-system encryption and
 HTTPS. Revisit that declaration if custom on-device encryption is introduced.
