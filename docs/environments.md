@@ -13,7 +13,7 @@ Nothing a tester does in dev can touch a customer's card in prod.
 | "Add demo stamp" / "Queue demo stamp" | Yes | **No.** A stamp only comes from tapping the cafe's stand |
 | Hidden "API server" field, test launch arguments | Yes | **No.** Prod always talks to prod |
 | Anonymous guest cards (prototype mode) | On | **Off.** The server refuses to start in prod with it on |
-| NFC chips | Factory test keys; the chip's link opens the test website | Real keys; the chip's link opens the prod website |
+| NFC chips | Factory test keys; the chip's link opens the test website | Real, per-cafe keys (not settled yet; see [The website](#the-website)); the chip's link opens the prod website |
 | Sign-in | Dev settings; Google in "Testing" mode | Live sign-in; published Google consent screen |
 | Azure resource group | `joeyy-dev-rg` | `joeyy-prod-rg` |
 | Backend address | `api-dev.thejoeyy.site` (today the Azure address) | `api.thejoeyy.site` |
@@ -52,7 +52,8 @@ Where each piece stands (checked 2026-12-25):
 | App that opens from a chip | JOEYY Dev. The live file still lists both apps until the next website deploy | JOEYY. The prod app still claims `try.thejoeyy.site` until prod has an address (`LOYALTY_TAP_LINK_HOST`) |
 | Who deploys | By hand today. `deploy-web.yml` after every merge, once `WEB_DEPLOY_ENABLED` is `true` | `deploy-web.yml` on a `v*` tag or by hand, once `PROD_WEB_DEPLOY_ENABLED` is `true` |
 
-Not decided: whether the test site moves to the test app's API, cards and Wallet pass.
+Not decided: whether the test site moves to the test app's API, cards and Wallet pass; and whether prod's stands share
+one chip-key pair or each cafe gets its own. The code reads one pair today.
 
 How to set up each step: "The website" in [infra/README.md](../infra/README.md).
 
