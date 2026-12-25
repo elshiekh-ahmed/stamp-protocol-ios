@@ -137,7 +137,8 @@ private struct TapAnswer: Decodable {
     }
 }
 
-/// The Tap tab for a signed-in account: its cards from the server, and taps sent there.
+/// The Tap tab for one sign-in: its cards from the server, and taps sent there. A new sign-in gets a new store, so
+/// an answer that arrives after signing out can never be shown to the next account.
 @MainActor @Observable
 final class AccountTapStore {
     private(set) var cards: [LiveCard] = []
@@ -207,14 +208,6 @@ final class AccountTapStore {
             report(error)
             return nil
         }
-    }
-
-    /// Forgets everything shown, for when the account signs out. A tap that never got an answer is kept: the
-    /// sign-in can end while it is being sent, and it is offered again after signing back in.
-    func clear() {
-        cards = []
-        cardLoadState = .notLoaded
-        message = nil
     }
 
     private func report(_ error: Error) {

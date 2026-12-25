@@ -40,15 +40,13 @@ struct AccountTapView: View {
             .background { AppBackground() }
             .toolbarVisibility(.hidden, for: .navigationBar)
             .task {
-                if store == nil {
-                    store = AccountTapStore(api: HTTPAccountCardsAPI()) { [accounts] in
-                        try await accounts.accessToken(for: .customer)
-                    }
-                }
+                if signedIn && store == nil { store = newStore() }
                 await load()
             }
+            // Each sign-in gets its own store: an answer still on its way for the last account lands in the old one.
             .onChange(of: signedIn) {
-                if signedIn { Task { await load() } } else { store?.clear() }
+                store = signedIn ? newStore() : nil
+                Task { await load() }
             }
             // A chip link that opened the app waits in the inbox until someone is signed in and the screen is free.
             .onChange(of: links.revision) { Task { await openIncomingLink() } }
@@ -139,10 +137,22 @@ struct AccountTapView: View {
         }
     }
 
+    private func newStore() -> AccountTapStore {
+        AccountTapStore(api: HTTPAccountCardsAPI()) { [accounts] in
+            try await accounts.accessToken(for: .customer)
+        }
+    }
+
     private func load() async {
         guard signedIn else { return }
         await store?.refresh()
         await openIncomingLink()
+    }
+
+    private func send(_ url: String, to store: AccountTapStore) async {
+        _ = await store.submit(url: url)
+        // The sign-in ended while the tap was being sent: it waits with the tapped links for the next sign-in.
+        if !signedIn || store !== self.store, store.unanswered == url, let link = URL(string: url) { links.putBack(link) }
     }
 
     private func scan() async {
@@ -152,7 +162,7 @@ struct AccountTapView: View {
         do {
             let url = try await scanner.scan()
             isScanning = false
-            _ = await store.submit(url: url)
+            await send(url, to: store)
         } catch {
             isScanning = false
             store.message = (error as? TapError)?.errorDescription ?? "Could not scan this tag. Please try again."
@@ -163,7 +173,7 @@ struct AccountTapView: View {
     private func openIncomingLink() async {
         guard signedIn, !busy, let store, let url = links.take() else { return }
         wallet.message = nil
-        _ = await store.submit(url: url.absoluteString)
+        await send(url.absoluteString, to: store)
     }
 
     /// Wallet keeps an added pass up to date by itself, so this is only needed once per card.
