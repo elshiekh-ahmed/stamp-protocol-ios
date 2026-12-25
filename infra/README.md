@@ -132,9 +132,11 @@ The website's routes are off in `joeyy-prod-api` until the repository variable `
 address. Before setting it:
 
 1. Migrate the prod database (0007 to 0009).
-2. Put the stands' two chip keys in prod's Key Vault as `sun-meta-read-key` and `sun-file-read-key` (32 hex characters
-   each). The deploy fails while they're missing. Never copy test's keys to prod: they are the factory keys (all zeros),
-   which anyone can forge stamps with, and the api refuses to start with them.
+2. First settle whether all stands share one chip-key pair or each cafe gets its own: it isn't decided, and changing it
+   later means reprogramming every chip. The api reads one pair today. Then put the keys in prod's Key Vault as
+   `sun-meta-read-key` and `sun-file-read-key` (32 hex characters each). The deploy fails while they're missing. Never
+   copy test's keys to prod: they are the factory keys (all zeros), which anyone can forge stamps with, and the api
+   refuses to start with them.
 
 Website passes then use the same pass type and certificate as the prod app.
 

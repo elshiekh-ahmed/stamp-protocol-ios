@@ -89,7 +89,10 @@ public sealed partial class StandTags(bool devLinks, SunKeys? keys = null)
         return result;
     }
 
-    /// <summary>TAG_MODE and the SUN_* keys, with the same rules as tagsFromEnv in services/api/src/tags.ts.</summary>
+    /// <summary>
+    /// TAG_MODE and the SUN_* keys, with the same rules as tagsFromEnv in services/api/src/tags.ts, except that Node
+    /// allows the factory keys: its image always runs with NODE_ENV=production, even on the test site.
+    /// </summary>
     public static StandTags FromEnvironment(IReadOnlyDictionary<string, string?> env)
     {
         var production = env.GetValueOrDefault("NODE_ENV") == "production";
