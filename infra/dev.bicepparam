@@ -9,6 +9,8 @@ param publicBaseURL = readEnvironmentVariable('PUBLIC_BASE_URL', '')
 // Set both once api-dev.thejoeyy.site is bound (infra/README.md, "Permanent addresses").
 param customDomainName = readEnvironmentVariable('CUSTOM_DOMAIN', '')
 param customDomainCertificateName = readEnvironmentVariable('CUSTOM_DOMAIN_CERTIFICATE', '')
+// The website this api serves. Empty: website routes off.
+param webOrigin = readEnvironmentVariable('WEB_ORIGIN', '')
 
 // The api container runs the ASP.NET backend (services/api-dotnet/). To go back to Node, see infra/README.md.
 param apiImageName = 'joeyy-api-dotnet'
