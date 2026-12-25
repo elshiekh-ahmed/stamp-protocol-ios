@@ -26,4 +26,4 @@ jobs:
       - run: |
           for template in infra/*.bicep; do az bicep build -f "$template" --stdout >/dev/null; done
           for settings in infra/*.bicepparam; do az bicep build-params -f "$settings" --stdout >/dev/null; done
-          bash -n infra/*.sh
+          for script in infra/*.sh; do bash -n "$script"; done

@@ -32,12 +32,12 @@ public sealed class EnvironmentGuardTests
         EnvironmentGuard.Check(TestApi());
         EnvironmentGuard.Check(new Dictionary<string, string?>(TestApi())
         {
-            ["PGOPTIONS"] = "-c search_path=web_test", ["PUBLIC_BASE_URL"] = "https://try.thejoeyy.site",
+            ["PUBLIC_BASE_URL"] = "https://try.thejoeyy.site",
             ["WEB_ORIGINS"] = "https://try.thejoeyy.site", ["WALLET_PASS_TYPE_ID"] = "pass.com.joeyy.card",
         });
         EnvironmentGuard.Check(new Dictionary<string, string?>(TestApi()) { ["PUBLIC_BASE_URL"] = "https://api-dev.thejoeyy.site" });
         EnvironmentGuard.Check(ProdApi());
-        EnvironmentGuard.Check(new Dictionary<string, string?>(ProdApi()) { ["WEB_ORIGINS"] = "https://app.thejoeyy.site" });
+        EnvironmentGuard.Check(new Dictionary<string, string?>(ProdApi()) { ["WEB_ORIGINS"] = "https://app.thejoeyy.site", ["APPLE_AUDIENCES"] = "com.joeyy.customer" });
     }
 
     [Fact]
@@ -54,7 +54,7 @@ public sealed class EnvironmentGuardTests
         Refuses(new(ProdApi()) { ["PGUSER"] = "joeyy-devs" }, "belong to test: PGUSER");
         Refuses(new(ProdApi()) { ["WEB_ORIGINS"] = "https://app.thejoeyy.site,https://try.thejoeyy.site" }, "belong to test: WEB_ORIGINS");
         Refuses(new(TestApi()) { ["WEB_ORIGINS"] = "https://thejoeyy.site" }, "belong to prod: WEB_ORIGINS");
-        Refuses(new(ProdApi()) { ["PGOPTIONS"] = "-c search_path=web_test" }, "PGOPTIONS");
+        Refuses(new(ProdApi()) { ["APPLE_AUDIENCES"] = "com.joeyy.customer,com.joeyy.customer.dev" }, "belong to test: APPLE_AUDIENCES");
         // A laptop with no NODE_ENV is not prod either.
         Refuses(new() { ["PGHOST"] = "joeyy-prod-pg.postgres.database.azure.com" }, "belong to prod: PGHOST");
     }

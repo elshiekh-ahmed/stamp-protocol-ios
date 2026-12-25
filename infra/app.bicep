@@ -54,7 +54,7 @@ param appleAudiences string = ''
 param emailEndpoint string = ''
 param emailFrom string = ''
 
-@description('The website this api serves, for example https://try.thejoeyy.site. Turns the website routes on (WEB_ROUTES) for that address only, and loads the sun-meta-read-key and sun-file-read-key secrets (the stands\' chip keys). Empty: website routes off.')
+@description('The address of the website this api serves. Turns the website routes on (WEB_ROUTES) for that address only, and loads the sun-meta-read-key and sun-file-read-key secrets (the stands\' chip keys). Empty: website routes off.')
 param webOrigin string = ''
 
 param databaseHost string = 'joeyy-${envName}-pg.postgres.database.azure.com'

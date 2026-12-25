@@ -367,7 +367,7 @@ The website adds:
 | --- | --- |
 | `WEB_ORIGINS` | The website's origins, comma-separated (for example `https://joeyy.app`). Only these get CORS with credentials, and only on `/v1/web` and `/v1/places`. Unset: none (the Vite dev server proxies `/v1`, so local work needs none) |
 | `TAG_MODE` | `sun` (the default when `NODE_ENV=production`, where `dev` is refused) or `dev` |
-| `SUN_META_READ_KEY`, `SUN_FILE_READ_KEY` | The stands' AES-128 keys as 32 hex characters, the same for every stand for now. Required with `TAG_MODE=sun`; with `dev`, optional and lets real stands work too |
+| `SUN_META_READ_KEY`, `SUN_FILE_READ_KEY` | The stands' AES-128 keys as 32 hex characters, the same for every stand for now. Required with `TAG_MODE=sun`; with `dev`, optional and lets real stands work too. All zeros (the chips' factory keys) is refused when `NODE_ENV=production` |
 
 The API signs in to Communication Services with `DefaultAzureCredential`, as it does for the
 database, so there is no access key or connection string.

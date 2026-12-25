@@ -126,18 +126,19 @@ address built in. Test deploys the first; prod only ever runs the second, and ne
 **Roll back** a website: `IMAGE_TAG=<older commit> REGISTRY_NAME=… infra/deploy-web.sh` for test, or
 Actions → Deploy website → `prod` with `imageTag`.
 
-### Turning the website on for an api
+### Turning the website on for the prod api
 
-The website's routes are off in `joeyy-api` and `joeyy-prod-api` until `DEV_WEB_ORIGIN` or `PROD_WEB_ORIGIN` (repository
-variables) holds the website's address, for example `https://try.thejoeyy.site`. Before setting one:
+The website's routes are off in `joeyy-prod-api` until the repository variable `PROD_WEB_ORIGIN` holds the prod website's
+address. Before setting it:
 
-1. Migrate that database (0007 to 0009).
-2. Put the stands' two chip keys in that environment's Key Vault as `sun-meta-read-key` and `sun-file-read-key`
-   (32 hex characters each). The deploy fails while they're missing. Never copy test's keys to prod.
-3. In dev, stop the API container inside `joeyy-web-test` first if both would use the same schema: only one backend may
-   run the website's Wallet against a database.
+1. Migrate the prod database (0007 to 0009).
+2. Put the stands' two chip keys in prod's Key Vault as `sun-meta-read-key` and `sun-file-read-key` (32 hex characters
+   each). The deploy fails while they're missing. Never copy test's keys to prod: they are the factory keys (all zeros),
+   which anyone can forge stamps with, and the api refuses to start with them.
 
-Website passes then use the same pass type and certificate as that environment's app.
+Website passes then use the same pass type and certificate as the prod app.
+
+The test site keeps using the API next to its page. Whether it moves to `joeyy-api` is not decided.
 
 ### Creating the prod website (once)
 

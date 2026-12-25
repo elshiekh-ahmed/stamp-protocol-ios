@@ -48,7 +48,10 @@ test("TAG_MODE settings", () => {
     assert.equal(tagsFromEnv({}).mode, "dev");
     assert.throws(() => tagsFromEnv({ NODE_ENV: "production" }), /SUN_META_READ_KEY/);
     assert.throws(() => tagsFromEnv({ NODE_ENV: "production", TAG_MODE: "dev" }), /not allowed/);
-    assert.equal(tagsFromEnv({ NODE_ENV: "production", SUN_META_READ_KEY: zero, SUN_FILE_READ_KEY: zero }).mode, "sun");
+    const real = "55".repeat(16);
+    assert.equal(tagsFromEnv({ NODE_ENV: "production", SUN_META_READ_KEY: real, SUN_FILE_READ_KEY: real }).mode, "sun");
+    assert.throws(() => tagsFromEnv({ NODE_ENV: "production", SUN_META_READ_KEY: zero, SUN_FILE_READ_KEY: real }), /factory keys/);
+    assert.throws(() => tagsFromEnv({ NODE_ENV: "production", SUN_META_READ_KEY: real, SUN_FILE_READ_KEY: zero }), /factory keys/);
     assert.throws(() => tagsFromEnv({ TAG_MODE: "sun", SUN_META_READ_KEY: zero }), /both/);
     assert.throws(() => tagsFromEnv({ SUN_META_READ_KEY: "short", SUN_FILE_READ_KEY: zero }), /32 hex/);
     assert.throws(() => tagsFromEnv({ TAG_MODE: "reader" }), /TAG_MODE/);
