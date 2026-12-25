@@ -29,7 +29,7 @@ With the app installed, tapping a chip opens JOEYY and adds the stamp, with no n
 Universal Links: the app claims the chip domain (`LOYALTY_TAP_LINK_HOST` in `Config/App.xcconfig`, entitlement
 `applinks:`) and the domain's web server publishes `/.well-known/apple-app-site-association`. How it works, what the
 website must publish, and how to test on a phone: [docs/setup/tap-opens-app.md](../../docs/setup/tap-opens-app.md).
-Check the domain with `node Tools/check-tap-link.mjs https://YOUR-CHIP-DOMAIN`.
+Check the domain with `node Tools/check-tap-link.mjs https://YOUR-CHIP-DOMAIN` (add `--prod` for the prod app's domain).
 
 ### No-account NFC prototype
 
