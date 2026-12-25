@@ -53,6 +53,18 @@ jobs:
           if grep -l "Preview states\|Norema" dist/assets/*.js; then
             echo "Demo code found in the production bundle" && exit 1
           fi
+      - name: Test and prod builds refuse each other's API
+        run: |
+          refuses() {
+            if env "$1" npx vite build --mode "$2" --outDir /tmp/refused >/tmp/refused.log 2>&1; then
+              echo "::error::--mode $2 built with $1" && exit 1
+            fi
+            grep -q "is not the prod API\|is prod" /tmp/refused.log || { cat /tmp/refused.log; exit 1; }
+          }
+          refuses VITE_API_BASE=https://try.thejoeyy.site prod
+          refuses VITE_API_BASE=https://api-dev.thejoeyy.site prod
+          refuses VITE_API_BASE=https://api.thejoeyy.site api
+          refuses API_TARGET=https://api.thejoeyy.site api
       # A failing type-check or build after a clean install is a real failure (post-merge rolls back);
       # a failed checkout or `npm ci` is a setup error (notifies only).
       - name: Report the result

@@ -209,5 +209,5 @@ export class PartnerApi {
 
 const range = (from: Date, to: Date) => new URLSearchParams({ from: from.toISOString(), to: to.toISOString() }).toString();
 
-/** Same address as the diner side: this origin in demo and api mode, VITE_API_BASE in prod. */
+/** Same address as the diner side. */
 export const createPartnerApi = (): PartnerApi => new PartnerApi(apiBase());

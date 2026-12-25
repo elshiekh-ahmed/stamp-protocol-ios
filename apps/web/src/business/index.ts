@@ -1,7 +1,7 @@
 import '../styles/business.css';
 import { navigate } from '../router';
 import { loading, mount } from '../screens/shared';
-import { notice, openSheet, toast } from '../ui/components';
+import { notice, openSheet, toast, wordmark } from '../ui/components';
 import { announce, busy, countdown, el, haptic } from '../ui/dom';
 import { icon, panelTitle } from '../ui/icons';
 import { logoMark } from '../ui/sections';
@@ -64,7 +64,7 @@ function bizHeader(account: Account | null, current?: Section) {
   return el(
     'header',
     { class: 'topbar biz-topbar' },
-    el('a', { class: 'brand', href: '/business', 'aria-label': 'Joeyy for business home' }, logoMark(26), el('span', { translate: 'no' }, 'Joeyy', el('span', { class: 'brand-sub' }, ' for business'))),
+    wordmark('/business', ' for business', 'Joeyy for business home'),
     current
       ? el('nav', { class: 'biz-nav', 'aria-label': 'Business' }, ...links.map(([section, label]) =>
           el('a', { class: 'biz-tab', href: `/business/${section}`, 'aria-current': section === current ? 'page' : undefined }, label)))
