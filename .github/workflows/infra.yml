@@ -1,0 +1,29 @@
+name: Infra
+
+# Compiles the Azure templates on every change, for both environments. Deploys nothing.
+on:
+  pull_request:
+    paths: [infra/**, .github/workflows/infra.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      # Made-up values for the settings a deploy reads from its environment.
+      IMAGE_TAG: check
+      REGISTRY_NAME: check
+      KEY_VAULT_NAME: check
+      PASS_TYPE_ID: pass.com.example.check
+      WEB_ORIGIN: https://site.example.test
+    steps:
+      - uses: actions/checkout@v4
+      - run: az bicep install
+      - run: |
+          for template in infra/*.bicep; do az bicep build -f "$template" --stdout >/dev/null; done
+          for settings in infra/*.bicepparam; do az bicep build-params -f "$settings" --stdout >/dev/null; done
+          for script in infra/*.sh; do bash -n "$script"; done

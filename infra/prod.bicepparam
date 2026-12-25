@@ -9,6 +9,8 @@ param keyVaultName = readEnvironmentVariable('KEY_VAULT_NAME')
 param publicBaseURL = readEnvironmentVariable('PUBLIC_BASE_URL', '')
 param customDomainName = readEnvironmentVariable('CUSTOM_DOMAIN', '')
 param customDomainCertificateName = readEnvironmentVariable('CUSTOM_DOMAIN_CERTIFICATE', '')
+// The website this api serves. Empty: website routes off.
+param webOrigin = readEnvironmentVariable('WEB_ORIGIN', '')
 
 param apiImageName = 'joeyy-api-dotnet'
 

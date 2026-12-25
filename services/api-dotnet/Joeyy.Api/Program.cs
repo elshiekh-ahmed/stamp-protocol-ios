@@ -22,6 +22,7 @@ try
     }
 
     // Validate the opt-in configuration before creating a pool or opening the listener.
+    EnvironmentGuard.Check(env);
     var config = NativeConfig.FromEnvironment(env);
     var web = WebServices.FromEnvironment(env);
     var images = ImageStore.FromEnvironment(env);
@@ -35,7 +36,7 @@ try
     using var push = config is null ? null : new ApplePush(config.Signer, config.Wwdr, config.PassType);
     var native = config is null ? null : NativeServices.Create(pool, config, verifierHttp, push!);
 
-    // The website's passes have their own Apple certificate, so they get their own push connection.
+    // The website's passes can have their own Apple certificate, so they get their own push connection.
     using var webPush = webWallet is null ? null : new ApplePush(webWallet.Identity.Signer, webWallet.Identity.Wwdr, webWallet.PassType);
     if (webWallet is not null) web = web! with { Wallet = new WebWallet(pool, webWallet, webPush!.Send) };
 

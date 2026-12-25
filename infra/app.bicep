@@ -54,6 +54,9 @@ param appleAudiences string = ''
 param emailEndpoint string = ''
 param emailFrom string = ''
 
+@description('The address of the website this api serves. Turns the website routes on (WEB_ROUTES) for that address only, and loads the sun-meta-read-key and sun-file-read-key secrets (the stands\' chip keys). Empty: website routes off.')
+param webOrigin string = ''
+
 param databaseHost string = 'joeyy-${envName}-pg.postgres.database.azure.com'
 param databaseName string = 'joeyyRewards'
 param databaseUser string = 'joeyy-devs'
@@ -79,7 +82,8 @@ var origin = empty(publicBaseURL) ? 'https://${appName}.${environment.properties
 var issuer = !empty(authIssuer) ? authIssuer : (envName == 'dev' ? 'https://joeyy-api-node.${environment.properties.defaultDomain}' : origin)
 var vaultSecret = '${vault.properties.vaultUri}secrets/'
 var email = !empty(emailEndpoint)
-var secretNames = concat(['signer-cert', 'signer-key', 'wwdr-cert', 'sdm-master-key', 'auth-signing-key'], email ? ['sign-in-pepper'] : [])
+var website = !empty(webOrigin)
+var secretNames = concat(['signer-cert', 'signer-key', 'wwdr-cert', 'sdm-master-key', 'auth-signing-key'], email ? ['sign-in-pepper'] : [], website ? ['sun-meta-read-key', 'sun-file-read-key'] : [])
 var optionalSettings = {
   SIGN_IN_METHODS: signInMethods
   GOOGLE_CLIENT_IDS: googleClientIds
@@ -89,7 +93,20 @@ var optionalSettings = {
 }
 var optionalEnv = concat(
   filter(map(items(optionalSettings), item => { name: item.key, value: item.value }), setting => !empty(setting.value)),
-  email ? [{ name: 'SIGN_IN_HASH_PEPPER', secretRef: 'sign-in-pepper' }] : []
+  email ? [{ name: 'SIGN_IN_HASH_PEPPER', secretRef: 'sign-in-pepper' }] : [],
+  // The website's stamps and passes. Same Wallet pass type and certificate as the app's, so one environment has one.
+  website ? [
+    { name: 'WEB_ROUTES', value: '1' }
+    { name: 'WEB_ORIGINS', value: webOrigin }
+    { name: 'TAG_MODE', value: 'sun' }
+    { name: 'SUN_META_READ_KEY', secretRef: 'sun-meta-read-key' }
+    { name: 'SUN_FILE_READ_KEY', secretRef: 'sun-file-read-key' }
+    { name: 'WALLET_PASS_TYPE_ID', value: passTypeId }
+    { name: 'WALLET_TEAM_ID', value: teamId }
+    { name: 'WALLET_SIGNER_CERT', secretRef: 'signer-cert' }
+    { name: 'WALLET_SIGNER_KEY', secretRef: 'signer-key' }
+    { name: 'WALLET_WWDR_CERT', secretRef: 'wwdr-cert' }
+  ] : []
 )
 var customDomains = empty(customDomainName) ? [] : [
   {

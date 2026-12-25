@@ -1,0 +1,94 @@
+name: Deploy website
+
+# Ships apps/web to Azure Container Apps, like deploy-backend.yml ships the api. Off until the repository variable
+# WEB_DEPLOY_ENABLED (test) or PROD_WEB_DEPLOY_ENABLED (prod) is true.
+#   Test: automatically after the post-merge tests pass on main (builds the test and the prod image).
+#   Prod: on a v* tag, or by hand (Actions → Deploy website → Run workflow). Never builds: it runs the prod image
+#         made from the same commit the test site ran.
+on:
+  workflow_run:
+    workflows: ["Post-merge validation"]
+    types: [completed]
+    branches: [main]
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Website
+        type: choice
+        options: [test, prod]
+        default: test
+      imageTag:
+        description: "Prod only: image tag to run (12-character commit). Empty: this commit's website. Use an older one to roll back."
+        type: string
+        default: ''
+
+permissions:
+  id-token: write
+  contents: read
+  statuses: read
+
+jobs:
+  test:
+    if: >-
+      vars.WEB_DEPLOY_ENABLED == 'true' &&
+      ((github.event_name == 'workflow_dispatch' && inputs.target == 'test') ||
+       (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # No `environment:` here, for the same reason as in deploy-backend.yml.
+    concurrency:
+      group: deploy-web-test
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The newest commit that passed, not the one this run tested: an older merge can finish its tests last.
+          ref: ${{ github.event_name == 'workflow_run' && 'refs/tags/verified' || github.sha }}
+          fetch-depth: 0
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - run: infra/deploy-web.sh
+        env:
+          REGISTRY_NAME: ${{ vars.REGISTRY_NAME }}
+
+  prod:
+    if: >-
+      vars.PROD_WEB_DEPLOY_ENABLED == 'true' &&
+      (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.target == 'prod'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # The prod deploy identity trusts only this environment.
+    environment: production
+    concurrency:
+      group: deploy-web-prod
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Deploy only a verified commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          STATE=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/status" \
+            --jq '[.statuses[] | select(.context == "Post-merge validation")][0].state // "missing"')
+          if [ "$STATE" != "success" ]; then
+            echo "::error::$GITHUB_SHA has no passing post-merge validation ($STATE). Deploy a verified commit, such as the one the 'verified' tag points to."
+            exit 1
+          fi
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.PROD_AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - run: infra/deploy-web.sh
+        env:
+          ENV_NAME: prod
+          REGISTRY_NAME: ${{ vars.REGISTRY_NAME }}
+          IMAGE_TAG: ${{ inputs.imageTag }}
+          SITE_URL: ${{ vars.PROD_WEB_ORIGIN }}

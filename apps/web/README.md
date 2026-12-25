@@ -51,9 +51,14 @@ as `import.meta.env.VITE_MODE`.
 | `npm run build:demo` | Demo build in `dist/` |
 | `npm run preview:demo` | Builds the demo, then serves it with the demo backend |
 | `npm run dev:api` | The page against the shared API running on this Mac (`services/api`, `npm run dev` there). The dev server passes `/v1` through to `API_TARGET` (default `http://localhost:8080`), so the diner's cookie works with no CORS setup |
-| `VITE_API_BASE=https://api.example.com npm run dev:prod` | The page against the real backend, with hot reload |
-| `VITE_API_BASE=https://api.example.com npm run build` | Production build in `dist/` |
-| `VITE_API_BASE=https://api.example.com npm run preview` | Builds production, then serves it (no demo backend) |
+| `VITE_API_BASE=https://api.thejoeyy.site npm run dev:prod` | The page against the real backend, with hot reload |
+| `VITE_API_BASE=https://api.thejoeyy.site npm run build` | Production build in `dist/` |
+| `VITE_API_BASE=https://api.thejoeyy.site npm run preview` | Builds production, then serves it (no demo backend) |
+
+The **test site** (try.thejoeyy.site) is the api mode: `npx vite build --mode api`. Every page says "Test", and
+the tab "JOEYY Test". Test and prod never mix: a prod build takes only `https://api.thejoeyy.site` (or a
+`.test` placeholder, for checks), and api mode refuses a prod `API_TARGET`. Both are packed by `deploy/Dockerfile`
+and shipped by `infra/deploy-web.sh`; see [docs/environments.md](../../docs/environments.md#the-website).
 
 Nothing falls back to the demo by accident. Plain `vite build` counts as production, so a build
 with no API base stops with an error and never ships sample data. Demo-only code sits behind

@@ -67,9 +67,10 @@ test("octet-stream works in practice but earns a warning", async () => {
     assert.match(result.warnings[0], /not application\/json/);
 });
 
-test("the file committed for the website passes this check for the prod and the dev app", async () => {
-    const committed = JSON.parse(readFileSync(new URL("../../web/public/.well-known/apple-app-site-association", import.meta.url), "utf8"));
-    for (const appId of [APP_ID, DEV_APP_ID]) {
-        assert.equal((await checkTapLink("https://try.example.com", serve(committed), { appId })).ok, true, appId);
+test("each website's committed file passes for its own app and not the other environment's", async () => {
+    for (const [site, own, other] of [["test", DEV_APP_ID, APP_ID], ["prod", APP_ID, DEV_APP_ID]]) {
+        const committed = JSON.parse(readFileSync(new URL(`../../web/deploy/app-links.${site}.json`, import.meta.url), "utf8"));
+        assert.equal((await checkTapLink("https://try.example.com", serve(committed), { appId: own })).ok, true, site);
+        assert.equal((await checkTapLink("https://try.example.com", serve(committed), { appId: other })).ok, false, site);
     }
 });
