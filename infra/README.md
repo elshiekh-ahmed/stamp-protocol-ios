@@ -125,6 +125,7 @@ address built in. Test deploys the first; prod only ever runs the second, and ne
 
 **Roll back** a website: `IMAGE_TAG=<older commit> REGISTRY_NAME=… infra/deploy-web.sh` for test, or
 Actions → Deploy website → `prod` with `imageTag`.
+The next website deploy puts the newest version back, so revert the bad commit too.
 
 ### Turning the website on for the prod api
 
