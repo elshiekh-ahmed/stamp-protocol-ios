@@ -101,11 +101,10 @@ enum AppConfiguration {
     /// `-apiBaseURL <url>` or the hidden "API server" field (long-press the App setup footer on You).
     /// Only the dev app reads it.
     static let apiBaseURLKey = "apiBaseURL"
-    /// Optional launch-argument override (`-signInBaseURL <url>`) for every sign-in request.
-    static let signInBaseURLKey = "signInBaseURL"
     static let fallbackAPIBaseURL = URL(string: "http://localhost:8080")!
 
-    /// Where the apps reach the backend: in the dev app the `apiBaseURL` user default, else the address the
+    /// Where the app reaches the backend, for every sign-in request and for the account's cards (one address,
+    /// because the cards routes only accept tokens that backend signed): in the dev app the `apiBaseURL` user default, else the address the
     /// build was made with (the `JOEYY_API_BASE_URL` build setting), else localhost. The prod app always uses
     /// the address it was built with.
     static var apiBaseURL: URL {
@@ -119,41 +118,12 @@ enum AppConfiguration {
     /// The address this build was made with, ignoring any override.
     static var builtInAPIBaseURL: URL { resolveAPIBaseURL(override: nil, built: builtInAPIBaseURLString) }
 
-    /// Where every sign-in request goes (methods, email and phone codes, Apple/Google, refresh, sign-out): in the dev app `-signInBaseURL`, else `-apiBaseURL` /
-    /// the "API server" override; then `JOEYY_SIGN_IN_BASE_URL`, else `builtInAPIBaseURL`. The prod app always
-    /// uses the addresses it was built with.
-    static var signInBaseURL: URL {
-        #if JOEYY_DEV
-        return resolveSignInBaseURL(
-            signInOverride: UserDefaults.standard.string(forKey: signInBaseURLKey),
-            apiOverride: UserDefaults.standard.string(forKey: apiBaseURLKey),
-            builtSignIn: builtInSignInBaseURLString,
-            builtAPI: builtInAPIBaseURLString
-        )
-        #else
-        return builtInSignInBaseURL
-        #endif
-    }
-
-    /// The sign-in address this build was made with, ignoring any override.
-    static var builtInSignInBaseURL: URL {
-        resolveSignInBaseURL(signInOverride: nil, apiOverride: nil, builtSignIn: builtInSignInBaseURLString, builtAPI: builtInAPIBaseURLString)
-    }
-
     private static var builtInAPIBaseURLString: String? {
         Bundle.main.object(forInfoDictionaryKey: "JOEYY_API_BASE_URL") as? String
     }
 
-    private static var builtInSignInBaseURLString: String? {
-        Bundle.main.object(forInfoDictionaryKey: "JOEYY_SIGN_IN_BASE_URL") as? String
-    }
-
     static func resolveAPIBaseURL(override: String?, built: String?) -> URL {
         serverURL(override) ?? serverURL(built) ?? fallbackAPIBaseURL
-    }
-
-    static func resolveSignInBaseURL(signInOverride: String?, apiOverride: String?, builtSignIn: String?, builtAPI: String?) -> URL {
-        serverURL(signInOverride) ?? serverURL(apiOverride) ?? serverURL(builtSignIn) ?? resolveAPIBaseURL(override: nil, built: builtAPI)
     }
 
     /// An http or https address with a host, or nil (also for an unset build setting).
@@ -177,7 +147,7 @@ enum AppConfiguration {
 }
 
 /// Talks to the sign-in server. Every sign-in request (methods, codes, Apple/Google, refresh, sign-out) goes to
-/// `baseURL`, which the app sets to `AppConfiguration.signInBaseURL`.
+/// `baseURL`, which the app sets to `AppConfiguration.apiBaseURL`.
 struct HTTPAuthAPI: AuthAPI {
     let baseURL: URL
     var session: URLSession = .shared

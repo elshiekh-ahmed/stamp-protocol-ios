@@ -537,12 +537,10 @@ and skipped everywhere except nightly. Logs and JSON results are uploaded for ev
 `-many-rewards` similarly creates 12 additional completed Cloud City cards to
 exercise repeated-card browsing and independent reward use.
 `-business-sample` (with `-ui-testing -reset-demo`) loads the Norema business sample.
-`-apiBaseURL <url>` points the app (and sign-in, unless `-signInBaseURL <url>` is also set) at another API.
-Without overrides, the app uses the `JOEYY_API_BASE_URL` and `JOEYY_SIGN_IN_BASE_URL` build settings in
-`project.yml`: `http://localhost:8080` for Debug (where `JOEYY_SIGN_IN_BASE_URL` is empty and falls back to
-`JOEYY_API_BASE_URL`), and the hosted dev APIs for Release (Node for `JOEYY_API_BASE_URL`, ASP.NET for all of
-sign-in, including email codes, via `JOEYY_SIGN_IN_BASE_URL`; `release.yml` overrides them with repository
-variables when set). On a device, long-press the "Local demo…" note at the
+`-apiBaseURL <url>` points the app (sign-in and the account's cards) at another API.
+Without it, the app uses the `JOEYY_API_BASE_URL` build setting in `project.yml`: `http://localhost:8080` for
+Debug and the hosted dev API (ASP.NET) for Release (`release.yml` overrides it with a repository variable when
+set). On a device, long-press the "Local demo…" note at the
 bottom of **You** to view or change the API server; it takes effect the next time the app opens.
 See [docs/setup/dev-database.md](../../docs/setup/dev-database.md).
 Automated checks do not replace a VoiceOver or physical-device review.
