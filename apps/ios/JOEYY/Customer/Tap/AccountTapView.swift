@@ -32,7 +32,6 @@ struct AccountTapView: View {
                     if let message = wallet.message {
                         TapStatusMessage(message: message, identifier: "tap.walletStatus")
                     }
-                    TapTestInformation()
                 }
                 .padding(24)
                 .frame(maxWidth: 560)

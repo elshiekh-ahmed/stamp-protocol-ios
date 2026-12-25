@@ -209,11 +209,11 @@ final class AccountTapStore {
         }
     }
 
-    /// Forgets everything shown, for when the account signs out.
+    /// Forgets everything shown, for when the account signs out. A tap that never got an answer is kept: the
+    /// sign-in can end while it is being sent, and it is offered again after signing back in.
     func clear() {
         cards = []
         cardLoadState = .notLoaded
-        unanswered = nil
         message = nil
     }
 

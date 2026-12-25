@@ -10,13 +10,13 @@ struct TapWelcomeHeader: View {
             if typeSize.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: 12) {
                     context
-                    testMode
+                    if prototype { testMode }
                 }
             } else {
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
                     context
                     Spacer(minLength: 0)
-                    testMode
+                    if prototype { testMode }
                 }
             }
             HStack(alignment: .center, spacing: 12) {
