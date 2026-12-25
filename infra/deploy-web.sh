@@ -52,8 +52,9 @@ fi
 echo "Waiting for the new version at ${SITE_URL}…"
 for _ in $(seq 1 30); do
   read -r latest ready < <(az containerapp show -g "$RG" -n "$APP" \
-    --query '[properties.latestRevisionName, properties.latestReadyRevisionName]' -o tsv --only-show-errors | paste -sd' ' -)
-  if [[ $latest == "$ready" ]] && page=$(curl -fsS --max-time 20 "$SITE_URL/"); then
+    --query '[properties.latestRevisionName, properties.latestReadyRevisionName]' -o tsv --only-show-errors | paste -sd' ' -) || true
+  # Empty means the question to Azure failed: ask again.
+  if [[ -n $latest && $latest == "$ready" ]] && page=$(curl -fsS --max-time 20 "$SITE_URL/"); then
     if ! grep -q "name=\"joeyy-site\" content=\"$SITE\"" <<<"$page"; then
       echo "$SITE_URL is not serving the $SITE website." >&2
       exit 1

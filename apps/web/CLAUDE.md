@@ -10,7 +10,7 @@ the backend contract.
 - `npm run typecheck`: both tsconfigs (src/ and server/). Must pass before a commit.
 - `npm run build:demo` and `VITE_API_BASE=https://api.example.test npm run build`: both must pass.
   A prod build without VITE_API_BASE must fail, and so must a prod build with a test API or a test
-  build (`--mode api`) with the prod API. The prod bundle must contain no demo code.
+  build (`--mode api`) with the prod API as `API_TARGET`. The prod bundle must contain no demo code.
 - Check UI changes in a browser at 390px and 320px wide, with no console errors.
 
 ## How the code is laid out

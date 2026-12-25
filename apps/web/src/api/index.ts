@@ -22,8 +22,8 @@ export async function createApi(): Promise<StampApi> {
 }
 
 /**
- * Where the API is: VITE_API_BASE, always set in prod. Unset in api mode means this origin, where /v1
- * is passed through to the API (vite.config.ts, deploy/test-api.conf).
+ * Where the API is: VITE_API_BASE in prod, or this origin in api mode, where /v1 is passed through to
+ * the API (vite.config.ts, deploy/test-api.conf).
  */
 export function apiBase() {
   const base = import.meta.env.VITE_API_BASE ?? '';

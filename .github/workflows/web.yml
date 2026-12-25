@@ -63,8 +63,13 @@ jobs:
           }
           refuses VITE_API_BASE=https://try.thejoeyy.site prod
           refuses VITE_API_BASE=https://api-dev.thejoeyy.site prod
-          refuses VITE_API_BASE=https://api.thejoeyy.site api
           refuses API_TARGET=https://api.thejoeyy.site api
+      - name: The test build calls its own address, whatever VITE_API_BASE says
+        run: |
+          VITE_API_BASE=https://elsewhere.example.test npx vite build --mode api --outDir /tmp/test-site
+          if grep -rq "elsewhere.example.test" /tmp/test-site; then
+            echo "::error::--mode api used VITE_API_BASE" && exit 1
+          fi
       # A failing type-check or build after a clean install is a real failure (post-merge rolls back);
       # a failed checkout or `npm ci` is a setup error (notifies only).
       - name: Report the result

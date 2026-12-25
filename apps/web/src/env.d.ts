@@ -3,7 +3,7 @@
 interface ImportMetaEnv {
   /** Set by vite.config.ts from `--mode`: `demo` runs on the demo backend, `api` is the test site (or a local API), `prod` the prod site. */
   readonly VITE_MODE: 'demo' | 'api' | 'prod';
-  /** The API's address. Required in prod, optional in api mode (unset: this origin), ignored in demo. */
+  /** The API's address. Required in prod. Empty in the other modes, which call this origin. */
   readonly VITE_API_BASE?: string;
   /**
    * Which of Apple and Google the sign-in sheet offers, comma-separated ("apple,google"). Unset:
