@@ -138,6 +138,24 @@ final class AccountCardsTests: XCTestCase {
         XCTAssertEqual(signedIn.cardLoadState, .notLoaded)
         XCTAssertNil(signedIn.message)
     }
+
+    func testATapSentAsTheSignInEndsIsOfferedAgainAfterSigningBackIn() async {
+        let fake = FakeAccountCardsAPI()
+        var signedOut = true
+        let store = AccountTapStore(api: fake) {
+            if signedOut { throw AuthError.signedOut }
+            return "token-2"
+        }
+        _ = await store.submit(url: chipLink)
+        store.clear()
+        XCTAssertEqual(store.unanswered, chipLink)
+
+        signedOut = false
+        let card = await store.retry()
+        XCTAssertEqual(card, fake.card)
+        XCTAssertEqual(fake.taps, [chipLink])
+        XCTAssertNil(store.unanswered)
+    }
 }
 
 @MainActor
