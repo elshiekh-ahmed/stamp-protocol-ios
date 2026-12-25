@@ -13,7 +13,7 @@ The owner (Yesake, GitHub `Yesaket`) is not deeply technical. Explain things in 
 
 ## Repo layout (monorepo: github.com/elshiekh-ahmed/stamp-protocol-ios)
 
-- `apps/ios/`: SwiftUI iOS app. `project.yml` is the XcodeGen source; **`JOEYY.xcodeproj` must equal `xcodegen generate`** (CI checks), and the build number lives in `project.yml` (`CURRENT_PROJECT_VERSION`, currently 4).
+- `apps/ios/`: SwiftUI iOS app. `project.yml` is the XcodeGen source; **`JOEYY.xcodeproj` must equal `xcodegen generate`** (CI checks), and the build number lives in `project.yml` (`CURRENT_PROJECT_VERSION`) for builds made by hand; the TestFlight workflow overrides it.
   - Source folders: `JOEYY/{App,Customer,Business,Shared}`. The **Tap tab** (NFC + Wallet) is in `JOEYY/Customer/Tap/`.
   - **Two apps from one target** (`docs/environments.md`): scheme `JOEYY` (Debug, Release) builds **JOEYY Dev** (`com.joeyy.customer.dev`) with the `JOEYY_DEV` flag and demo tools; scheme `JOEYY Prod` (Production configuration) builds **JOEYY** (`com.joeyy.customer`) without them, with prod addresses set in `project.yml`. Put demo-only code in `#if JOEYY_DEV`; `.github/scripts/ios-prod-check.sh` (ios.yml "Prod app build") fails if demo text reaches the prod app.
   - The Tap tab has **two modes** (`LOYALTY_PROTOTYPE_MODE`). `NO`: the signed-in JOEYY account's cards, the same ones the website shows (`AccountTapView`, `/v1/customer/*` at `JOEYY_API_BASE_URL`, which is also where sign-in goes; needs `WEB_ROUTES=1` on that backend). `YES`: the anonymous NFC prototype (`TapView`, `/api/v1/*` at `LOYALTY_API_BASE_URL` from `Config/App.xcconfig` or the git-ignored `Config/Local.xcconfig`), with its own test cards in the `native_*` tables. The app no longer calls the Node API.
@@ -36,7 +36,7 @@ The owner (Yesake, GitHub `Yesaket`) is not deeply technical. Explain things in 
   - `foundation.bicep`: one-time Owner setup.
   - `app.bicep`: Container App (`apiImageName` picks the Node or .NET image; `dev.bicepparam` sets .NET). `foundation.bicep`, `app.bicep` take `envName` (`dev` keeps its original names; `prod` → `joeyy-prod-*` in `joeyy-prod-rg`).
   - `dev.bicepparam`, `prod.bicepparam`, `registry-access.bicep`, `owner-setup.sh`, `deploy.sh` (`ENV_NAME=prod` promotes dev's images, never builds), `README.md` ("Production" section). Rollback to Node: `infra/README.md` → "Going back to the Node backend" (last Node NFC image `joeyy-api:72959913a272`).
-- `.github/workflows/`: `ios.yml`, `web.yml`, `api.yml` (pull request gates), `post-merge.yml` (full tests after every merge, **auto-reverts a merge** whose unit, API or web tests fail), `api-dotnet.yml`, `release.yml`, `deploy-backend.yml` (dev: auto-deploy of the .NET api, inactive until the `AZURE_*` variables exist; prod: on `v*` tags of verified commits, GitHub environment `production` (no required reviewers yet), inactive until `PROD_DEPLOY_ENABLED=true`), `migrate-database.yml` (manual, per environment).
+- `.github/workflows/`: `ios.yml`, `web.yml`, `api.yml` (pull request gates), `post-merge.yml` (full tests after every merge, **auto-reverts a merge** whose unit, API or web tests fail), `api-dotnet.yml`, `release.yml`, `testflight.yml` (manual TestFlight upload of the Dev or Prod app, signed with an App Store Connect API key; environments `testflight-dev`/`testflight-prod`), `deploy-backend.yml` (dev: auto-deploy of the .NET api, inactive until the `AZURE_*` variables exist; prod: on `v*` tags of verified commits, GitHub environment `production` (no required reviewers yet), inactive until `PROD_DEPLOY_ENABLED=true`), `migrate-database.yml` (manual, per environment).
 - `docs/`: `README.md` is the index. For the owner: plain-English guides.
   - `azure-architecture.html`: interactive chart with two tabs: "Azure tour" (whole system) and "ASP.NET & containers" (inside the api container, Dockerfile, settings, deploy steps, known limits). Keep both in step with the code; it is the owner's main reference for how the flow works.
   - `azure-architecture-explained.md`: essay. `how-to-update.md`: how to update the app, containers and database.
@@ -88,7 +88,7 @@ Resource group `joeyy-dev-rg` (westus). The Entra group `joeyy-devs` is Owner on
 - **ASP.NET tests:** `cd services/api-dotnet && dotnet test` (needs the throwaway local Postgres, see its README).
 - **Deploy by hand:** `infra/deploy.sh` (needs a clean git tree). Add `--upload-secrets` to push certs and keys to Key Vault.
 - **Database migrations** (manual, before deploying code that needs them): `cd services/api && MIGRATION_ROLE=joeyyadmin npm run migrate`.
-- **iOS TestFlight** (from `apps/ios`):
+- **iOS TestFlight:** Actions → **TestFlight** → Run workflow (`dev` from any branch; `prod` from the `verified` tag). Build numbers are automatic (`TESTFLIGHT_BUILD_BASE` + run number). Needs the secrets `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` (App Store Connect Team API key, Admin); see `docs/how-to-update.md`. By hand on a Mac (from `apps/ios`):
   1. Bump `CURRENT_PROJECT_VERSION` in `project.yml`, then `xcodegen generate`.
   2. Archive: `node Tools/archive-live-tap.mjs <azure-url> --prototype`.
   3. Upload: `xcodebuild -exportArchive -archivePath .build/native-release/JOEYY.xcarchive -exportOptionsPlist .build/testflight/UploadOptions.plist -exportPath .build/testflight/out -allowProvisioningUpdates`.
