@@ -57,7 +57,7 @@ as `import.meta.env.VITE_MODE`.
 
 The **test site** (try.thejoeyy.site) is the api mode: `npx vite build --mode api`. Every page says "Test", and
 the tab "JOEYY Test". Test and prod never mix: a prod build takes only `https://api.thejoeyy.site` (or a
-`.test` placeholder, for checks), and api mode refuses any prod address. Both are packed by `deploy/Dockerfile`
+`.test` placeholder, for checks), and api mode refuses a prod `API_TARGET`. Both are packed by `deploy/Dockerfile`
 and shipped by `infra/deploy-web.sh`; see [docs/environments.md](../../docs/environments.md#the-website).
 
 Nothing falls back to the demo by accident. Plain `vite build` counts as production, so a build
