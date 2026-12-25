@@ -10,6 +10,7 @@ shared from its Share menu).
 
 | Version | Date | What changed | Why |
 | --- | --- | --- | --- |
+| [v4.9](#v49-the-test-site-says-so) | 2026-12-25 | The test site has a small "Test" badge next to the wordmark on every page, and the tab says "JOEYY Test" | Test and prod are separate sites now; a tester should never wonder whose stamps these are |
 | [v4.8](#v48-turned-off-for-good-and-a-resent-tap) | 2026-12-12 | The turn-off sheet says a turned-off stand can't be turned back on, and to ask JOEYY for a replacement. A tap link sent again from the browser it stamped says "Stamp’s on your card" instead of "This link was already used" | A stand stays off for good, so say so before it's done; a diner whose answer was lost shouldn't be told their own stamp was refused |
 | [v4.5](#v45-the-stamp-stage) | 2026-11-22 | A tap opens on a stage: the page steps back, the real card comes in zoomed on its empty slot and the stamp strikes big; the camera pulls back to the whole card with "Stamp 4 of 8" under it; the card glides into its place as the page fades in. A tap skips ahead | Feedback: on the card alone it was easy to miss; a first-time diner who just tapped expects something that grabs them |
 | [v4.4](#v44-one-gesture-on-the-card) | 2026-11-22 | The separate stamp page is gone. The stamp lands on the card itself as one gesture: its face appears above the slot, strikes, squashes a little and lifts; the ink stays put; the card gives; the count turns over. Full card: a ripple, a light lift, flecks in the place's ink. Ivory accent; badges in the place's ink; no green outline or accent ring | Feedback: the stamp page felt forced, transitions "0/10", everything boxy; orange read as Claude's colours; green clashed |
@@ -42,6 +43,16 @@ shared from its Share menu).
 | [v1](#v1-paper-card) | 2026-11-11 | First build: punch card matching the iOS app, every tap and error state, redeem and staff screens | First version |
 
 ---
+
+## v4.9: the test site says so
+
+**Why:** test and prod are becoming two websites, as they are two iPhone apps ("JOEYY Dev" and "JOEYY"). They
+look the same, so the test one has to say what it is.
+
+**What changed:** a small outlined "Test" badge after the wordmark, on the diner and business headers, in the
+accent colour. It stays on narrow phones, where "passport" is dropped. The prod site has no badge.
+
+![The Test badge](docs/iterations/v4.9-test-marker.jpg)
 
 ## v4.8: turned off for good, and a resent tap
 
