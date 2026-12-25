@@ -33,21 +33,21 @@ if [[ -z ${IMAGE_TAG:-} ]]; then
 fi
 image="$REGISTRY_NAME.azurecr.io/joeyy-web-$SITE:$IMAGE_TAG"
 if [[ $(az containerapp show -g "$RG" -n "$APP" --query "properties.template.containers[?name=='web'].image" -o tsv) == "$image" ]]; then
-  echo "$APP already runs $image."
-  exit 0
-fi
+  # Still checked below: an earlier deploy may have set this image without it ever coming up.
+  echo "$APP is already set to $image."
+else
+  if [[ $BUILD == yes ]]; then
+    for site in test prod; do
+      echo "Building joeyy-web-$site:${IMAGE_TAG}…"
+      (cd apps/web && az acr build -r "$REGISTRY_NAME" -t "joeyy-web-$site:$IMAGE_TAG" --build-arg "SITE=$site" \
+        --platform linux/amd64 --no-logs --only-show-errors -o none -f deploy/Dockerfile .)
+    done
+  fi
 
-if [[ $BUILD == yes ]]; then
-  for site in test prod; do
-    echo "Building joeyy-web-$site:${IMAGE_TAG}…"
-    (cd apps/web && az acr build -r "$REGISTRY_NAME" -t "joeyy-web-$site:$IMAGE_TAG" --build-arg "SITE=$site" \
-      --platform linux/amd64 --no-logs --only-show-errors -o none -f deploy/Dockerfile .)
-  done
+  # Azure refuses an image that doesn't exist and leaves the running one alone.
+  echo "Deploying joeyy-web-$SITE:$IMAGE_TAG to ${APP}…"
+  az containerapp update -g "$RG" -n "$APP" --container-name web --image "$image" --only-show-errors -o none
 fi
-
-# Azure refuses an image that doesn't exist and leaves the running one alone.
-echo "Deploying joeyy-web-$SITE:$IMAGE_TAG to ${APP}…"
-az containerapp update -g "$RG" -n "$APP" --container-name web --image "$image" --only-show-errors -o none
 
 echo "Waiting for the new version at ${SITE_URL}…"
 for _ in $(seq 1 30); do

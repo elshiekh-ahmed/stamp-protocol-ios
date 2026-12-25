@@ -44,7 +44,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          # The newest commit that passed, not the one this run tested: an older merge can finish its tests last.
+          ref: ${{ github.event_name == 'workflow_run' && 'refs/tags/verified' || github.sha }}
           fetch-depth: 0
       - uses: azure/login@v2
         with:

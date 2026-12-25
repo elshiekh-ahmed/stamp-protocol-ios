@@ -44,13 +44,15 @@ Where each piece stands (checked 2026-12-25):
 | | **Test** | **Prod** |
 |---|---|---|
 | Web address | `try.thejoeyy.site` | **Missing.** The team picks it; chips store it, so it can't change later |
-| API the site calls | Its own copy, next to the page in `joeyy-web-test`. Later the team's test API at `api-dev.thejoeyy.site`, which has no DNS yet | `https://api.thejoeyy.site` is live (`joeyy-prod-api`); its website routes are off |
-| Database | `joeyy-dev-pg`, schema `web_test`. Later `public`, the same cards as the test app | `joeyy-prod-pg`, one schema |
+| API the site calls | Its own copy, next to the page in `joeyy-web-test` | `https://api.thejoeyy.site` is live (`joeyy-prod-api`); its website routes are off |
+| Database | `joeyy-dev-pg`, schema `web_test` | `joeyy-prod-pg`, one schema |
 | Sign-in | Email. The Apple Services ID exists but isn't switched on | Email. Apple and Google need prod's own IDs |
-| Wallet pass | `pass.com.joeyy.card`, on another Apple team than the app's. Later the test app's pass | `pass.com.joeyy.customer`, the same as the prod app |
+| Wallet pass | `pass.com.joeyy.card`, on another Apple team than the app's | `pass.com.joeyy.customer`, the same as the prod app |
 | Chip keys | Factory test keys | **Missing** (`sun-meta-read-key`, `sun-file-read-key` in prod's Key Vault) |
 | App that opens from a chip | JOEYY Dev. The live file still lists both apps until the next website deploy | JOEYY. The prod app still claims `try.thejoeyy.site` until prod has an address (`LOYALTY_TAP_LINK_HOST`) |
 | Who deploys | By hand today. `deploy-web.yml` after every merge, once `WEB_DEPLOY_ENABLED` is `true` | `deploy-web.yml` on a `v*` tag or by hand, once `PROD_WEB_DEPLOY_ENABLED` is `true` |
+
+Not decided: whether the test site moves to the test app's API, cards and Wallet pass.
 
 How to set up each step: "The website" in [infra/README.md](../infra/README.md).
 

@@ -100,6 +100,10 @@ public sealed partial class StandTags(bool devLinks, SunKeys? keys = null)
         var fileRead = HexKey(env, "SUN_FILE_READ_KEY");
         if (metaRead is null != fileRead is null) throw new ConfigurationException("Set both SUN_META_READ_KEY and SUN_FILE_READ_KEY, or neither.");
         if (mode == "sun" && metaRead is null) throw new ConfigurationException("TAG_MODE=sun needs SUN_META_READ_KEY and SUN_FILE_READ_KEY.");
+        if (production && (metaRead!.All(b => b == 0) || fileRead!.All(b => b == 0)))
+        {
+            throw new ConfigurationException("SUN_META_READ_KEY and SUN_FILE_READ_KEY must not be the chips' factory keys (all zeros) when NODE_ENV=production: anyone could forge a tap.");
+        }
         return new StandTags(mode == "dev", metaRead is null ? null : new SunKeys(metaRead, fileRead!));
     }
 

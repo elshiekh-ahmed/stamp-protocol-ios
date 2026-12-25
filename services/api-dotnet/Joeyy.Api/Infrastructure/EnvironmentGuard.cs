@@ -13,11 +13,11 @@ public static partial class EnvironmentGuard
     private static readonly string[] Settings =
     [
         "PGHOST", "PGUSER", "AZURE_STORAGE_ACCOUNT", "PUBLIC_BASE_URL", "AUTH_ISSUER", "WEB_ORIGINS",
-        "PASS_TYPE_ID", "WALLET_PASS_TYPE_ID", "GOOGLE_CLIENT_IDS", "ACS_EMAIL_ENDPOINT", "ACS_ENDPOINT",
+        "PASS_TYPE_ID", "WALLET_PASS_TYPE_ID", "GOOGLE_CLIENT_IDS", "APPLE_AUDIENCES", "ACS_EMAIL_ENDPOINT", "ACS_ENDPOINT",
     ];
 
-    /// <summary>joeyy-dev-* resources and their Azure addresses, the test site and API, the test passes, and the test Google client.</summary>
-    [GeneratedRegex(@"joeyy-?dev|happycoast-32e2d60b|(?<![\w.-])(try|api-dev)\.thejoeyy\.site|pass\.com\.cafewallet\.prototype|pass\.com\.joeyy\.card\b|461007702405-", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    /// <summary>joeyy-dev-* resources and their Azure addresses, the test site and API, the test passes, the test app, and the test Google client.</summary>
+    [GeneratedRegex(@"joeyy-?dev|happycoast-32e2d60b|(?<![\w.-])(try|api-dev)\.thejoeyy\.site|pass\.com\.cafewallet\.prototype|pass\.com\.joeyy\.card\b|com\.joeyy\.customer\.dev\b|461007702405-", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Test();
 
     /// <summary>joeyy-prod-* resources and their Azure addresses, every other thejoeyy.site name, and the prod passes.</summary>
@@ -36,11 +36,6 @@ public static partial class EnvironmentGuard
         {
             throw new ConfigurationException(
                 $"This server is {own} (NODE_ENV is {(production ? "" : "not ")}production) but these settings belong to {other}: {string.Join(", ", mixed)}.");
-        }
-        // Test can keep a copy of the tables in a schema of its own; prod has one schema, so this is a copied setting.
-        if (production && env.GetValueOrDefault("PGOPTIONS")?.Contains("search_path", StringComparison.OrdinalIgnoreCase) == true)
-        {
-            throw new ConfigurationException("PGOPTIONS must not change search_path when NODE_ENV=production.");
         }
     }
 }

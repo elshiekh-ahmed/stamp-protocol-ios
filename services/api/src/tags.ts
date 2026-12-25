@@ -136,5 +136,8 @@ export function tagsFromEnv(env: NodeJS.ProcessEnv = process.env): TagVerifier {
     const fileRead = hexKey(env.SUN_FILE_READ_KEY, "SUN_FILE_READ_KEY");
     if (Boolean(metaRead) !== Boolean(fileRead)) throw new Error("Set both SUN_META_READ_KEY and SUN_FILE_READ_KEY, or neither");
     if (mode === "sun" && !metaRead) throw new Error("TAG_MODE=sun needs SUN_META_READ_KEY and SUN_FILE_READ_KEY");
+    if (env.NODE_ENV === "production" && [metaRead, fileRead].some((key) => key?.every((byte) => byte === 0))) {
+        throw new Error("SUN_META_READ_KEY and SUN_FILE_READ_KEY must not be the chips' factory keys (all zeros) when NODE_ENV=production: anyone could forge a tap");
+    }
     return tagVerifier(mode, metaRead && fileRead ? { metaRead, fileRead } : undefined);
 }
