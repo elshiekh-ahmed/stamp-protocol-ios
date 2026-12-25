@@ -27,8 +27,53 @@ There are two apps from the same code (see [environments.md](environments.md)): 
 for testers, with sample data and demo tools, and **JOEYY** (scheme `JOEYY Prod`) for real customers, without them.
 Put anything demo-only inside `#if JOEYY_DEV … #endif`.
 
-1. Change the code in `apps/ios/JOEYY/`. Run the next steps from the `apps/ios` folder.
-2. Raise the **build number** (`CURRENT_PROJECT_VERSION`) in `project.yml`, then run `xcodegen generate` so `JOEYY.xcodeproj` matches. TestFlight refuses a build number it has seen before.
+1. Change the code in `apps/ios/JOEYY/`, open a pull request, and merge it to `main`.
+2. Send it to TestFlight with one button (anyone with write access to the repo, no Mac needed):
+   GitHub → **Actions** → **TestFlight** → **Run workflow**.
+   - **Use workflow from:** the branch to build. For the dev app, any branch (usually `main`). For the prod app,
+     choose **Tags → `verified`** (prod only ships commits that passed all the tests after merge).
+   - **Which app:** `dev` (JOEYY Dev) or `prod` (JOEYY; waits for an approval if the admin set one up).
+   - Leave **Dry run** off. (On, it only checks that the app builds, and uploads nothing.)
+3. About 15-25 minutes later the run is green and its summary shows the app, version, **build number** and commit.
+   Apple then takes 5-30 more minutes to process it, and it appears in the TestFlight app on the phone.
+
+You never edit the build number: the workflow picks a new, higher one every run (`TESTFLIGHT_BUILD_BASE`, default
+100, plus the run number).
+
+**Optional, automatic:** if the repository variable `TESTFLIGHT_AUTO_DEV` is `true`, every merge to `main` that passes
+the post-merge tests uploads a new JOEYY Dev build by itself.
+
+**If it fails**, open the failed run: the red step says why, and the `testflight-logs-…` download has the full logs.
+"TestFlight uploads aren't set up yet" means the one-time setup below isn't done.
+
+### TestFlight from GitHub: one-time setup
+
+GitHub signs and uploads with an **App Store Connect API key** instead of someone's Apple login.
+
+1. **Yesake (Admin of Apple team S23DT2V34P)** makes the key: [App Store Connect](https://appstoreconnect.apple.com)
+   → **Users and Access** → **Integrations** → **App Store Connect API** → **Team Keys** → **+**. Name it
+   `GitHub TestFlight`, access **Admin** (needed so GitHub can manage the signing certificate and profiles), then
+   **Download API Key**. The `.p8` file can be downloaded **only once**. Send these privately (not in chat or email in
+   plain text; a password manager share is best): the **Key ID**, the **Issuer ID** (shown above the keys list), and
+   the `.p8` file.
+2. Both apps need an app record in App Store Connect (Apps → **+** → New App): **JOEYY Dev** with bundle ID
+   `com.joeyy.customer.dev`, and **JOEYY** with `com.joeyy.customer`. Skip any that already exist.
+3. **The repo admin** adds them in GitHub → **Settings** → **Secrets and variables** → **Actions**:
+   - Secrets: `ASC_KEY_ID` (the Key ID), `ASC_ISSUER_ID` (the Issuer ID), `ASC_KEY_P8` (open the `.p8` file in a text
+     editor and paste **all** of it, including the `BEGIN` and `END` lines).
+   - Variables (optional): `APPLE_TEAM_ID` (default `S23DT2V34P`), `TESTFLIGHT_BUILD_BASE` (default `100`; must be
+     higher than any build number already uploaded by hand), `TESTFLIGHT_AUTO_DEV` (`true` for automatic dev uploads).
+4. **The repo admin** sets up the two environments (Settings → **Environments**; GitHub creates them on the first
+   run if they don't exist): `testflight-dev` with no rules, and `testflight-prod` with **Required reviewers** if
+   prod uploads should need an approval.
+5. Run the workflow once with `dev` to check. Then delete the `.p8` file from wherever it was sent.
+
+To stop GitHub uploading, delete the key in App Store Connect (Team Keys → Revoke) or remove the secrets.
+
+### By hand, on a Mac (the old way)
+
+1. Run the next steps from the `apps/ios` folder.
+2. Raise the **build number** (`CURRENT_PROJECT_VERSION`) in `project.yml`, then run `xcodegen generate` so `JOEYY.xcodeproj` matches. TestFlight refuses a build number it has seen before (GitHub's builds are numbered above `TESTFLIGHT_BUILD_BASE`, 100 by default, so go above the last one).
 3. Build and archive the dev app:
    `node Tools/archive-live-tap.mjs https://joeyy-api.happycoast-32e2d60b.westus.azurecontainerapps.io --prototype`
    For the prod app: `xcodebuild -project JOEYY.xcodeproj -scheme "JOEYY Prod" -configuration Production -destination generic/platform=iOS -archivePath .build/prod/JOEYY.xcarchive -allowProvisioningUpdates archive`
