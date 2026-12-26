@@ -45,6 +45,43 @@ cheer for it.
 - **Respect Reduce Motion.** When it's on, swap bounces and confetti for a simple fade, and keep the vibration. Use
   `@Environment(\.accessibilityReduceMotion)` (the app also has `simulatingReducedMotion` for tests).
 
+## Structure and words
+
+Checked against published guidance on 2026-12-26. Each rule is something you can look at a screen and answer yes or no.
+
+- **Buttons say what happens next,** starting with a verb, and the same action has the same name on every screen.
+  ([Apple: buttons](https://developer.apple.com/design/human-interface-guidelines/buttons),
+  [WCAG 2.2](https://www.w3.org/WAI/WCAG22/Understanding/consistent-identification.html))
+- **One main button per screen,** two at most when both really matter. A list may repeat its one action per row.
+- **Never "tap" for the stand.** People read it as touching the screen. Say "scan" or "hold near".
+  ([Apple: NFC](https://developer.apple.com/design/human-interface-guidelines/nfc))
+- **Nothing spends a reward by surprise.** "Show ticket" is always safe. Only "Mark as used" spends it, and it asks
+  first: "Use your free espresso? This can't be undone." with "Mark as used" and "Not yet". Don't add confirmations
+  to things that can be undone. ([NN/g: confirmations](https://www.nngroup.com/articles/confirmation-dialog/))
+- **Tabs are places, not actions,** five at most: Home, Search, Stamp, Rewards, You. Stamp is a real screen.
+  ([Apple: tab bars](https://developer.apple.com/design/human-interface-guidelines/tab-bars))
+- **Page titles name the place** ("Rewards"), so they still work when there is nothing there. Counts go underneath.
+- **Always show how close the next reward is.** People visit more as they get near it.
+  ([Chicago Booth](https://www.chicagobooth.edu/review/going-goal))
+- **Progress and earned rewards are separate things.** "3 more to go" is about this card; a reward from an earlier
+  card says so.
+- **Ask for sign-in late and say why:** after the first stamp, with "Not now".
+  ([Apple: accounts](https://developer.apple.com/design/human-interface-guidelines/managing-accounts))
+- **Say each thing once per screen.** No repeated lists, banners or search boxes.
+
+One word per idea:
+
+| Say | For | Not |
+|---|---|---|
+| Cafe | the shop | place, business |
+| Card | what holds stamps | |
+| Stamp | one visit (the bean is its picture) | punch, bean |
+| Scan | phone near the stand | tap, tag |
+| Reward | the free item; name it when you can ("Free espresso") | treat, coupon |
+| Claim | turning a full card into a ticket | redeem |
+| Ticket | what staff look at | coupon |
+| Used | spent for good | redeemed |
+
 ## Never
 
 - Plain grey screens, or white cards on grey with thin borders, as the whole design.
