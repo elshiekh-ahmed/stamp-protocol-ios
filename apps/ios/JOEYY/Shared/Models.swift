@@ -663,18 +663,20 @@ final class LoyaltyStore {
         groups = []
         defaults.removeObject(forKey: groupsKey)
         let calendar = Calendar.current
+        // One moment for every card, so none looks more recently used than another.
+        let now = Date()
         memberships = zip(Place.samples, [5, 6, 2]).map { place, count in
             let events = (0..<count).map { day in
                 VisitEvent(
                     kind: .stamp,
-                    date: calendar.date(byAdding: .day, value: -day - 1, to: .now) ?? .now
+                    date: calendar.date(byAdding: .day, value: -day - 1, to: now) ?? now
                 )
             }
             return Membership(
                 id: place.id, stamps: count,
                 events: events + [VisitEvent(
                     kind: .joined,
-                    date: calendar.date(byAdding: .day, value: -20, to: .now) ?? .now
+                    date: calendar.date(byAdding: .day, value: -20, to: now) ?? now
                 )]
             )
         }
