@@ -59,10 +59,45 @@ final class CustomerFlowTests: XCTestCase {
         XCTAssertLessThanOrEqual(element.frame.maxY, bottom)
     }
 
-    private func openCard(_ id: String, in app: XCUIApplication) {
+    /// Scrolls by an exact distance: holding still at the end stops the page gliding on.
+    private func scroll(by distance: CGFloat, in app: XCUIApplication) {
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: distance > 0 ? 0.7 : 0.3))
+        start.press(forDuration: 0.02, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -distance)),
+                    withVelocity: .fast, thenHoldForDuration: 0.15)
+    }
+
+    /// Home opens with the album; the "All cards" stack is below it and loads only when scrolled to.
+    private func showCards(in app: XCUIApplication) {
+        XCTAssertTrue(app.buttons["home.collection"].waitForExistence(timeout: uiTimeout))
+        let controls = app.buttons["home.stack.select"]
+        let top = app.frame.minY + 110
+        for _ in 0..<10 {
+            guard controls.exists else { scroll(by: app.frame.height * 0.35, in: app); continue }
+            let before = controls.frame.minY
+            guard before - top > 40 else { break }
+            scroll(by: min(before - top, app.frame.height * 0.4), in: app)
+            if controls.exists && abs(controls.frame.minY - before) < 8 { break } // The end of the page
+        }
+        XCTAssertTrue(controls.waitForExistence(timeout: 3))
+    }
+
+    /// Back to the top of Home, where the title menu and the search button are.
+    private func showHomeTop(in app: XCUIApplication) {
         let heading = app.buttons["home.collection"]
-        for _ in 0..<6 where !heading.isHittable { app.swipeDown() }
+        for _ in 0..<8 where !(heading.exists && heading.isHittable) { app.swipeDown() }
+        XCTAssertTrue(heading.isHittable)
+    }
+
+    /// Picks a collection from Home's title menu ("All places", "Favorites", a group) and shows its cards.
+    private func chooseCollection(_ name: String, in app: XCUIApplication) {
+        showHomeTop(in: app)
+        app.buttons["home.collection"].tap()
+        app.buttons[name].tap()
+    }
+
+    private func openCard(_ id: String, in app: XCUIApplication) {
         let card = app.buttons["card.\(id)"]
+        if !(card.exists && card.isHittable) { showHomeTop(in: app); showCards(in: app) }
         if !card.exists && app.buttons["home.stack.expand"].exists {
             reach(app.buttons["home.stack.expand"], in: app)
             app.buttons["home.stack.expand"].tap()
@@ -98,6 +133,7 @@ final class CustomerFlowTests: XCTestCase {
     }
 
     private func toggleFavorite(_ id: String, in app: XCUIApplication) {
+        showCards(in: app)
         let select = app.buttons["home.stack.select"]
         reach(select, in: app)
         select.tap()
@@ -111,9 +147,8 @@ final class CustomerFlowTests: XCTestCase {
     }
 
     private func manageGroups(in app: XCUIApplication) {
-        let collection = app.buttons["home.collection"]
-        reach(collection, in: app)
-        collection.tap()
+        showHomeTop(in: app)
+        app.buttons["home.collection"].tap()
         app.buttons["home.groups"].tap()
     }
 
@@ -122,6 +157,11 @@ final class CustomerFlowTests: XCTestCase {
         XCTAssertFalse(app.buttons["card.options.\(id)"].exists)
         XCTAssertFalse(app.staticTexts["Organize"].exists)
         XCTAssertFalse(app.buttons["favorite.\(id)"].exists)
+    }
+
+    /// Picks a card up, carries it slowly and holds still before letting go, so the drop registers.
+    private func drag(_ card: XCUIElement, to target: XCUIElement) {
+        card.press(forDuration: 0.8, thenDragTo: target, withVelocity: .slow, thenHoldForDuration: 0.6)
     }
 
     private func expectBefore(_ first: XCUIElement, _ second: XCUIElement) {
@@ -135,7 +175,8 @@ final class CustomerFlowTests: XCTestCase {
         let app = launch()
         let monorail = app.buttons["card.monorail-pike"]
         let cloud = app.buttons["card.cloud-city"]
-        cloud.press(forDuration: 0.8, thenDragTo: monorail)
+        showCards(in: app)
+        drag(cloud, to: monorail)
         expectBefore(cloud, monorail)
         monorail.tap()
         expectProgress("5 of 8 stamps", in: app)
@@ -148,23 +189,22 @@ final class CustomerFlowTests: XCTestCase {
         for id in places { toggle("group.place.\(id)", in: app) }
         app.buttons["group.save"].tap()
         app.buttons["Done"].tap()
-        app.buttons["home.collection"].tap()
-        app.buttons["My order"].tap()
+        chooseCollection("My order", in: app)
         expectBefore(monorail, cloud)
-        cloud.press(forDuration: 0.8, thenDragTo: monorail)
+        drag(cloud, to: monorail)
         expectBefore(cloud, monorail)
-        monorail.press(forDuration: 0.8, thenDragTo: cloud)
+        drag(monorail, to: cloud)
         expectBefore(monorail, cloud)
-        app.buttons["home.collection"].tap()
-        app.buttons["All places"].tap()
+        chooseCollection("All places", in: app)
+        showCards(in: app)
         expectBefore(cloud, monorail)
 
         app.terminate()
         app.launchArguments = ["-ui-testing", "-skip-welcome"]
         app.launch()
+        showCards(in: app)
         expectBefore(cloud, monorail)
-        app.buttons["home.collection"].tap()
-        app.buttons["My order"].tap()
+        chooseCollection("My order", in: app)
         expectBefore(monorail, cloud)
         capture("Independent saved card order", app: app)
     }
@@ -173,17 +213,17 @@ final class CustomerFlowTests: XCTestCase {
         let app = launch()
         let monorail = app.buttons["card.monorail-pike"]
         let cloud = app.buttons["card.cloud-city"]
-        cloud.press(forDuration: 0.8, thenDragTo: app.staticTexts["3 places"])
+        showCards(in: app)
+        drag(cloud, to: app.staticTexts["3 places"])
         expectBefore(monorail, cloud)
         toggleFavorite("monorail-pike", in: app)
         toggleFavorite("cloud-city", in: app)
-        app.buttons["home.collection"].tap()
-        app.buttons["Favorites"].tap()
+        chooseCollection("Favorites", in: app)
         expectBefore(monorail, cloud)
-        monorail.press(forDuration: 0.8, thenDragTo: cloud)
+        drag(monorail, to: cloud)
         expectBefore(cloud, monorail)
-        app.buttons["home.collection"].tap()
-        app.buttons["All places"].tap()
+        chooseCollection("All places", in: app)
+        showCards(in: app)
         expectBefore(cloud, monorail)
         app.buttons["home.stack.select"].tap()
         monorail.tap()
@@ -200,7 +240,7 @@ final class CustomerFlowTests: XCTestCase {
         let monorail = app.buttons["coupon.monorail-pike.stack"]
         let cloud = app.buttons["coupon.cloud-city.stack"]
         reach(cloud, in: app)
-        cloud.press(forDuration: 0.8, thenDragTo: monorail)
+        drag(cloud, to: monorail)
         expectBefore(cloud, monorail)
         cloud.tap()
         XCTAssertTrue(app.buttons["coupon.use"].waitForExistence(timeout: 3))
@@ -235,6 +275,7 @@ final class CustomerFlowTests: XCTestCase {
         join.tap()
         app.tabBars.buttons["Home"].tap()
         // A fourth card no longer goes to a second page: every card is in the one stack.
+        showCards(in: app)
         for id in ["monorail-pike", "cloud-city", "five-stones-kirkland", "saint-bread"] {
             XCTAssertTrue(app.buttons["card.\(id)"].waitForExistence(timeout: 3), id)
         }
@@ -247,6 +288,7 @@ final class CustomerFlowTests: XCTestCase {
         XCTAssertFalse(app.buttons["Add a business"].exists)
         XCTAssertTrue(app.tabBars.buttons["Search"].isHittable)
         XCTAssertFalse(app.segmentedControls["home.layout"].exists)
+        showCards(in: app)
         XCTAssertTrue(app.buttons["home.stack.expand"].exists)
         XCTAssertLessThan(app.buttons["card.monorail-pike"].frame.height, 280)
         capture("Home - collapsed stack", app: app)
@@ -293,13 +335,17 @@ final class CustomerFlowTests: XCTestCase {
         app.buttons["home.search"].tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3))
         search("Monorail", field: "home.query", in: app)
+        XCTAssertFalse(album.exists)
         XCTAssertTrue(app.buttons["card.monorail-pike"].exists)
         XCTAssertFalse(app.buttons["card.cloud-city"].exists)
         capture("Home - intentional search", app: app)
         app.buttons["home.search"].tap()
         XCTAssertTrue(app.textFields["home.query"].waitForNonExistence(timeout: 3))
         XCTAssertFalse(app.keyboards.firstMatch.exists)
+        XCTAssertTrue(album.waitForExistence(timeout: 3))
+        showCards(in: app)
         XCTAssertTrue(app.buttons["card.cloud-city"].exists)
+        showHomeTop(in: app)
         app.buttons["home.search"].tap()
         XCTAssertEqual(app.textFields["home.query"].value as? String, "Find your places")
         app.buttons["home.search"].tap()
@@ -315,6 +361,7 @@ final class CustomerFlowTests: XCTestCase {
             app.tabBars.buttons["Home"].tap()
             try audit(app)
             capture("Card-first Home - \(mode)", app: app)
+            showCards(in: app)
             app.buttons["home.stack.expand"].tap()
             try audit(app)
             capture("Card-first expanded stack - \(mode)", app: app)
@@ -615,6 +662,7 @@ final class CustomerFlowTests: XCTestCase {
             "-reduce-motion"
         ])
         XCTAssertFalse(app.segmentedControls["home.layout"].exists)
+        showCards(in: app)
         XCTAssertFalse(app.buttons["home.stack.expand"].exists)
         let card = app.buttons["card.monorail-pike"]
         XCTAssertTrue(card.exists)
@@ -848,6 +896,7 @@ final class CustomerFlowTests: XCTestCase {
         app.buttons["Card options"].tap()
         app.buttons["Move to Memories"].tap()
         app.buttons["Move to Memories"].tap()
+        showHomeTop(in: app)
         app.buttons["home.collection"].tap()
         app.buttons["home.memories"].tap()
         XCTAssertEqual(app.buttons["memory.monorail-pike.stack"].value as? String, "Saved, 5 of 8 punches")
@@ -860,6 +909,7 @@ final class CustomerFlowTests: XCTestCase {
         app.navigationBars.buttons["Memories"].tap()
         XCTAssertTrue(app.buttons["memory.monorail-pike.stack"].exists)
         app.buttons["Done"].tap()
+        showCards(in: app)
         XCTAssertTrue(app.buttons["card.monorail-pike"].exists)
     }
 
@@ -900,8 +950,7 @@ final class CustomerFlowTests: XCTestCase {
     func testReplayingSetupPreservesCardsCouponsAndPreferences() {
         let app = launch()
         toggleFavorite("monorail-pike", in: app)
-        app.buttons["home.collection"].tap()
-        app.buttons["Favorites"].tap()
+        chooseCollection("Favorites", in: app)
         openCard("monorail-pike", in: app)
         app.buttons["detail.simulateVisit"].tap()
         app.tabBars.buttons["You"].tap()
@@ -924,6 +973,7 @@ final class CustomerFlowTests: XCTestCase {
             format: "identifier BEGINSWITH 'coupon.'"
         )).count, 3)
         app.tabBars.buttons["Home"].tap()
+        showCards(in: app)
         XCTAssertTrue((app.buttons["card.monorail-pike"].value as? String)?.contains("Favorite") == true)
         openCard("monorail-pike", in: app)
         expectProgress("6 of 8 stamps", in: app)
@@ -996,6 +1046,7 @@ final class CustomerFlowTests: XCTestCase {
             "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"
         ])
         let card = app.buttons["card.cloud-city"]
+        showCards(in: app)
         reach(card, in: app)
         card.tap()
         let claim = app.buttons["detail.claim"]
@@ -1039,8 +1090,7 @@ final class CustomerFlowTests: XCTestCase {
     func testFavoritesIncludeUnfinishedCardsAndPersistAcrossRelaunch() {
         let app = launch()
         toggleFavorite("monorail-pike", in: app)
-        app.buttons["home.collection"].tap()
-        app.buttons["Favorites"].tap()
+        chooseCollection("Favorites", in: app)
         XCTAssertTrue(app.buttons["card.monorail-pike"].exists)
         XCTAssertFalse(app.buttons["card.cloud-city"].exists)
         openCard("monorail-pike", in: app)
@@ -1048,9 +1098,9 @@ final class CustomerFlowTests: XCTestCase {
         app.terminate()
         app.launchArguments = ["-ui-testing", "-skip-welcome"]
         app.launch()
+        showCards(in: app)
         XCTAssertTrue((app.buttons["card.monorail-pike"].value as? String)?.contains("Favorite") == true)
-        app.buttons["home.collection"].tap()
-        app.buttons["Favorites"].tap()
+        chooseCollection("Favorites", in: app)
         toggleFavorite("monorail-pike", in: app)
         XCTAssertTrue(app.staticTexts["No favorites"].exists)
         XCTAssertFalse(app.staticTexts["Save a place with its star. Unfinished cards can be favorites too."].exists)
@@ -1070,8 +1120,7 @@ final class CustomerFlowTests: XCTestCase {
         app.buttons["group.save"].tap()
         XCTAssertTrue(app.buttons["group.edit.Weekends"].waitForExistence(timeout: uiTimeout))
         app.buttons["Done"].tap()
-        app.buttons["home.collection"].tap()
-        app.buttons["All groups"].tap()
+        chooseCollection("All groups", in: app)
         let stack = app.descendants(matching: .any)["home.group.Weekends"].firstMatch
         reach(stack, in: app)
         let expand = app.buttons.matching(NSPredicate(
@@ -1109,6 +1158,7 @@ final class CustomerFlowTests: XCTestCase {
         XCTAssertFalse(app.buttons["group.edit.Saturday"].exists)
         app.buttons["Done"].tap()
         XCTAssertEqual(app.buttons["home.collection"].label, "Your places")
+        showCards(in: app)
         XCTAssertTrue(app.buttons["card.monorail-pike"].exists)
         XCTAssertTrue(app.buttons["card.five-stones-kirkland"].exists)
         XCTAssertTrue((app.buttons["card.monorail-pike"].value as? String)?.contains("Favorite") == true)
@@ -1136,11 +1186,13 @@ final class CustomerFlowTests: XCTestCase {
         app.alerts.buttons["group.confirmDelete"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["No groups"].waitForExistence(timeout: uiTimeout))
         app.buttons["Done"].tap()
+        showCards(in: app)
         XCTAssertTrue(app.buttons["card.monorail-pike"].exists)
     }
 
     func testGroupSearchPreservesHiddenSelectionCancellationAndRelaunch() {
         let app = launch(extra: ["-many-groups"])
+        showCards(in: app)
         app.buttons["home.stack.select"].tap()
         app.buttons["card.monorail-pike"].tap()
         reach(app.buttons["home.stack.groups"], in: app)
@@ -1185,8 +1237,7 @@ final class CustomerFlowTests: XCTestCase {
         app.terminate()
         app.launchArguments = ["-ui-testing", "-skip-welcome"]
         app.launch()
-        app.buttons["home.collection"].tap()
-        app.buttons["All groups"].tap()
+        chooseCollection("All groups", in: app)
         search("064", field: "home.query", in: app)
         XCTAssertTrue(app.staticTexts["home.group.Collection 064"].exists)
         XCTAssertFalse(app.staticTexts["home.group.Collection 001"].exists)
@@ -1218,6 +1269,7 @@ final class CustomerFlowTests: XCTestCase {
 
     func testCollectionSelectionAssignsSeveralCardsWithoutPerCardMenus() {
         let app = launch()
+        showCards(in: app)
         app.buttons["home.stack.select"].tap()
         app.buttons["card.monorail-pike"].tap()
         app.buttons["card.cloud-city"].tap()
@@ -1269,8 +1321,7 @@ final class CustomerFlowTests: XCTestCase {
         }
         app.buttons["group.save"].tap()
         app.buttons["Done"].tap()
-        app.buttons["home.collection"].tap()
-        app.buttons["Coffee"].tap()
+        chooseCollection("Coffee", in: app)
         XCTAssertEqual(app.buttons["home.collection"].label, "Coffee")
         XCTAssertTrue(app.buttons["card.monorail-pike"].exists)
         XCTAssertTrue(app.buttons["card.cloud-city"].exists)
@@ -1308,15 +1359,14 @@ final class CustomerFlowTests: XCTestCase {
         capture("Named group - updated members and expanded stack", app: app)
         app.buttons["home.stack.select"].tap()
         app.buttons["card.monorail-pike"].tap()
-        app.buttons["home.collection"].tap()
-        app.buttons["All places"].tap()
+        chooseCollection("All places", in: app)
+        showCards(in: app)
         XCTAssertFalse(app.buttons["home.stack.groups"].exists)
         XCTAssertTrue(app.buttons["card.cloud-city"].exists)
         app.terminate()
         app.launchArguments = ["-ui-testing", "-skip-welcome"]
         app.launch()
-        app.buttons["home.collection"].tap()
-        app.buttons["Daily"].tap()
+        chooseCollection("Daily", in: app)
         XCTAssertEqual(app.buttons["home.collection"].label, "Daily")
         XCTAssertTrue(app.buttons["card.monorail-pike"].exists)
         XCTAssertTrue(app.buttons["card.five-stones-kirkland"].exists)
@@ -1325,6 +1375,7 @@ final class CustomerFlowTests: XCTestCase {
         app.buttons["group.delete"].tap()
         app.alerts.buttons["group.confirmDelete"].firstMatch.tap()
         XCTAssertEqual(app.buttons["home.collection"].label, "Your places")
+        showCards(in: app)
         XCTAssertTrue(app.buttons["card.cloud-city"].exists)
     }
 
@@ -1337,6 +1388,7 @@ final class CustomerFlowTests: XCTestCase {
         app.buttons["group.place.monorail-pike"].tap()
         app.buttons["group.save"].tap()
         app.buttons["Done"].tap()
+        showCards(in: app)
         app.buttons["home.stack.select"].tap()
         app.buttons["card.monorail-pike"].tap()
         app.buttons["card.cloud-city"].tap()
@@ -1349,8 +1401,7 @@ final class CustomerFlowTests: XCTestCase {
         group.tap()
         XCTAssertEqual(group.value as? String, "Selected")
         app.buttons["Done"].tap()
-        app.buttons["home.collection"].tap()
-        app.buttons["Coffee"].tap()
+        chooseCollection("Coffee", in: app)
         XCTAssertEqual(app.buttons["home.collection"].label, "Coffee")
         XCTAssertTrue(app.buttons["card.monorail-pike"].exists)
         XCTAssertTrue(app.buttons["card.cloud-city"].exists)
@@ -1406,8 +1457,7 @@ final class CustomerFlowTests: XCTestCase {
         XCTAssertEqual(toggle.value as? String, "Not selected")
         app.buttons["Done"].tap()
         app.navigationBars.buttons["Back"].tap()
-        app.buttons["home.collection"].tap()
-        app.buttons["All groups"].tap()
+        chooseCollection("All groups", in: app)
         XCTAssertTrue(app.staticTexts["No active places in this group"].waitForExistence(timeout: uiTimeout))
     }
 
