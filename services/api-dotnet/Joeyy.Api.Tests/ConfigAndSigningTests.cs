@@ -70,10 +70,10 @@ public sealed class ConfigAndSigningTests : IDisposable
         Rejects(new(settings) { ["SIGNER_CERT_PATH"] = Path.Combine(certificates.Directory, "missing.pem") }, "could not read SIGNER_CERT_PATH");
     }
 
-    private static readonly NativeCard GoldenCard = new(Guid.Parse("6a2e3d81-7b49-4f12-a0c3-819d62e00101"), Guid.NewGuid(), "Hardware Test Cafe", 2, 8, 1, "", 1);
+    private static readonly NativeCard GoldenCard = new(Guid.Parse("6a2e3d81-7b49-4f12-a0c3-819d62e00101"), Guid.Parse("00000000-0000-4000-8000-000000000000"), "Hardware Test Cafe", 2, 8, 1, "", 1);
 
     [Fact]
-    public async Task PassesMatchTheNodeLayoutAndCarryAVerifiableDetachedSignature()
+    public async Task PassesCarryBothLooksAndAVerifiableDetachedSignature()
     {
         var config = NativeConfig.FromEnvironment(certificates.Settings("http://127.0.0.1:5005", "pass.com.example.native"))!;
         var signed = await new PassRenderer(config).Render(GoldenCard, "fixture-token-0123456789");
@@ -87,23 +87,28 @@ public sealed class ConfigAndSigningTests : IDisposable
             return copy.ToArray();
         });
         Assert.Equal(
-            ["icon.png", "icon@2x.png", "icon@3x.png", "manifest.json", "pass.json", "signature", "strip.png", "strip@2x.png", "strip@3x.png"],
+            ["artwork@2x.png", "artwork@3x.png", "icon.png", "icon@2x.png", "icon@3x.png", "logo.png", "logo@2x.png", "logo@3x.png", "manifest.json", "pass.json",
+             "primaryLogo.png", "primaryLogo@2x.png", "primaryLogo@3x.png", "signature", "strip.png", "strip@2x.png", "strip@3x.png"],
             files.Keys.Order(StringComparer.Ordinal));
 
-        // The exact pass.json the Node renderPass (passkit-generator 3.7.0) produced for this card.
-        const string nodePassJson = """
+        // The full-picture look for iOS 27 and the store card for older iPhones, in one pass, in the cafe's colours.
+        const string passJson = """
             {"formatVersion":1,"passTypeIdentifier":"pass.com.example.native","teamIdentifier":"TEAMTEST01",
-             "serialNumber":"6a2e3d81-7b49-4f12-a0c3-819d62e00101","organizationName":"Cafe Wallet Prototype",
-             "description":"Hardware Test Cafe loyalty test","logoText":"Hardware Test Cafe","backgroundColor":"rgb(25,57,79)",
-             "foregroundColor":"rgb(255,246,223)","labelColor":"rgb(255,246,223)","webServiceURL":"https://native.example.test/wallet",
+             "serialNumber":"6a2e3d81-7b49-4f12-a0c3-819d62e00101","organizationName":"JOEYY",
+             "description":"Hardware Test Cafe stamp card","backgroundColor":"rgb(91,38,11)",
+             "foregroundColor":"rgb(255,255,255)","labelColor":"rgb(255,179,139)","footerBackgroundColor":"rgb(91,38,11)",
+             "suppressHeaderDarkening":true,"webServiceURL":"https://native.example.test/wallet",
              "authenticationToken":"fixture-token-0123456789",
-             "barcodes":[{"format":"PKBarcodeFormatQR","message":"6a2e3d81-7b49-4f12-a0c3-819d62e00101","messageEncoding":"iso-8859-1"}],
-             "storeCard":{"headerFields":[{"key":"stamps","label":"STAMPS","value":"2 / 8"}],"primaryFields":[],"secondaryFields":[],
-               "auxiliaryFields":[{"key":"rewards","label":"REWARDS AVAILABLE","value":1}],
-               "backFields":[{"key":"terms","label":"Prototype","value":"Cafe Wallet Prototype test pass. Not redeemable for real purchases."}],
-               "additionalInfoFields":[]}}
+             "posterGeneric":{"headerFields":[{"key":"poster-stamps","label":"STAMPS","value":"2 of 8"}],
+               "primaryFields":[{"key":"poster-progress","label":"","value":"6 more to a free drink"}],
+               "footerFields":[{"key":"poster-rewards","label":"READY TO USE","value":"1 free drink ready to use"}],
+               "backFields":[{"key":"poster-terms","label":"Prototype","value":"Cafe Wallet Prototype test pass. Not redeemable for real purchases."}]},
+             "storeCard":{"headerFields":[{"key":"stamps","label":"STAMPS","value":"2 of 8"}],
+               "secondaryFields":[{"key":"rewards","label":"READY TO USE","value":"1 free drink"},
+                 {"key":"left","label":"TO GO","value":"6","textAlignment":"PKTextAlignmentRight"}],
+               "backFields":[{"key":"terms","label":"Prototype","value":"Cafe Wallet Prototype test pass. Not redeemable for real purchases."}]}}
             """;
-        JsonAssert.Equal(JsonDocument.Parse(nodePassJson).RootElement, JsonDocument.Parse(files["pass.json"]).RootElement);
+        JsonAssert.Equal(JsonDocument.Parse(passJson).RootElement, JsonDocument.Parse(files["pass.json"]).RootElement);
 
         var manifest = JsonDocument.Parse(files["manifest.json"]).RootElement;
         Assert.Equal(files.Keys.Except(["manifest.json", "signature"]).Order(StringComparer.Ordinal), JsonAssert.Keys(manifest));
@@ -124,13 +129,49 @@ public sealed class ConfigAndSigningTests : IDisposable
         chain.ChainPolicy.CustomTrustStore.Add(certificates.Root);
         Assert.True(chain.Build(signer.Certificate!), "the signer chains to the WWDR certificate in the pass");
 
-        foreach (var (name, width, height) in new[] { ("icon.png", 29, 29), ("icon@2x.png", 58, 58), ("icon@3x.png", 87, 87),
+        foreach (var (name, width, height) in new[] { ("icon.png", 38, 38), ("icon@2x.png", 76, 76), ("icon@3x.png", 114, 114),
+            ("logo@3x.png", 480, 150), ("primaryLogo@3x.png", 378, 90), ("artwork@2x.png", 716, 896), ("artwork@3x.png", 1074, 1344),
             ("strip.png", 375, 144), ("strip@2x.png", 750, 288), ("strip@3x.png", 1125, 432) })
         {
             var png = files[name];
             Assert.Equal((width, height), (System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(16)), System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(20))));
         }
         VerifyWithOpenSsl(files);
+    }
+
+    [Fact]
+    public void EveryCafeAndStampCountDrawsAPictureSmallEnoughToDownloadQuickly()
+    {
+        // WALLET_ART_DIR=<folder> keeps the pictures, to look at them.
+        var folder = Environment.GetEnvironmentVariable("WALLET_ART_DIR");
+        foreach (var (look, target) in new[] { (0, 8), (1, 6), (2, 10), (0, 3), (1, 12), (2, 12) })
+        {
+            // The last byte picks the look: 0x40 + 0x80 is a multiple of three.
+            var cafe = Guid.Parse($"00000000-0000-4000-8000-00000000000{look}");
+            foreach (var stamps in new[] { 0, target * 2 / 3, target })
+            {
+                var card = new NativeCard(Guid.NewGuid(), cafe, "Cafe", stamps, target, 0, "", 1);
+                var pictures = new[] { ("artwork", WalletCardArt.Artwork(card, 3)), ("strip", WalletCardArt.Strip(card, 3)) };
+                foreach (var (name, png) in pictures)
+                {
+                    Assert.InRange(png.Length, 1_000, 900_000);
+                    if (folder is not null) File.WriteAllBytes(Path.Combine(folder, $"{name}-{look}-{target}-{stamps}.png"), png);
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void NamesTheFontCannotDrawFallBackToWalletsOwnText()
+    {
+        Assert.True(WalletCardArt.CanDrawName("Café 5 Stones & Co"));
+        Assert.False(WalletCardArt.CanDrawName("珈琲"));
+        Assert.False(WalletCardArt.CanDrawName(" "));
+        // Long, one-word and undrawable names must still give a picture.
+        foreach (var name in new[] { "X", "Internationalcoffeeroasters", "The Very Long Name Of A Neighbourhood Coffee Roasting Company", "珈琲" })
+        {
+            Assert.NotEmpty(WalletCardArt.Logo(GoldenCard with { CafeName = name }, 126, 30, 3));
+        }
     }
 
     /// <summary>The same independent check the Node test ran: `openssl cms -verify`.</summary>
