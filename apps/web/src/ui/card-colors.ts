@@ -2,8 +2,8 @@ import type { CardState, MerchantTheme, Typeface } from '../api/types';
 import { contrast, isHex } from './contrast';
 
 // A card's colours, all worked out from the one colour the business picked (`lightPaper`), with the
-// same sums as CardLook.swift and PaperCard.swift in the iOS app. Paper doesn't invert: a card keeps
-// its colours at night. Everything a card draws reads these through the CSS variables in cardStyle().
+// same sums as CardLook.swift and PaperCard.swift in the iOS app.
+// Everything a card draws reads these through the CSS variables in cardStyle().
 
 // Same typeface choices as MerchantTheme.Typeface in the iOS app. The ui-* generic families
 // resolve to SF Pro Rounded, New York and SF Mono on Apple devices, matching the app exactly.

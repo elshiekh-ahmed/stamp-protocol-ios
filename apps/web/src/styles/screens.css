@@ -753,8 +753,7 @@ body:has(.page-staff) .demo-bar {
   border-radius: 6px;
 }
 
-/* Brand buttons follow Apple's and Google's rules, not the theme: Apple's black button on a light
-   page and white on a dark one (system font, the logo in the text colour), and Google's light-theme button (white,
+/* Brand buttons follow Apple's and Google's rules, not the theme: Apple's black button (system font, the logo in the text colour), and Google's light-theme button (white,
    #747775 outline, Roboto Medium, the four-colour G). Both are pill-shaped, which each allows. */
 .idp-button {
   display: inline-flex;
@@ -780,13 +779,6 @@ body:has(.page-staff) .demo-bar {
   font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', sans-serif;
   font-size: 1.0625rem;
   font-weight: 500;
-}
-
-@media (prefers-color-scheme: dark) {
-  .idp-button.is-apple {
-    background: #fff;
-    color: #000;
-  }
 }
 
 .idp-button.is-apple .idp-logo {

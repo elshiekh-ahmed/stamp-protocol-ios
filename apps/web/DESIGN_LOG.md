@@ -57,6 +57,7 @@ passport theme read as plain and as a different product.
 - A hole punch lands the stamp, as in the app.
 - The bottom tab bar is gone: it sat on top of Safari's own bar. Cards, Rewards and a menu are in the header.
 - On a computer, the card sits beside its details.
+- No dark theme: the page is cream paper on every device. A dark brown one was tried and dropped.
 
 **What changed, for owners**
 - The card designer offers 8 pictures, 6 colours, 10 stamps, 3 stamp areas and 4 letterings. The server already
@@ -69,7 +70,7 @@ passport theme read as plain and as a different product.
 
 ![Your cards](docs/iterations/v5.0-your-cards.jpg)
 ![A full card](docs/iterations/v5.0-card-complete.jpg)
-![The card designer, at night](docs/iterations/v5.0-card-designer.jpg)
+![The card designer](docs/iterations/v5.0-card-designer.jpg)
 ![A card on a computer](docs/iterations/v5.0-on-a-computer.jpg)
 
 ## v4.9: the test site says so

@@ -155,8 +155,8 @@ routes: [docs/identity-and-api.md](docs/identity-and-api.md).
 
 ## Design
 
-- **Colour:** a cream page (espresso at night) and each business's own colour from its published
-  `MerchantTheme`; `src/ui/card-colors.ts` works out the rest of the card from it. Cards keep their colours at night.
+- **Colour:** a cream page, with no dark theme, and each business's own colour from its published
+  `MerchantTheme`; `src/ui/card-colors.ts` works out the rest of the card from it.
 - **Type:** Nunito for headings and figures, the system font for everything else.
 - **Motion** (springs in `src/ui/spring.ts`, Apple's response and damping): each page arrives as
   one wave (headline, then the line under it, then the card), buttons give the moment a finger lands, sheets rise on a spring and drag down to
@@ -183,7 +183,7 @@ The SMS code field uses `autocomplete="one-time-code"` so iPhones offer the code
 - [ ] **Decide the tap model:** this page assumes stands with passive tags. `backend-spec.md`
       assumes a powered reader at the till. See the docs.
 - [ ] **Test on real phones:** iPhone Safari (background NFC tag reading) and Android Chrome,
-      light and dark mode, VoiceOver and TalkBack.
+      VoiceOver and TalkBack.
 
 ## Structure
 

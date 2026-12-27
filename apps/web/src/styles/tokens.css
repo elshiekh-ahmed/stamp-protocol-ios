@@ -1,9 +1,9 @@
 /* JOEYY's colours, the same as the iPhone app: a cream paper page, espresso
-   text, orange for what you can press, and teal only for something earned. At night the page goes
-   dark; cards are paper, so they keep their own colours (src/ui/card-colors.ts). */
+   text, orange for what you can press, and teal only for something earned. The page
+   stays cream whatever the device is set to: there is no dark theme. */
 
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
 
   --paper: #fbf6f4;
   --surface: #ffffff;
@@ -48,7 +48,7 @@
   --space-6: 32px;
   --space-7: 48px;
 
-  /* A paper label stuck on a card: the same by day and night, like the card. */
+  /* A paper label stuck on a card. */
   --label: #fffaf6;
   --label-ink: #26170f;
 
@@ -71,21 +71,4 @@
   --press-out: 240ms;
   --press-scale: 0.97;
   --press: var(--press-out) var(--ease-out);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --paper: #1a120e;
-    --surface: #2a201a;
-    --text: #f6eee7;
-    --muted: #cdbfb2;
-    --rule: #45372c;
-    --lip: #34291f;
-    --accent: #ffb07c;
-    --accent-wash: #3a271b;
-    --danger: #ff9a8f;
-    --ok: #8ee3d7;
-    --ok-wash: #123330;
-    --shade: 0 0 0;
-  }
 }
