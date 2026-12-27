@@ -5,6 +5,10 @@ export type Typeface = 'standard' | 'rounded' | 'serif' | 'monospaced';
 export type Artwork = 'rail' | 'cloud' | 'stone';
 export type Punch = 'bean' | 'book' | 'bread' | 'cup' | 'flower' | 'paw' | 'scissors' | 'star' | 'heart' | 'leaf';
 
+/** How the app draws the card's picture. The website doesn't draw these yet and uses `artwork`. */
+export type Look = 'slopes' | 'waves' | 'cutOut' | 'bigStamp' | 'print' | 'stripes' | 'checks' | 'bigName';
+export type Mood = 'dark' | 'light' | 'bright';
+
 export interface MerchantTheme {
   lightPaper: string;
   lightInk: string;
@@ -16,6 +20,10 @@ export interface MerchantTheme {
   allowsMotion: boolean;
   /** The shape the business punches. Left out for a bean. */
   punch?: Punch;
+  /** Left out for a card drawn by its artwork alone. */
+  look?: Look;
+  /** Left out for a dark card. */
+  mood?: Mood;
 }
 
 export interface Business {
