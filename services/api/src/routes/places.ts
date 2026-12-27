@@ -16,7 +16,7 @@ const LIST_LIMIT = 50;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const PLACE_COLUMNS = `
-    b.id, b.name, b.location, b.logo_key, b.time_zone, b.current_version_id,
+    b.id, b.name, b.location, b.logo_key, b.store_photo_key, b.time_zone, b.current_version_id,
     v.id AS v_id, v.version AS v_version, v.required_punches AS v_required_punches,
     v.reward_description AS v_reward_description, v.theme AS v_theme, v.cover_key AS v_cover_key,
     v.published_at AS v_published_at, v.min_minutes_between_stamps AS v_min_minutes_between_stamps`;

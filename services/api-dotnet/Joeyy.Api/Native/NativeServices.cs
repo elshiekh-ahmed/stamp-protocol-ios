@@ -64,6 +64,11 @@ public static class NativeReadiness
         {
             throw new InvalidOperationException("Native NFC requires explicit migration 0011_native_punch; run the migrate command as the schema owner.");
         }
+        // Searching for places reads this column, so an api started before its migration would find none.
+        if (!await db.QueryFirst("SELECT 1 FROM schema_migrations WHERE version='0012_store_photo'", _ => true))
+        {
+            throw new InvalidOperationException("Places require explicit migration 0012_store_photo; run the migrate command as the schema owner.");
+        }
         await db.Execute("SELECT is_prototype FROM native_customers WHERE false");
         await db.Execute(string.Join(" UNION ALL ", Tables.Select(table => $"SELECT 1 FROM {table} WHERE false")));
     }

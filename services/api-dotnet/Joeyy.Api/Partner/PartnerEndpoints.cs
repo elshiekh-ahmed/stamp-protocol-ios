@@ -16,12 +16,12 @@ using NpgsqlTypes;
 
 namespace Joeyy.Api.Partner;
 
-public sealed record BusinessRow(Guid Id, string Name, string Location, string? LogoKey, string TimeZone, Guid? CurrentVersionId)
+public sealed record BusinessRow(Guid Id, string Name, string Location, string? LogoKey, string? StorePhotoKey, string TimeZone, Guid? CurrentVersionId)
 {
-    public const string Columns = "b.id, b.name, b.location, b.logo_key, b.time_zone, b.current_version_id";
+    public const string Columns = "b.id, b.name, b.location, b.logo_key, b.store_photo_key, b.time_zone, b.current_version_id";
 
     public static BusinessRow Read(NpgsqlDataReader row) => new(row.GetGuid(0), row.GetString(1), row.GetString(2),
-        row.IsDBNull(3) ? null : row.GetString(3), row.GetString(4), row.IsDBNull(5) ? null : row.GetGuid(5));
+        row.IsDBNull(3) ? null : row.GetString(3), row.IsDBNull(4) ? null : row.GetString(4), row.GetString(5), row.IsDBNull(6) ? null : row.GetGuid(6));
 }
 
 public sealed record VersionRow(Guid Id, int Version, int RequiredPunches, string RewardDescription, string Theme, string? CoverKey, DateTimeOffset PublishedAt, int? MinMinutesBetweenStamps)
@@ -78,6 +78,8 @@ public static partial class PartnerEndpoints
         ["location"] = row.Location,
         ["logoKey"] = row.LogoKey,
         ["logoURL"] = row.LogoKey is { } key ? await images.Url(key) : null,
+        ["storePhotoKey"] = row.StorePhotoKey,
+        ["storePhotoURL"] = row.StorePhotoKey is { } store ? await images.Url(store) : null,
         ["timeZone"] = row.TimeZone,
         ["currentProgramVersionId"] = row.CurrentVersionId,
     };
@@ -116,7 +118,7 @@ public static partial class PartnerEndpoints
     /// old unused upload between that check and the save; the foreign key then catches it.
     /// </summary>
     private static bool IsImageForeignKey(PostgresException error) =>
-        error.SqlState == PostgresErrorCodes.ForeignKeyViolation && error.ConstraintName is "businesses_logo_key_fkey" or "program_versions_cover_key_fkey";
+        error.SqlState == PostgresErrorCodes.ForeignKeyViolation && error.ConstraintName is "businesses_logo_key_fkey" or "businesses_store_photo_key_fkey" or "program_versions_cover_key_fkey";
 
     /// <summary>Throws unless <paramref name="key"/> is an image of this kind that this business uploaded.</summary>
     private static async Task RequireImage(NpgsqlConnection db, Guid businessId, string kind, string key)
@@ -163,14 +165,20 @@ public static partial class PartnerEndpoints
                         INSERT INTO businesses (owner_id, name, location, time_zone) VALUES ($1, $2, $3, $4)
                         ON CONFLICT (owner_id) DO UPDATE
                             SET name = EXCLUDED.name, location = EXCLUDED.location, time_zone = EXCLUDED.time_zone
-                        RETURNING id, name, location, logo_key, time_zone, current_version_id, (xmax = 0) AS created
-                        """, row => (BusinessRow.Read(row), row.GetBoolean(6)), owner, input.Name, input.Location, input.TimeZone);
+                        RETURNING id, name, location, logo_key, store_photo_key, time_zone, current_version_id, (xmax = 0) AS created
+                        """, row => (BusinessRow.Read(row), row.GetBoolean(7)), owner, input.Name, input.Location, input.TimeZone);
                     if (input.HasLogoKey && input.LogoKey != saved.LogoKey)
                     {
                         // A new business has no uploads yet, so its first save can't carry a logo.
                         if (input.LogoKey is not null) await RequireImage(db, saved.Id, "logo", input.LogoKey);
                         await db.Execute("UPDATE businesses SET logo_key = $1 WHERE id = $2", (object?)input.LogoKey ?? DBNull.Value, saved.Id);
                         saved = saved with { LogoKey = input.LogoKey };
+                    }
+                    if (input.HasStorePhotoKey && input.StorePhotoKey != saved.StorePhotoKey)
+                    {
+                        if (input.StorePhotoKey is not null) await RequireImage(db, saved.Id, "store", input.StorePhotoKey);
+                        await db.Execute("UPDATE businesses SET store_photo_key = $1 WHERE id = $2", (object?)input.StorePhotoKey ?? DBNull.Value, saved.Id);
+                        saved = saved with { StorePhotoKey = input.StorePhotoKey };
                     }
                     // A new name or place shows on diners' Wallet passes.
                     if (!isNew && wallet is not null) await wallet.MarkBusinessChanged(db, saved.Id);
@@ -182,7 +190,7 @@ public static partial class PartnerEndpoints
             return Json.Send(await BusinessJson(images, row), created ? 201 : 200);
         });
 
-        // Images (logo and cover photo) --------------------------------------------------------------
+        // Images (logo, cover and store photo) --------------------------------------------------------------
 
         // The body is the image itself (image/png or image/jpeg), not JSON or a form.
         partner.MapPost("/images", async (HttpContext context, ClaimsPrincipal user) =>

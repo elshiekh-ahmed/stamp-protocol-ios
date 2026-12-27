@@ -41,6 +41,8 @@ export interface BusinessInput {
     timeZone: string;
     /** A key from POST /images, null to remove the logo, or undefined to leave it as it is. */
     logoKey?: string | null;
+    /** The photo of the place, the same way. */
+    storePhotoKey?: string | null;
 }
 
 export interface ProgramInput {
@@ -107,6 +109,7 @@ export function parseBusiness(body: unknown): BusinessInput {
         location,
         timeZone,
         ...(body.logoKey === undefined ? {} : { logoKey: parseImageKey(body.logoKey) }),
+        ...(body.storePhotoKey === undefined ? {} : { storePhotoKey: parseImageKey(body.storePhotoKey) }),
     };
 }
 
