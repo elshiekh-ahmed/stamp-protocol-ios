@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using Joeyy.Api.Dev;
 using Joeyy.Api.Images;
 using Joeyy.Api.Infrastructure;
 using Joeyy.Api.Partner;
@@ -26,6 +27,12 @@ public static partial class PlacesEndpoints
         """;
 
     private const string PlaceFrom = "FROM businesses b JOIN program_versions v ON v.id = b.current_version_id AND v.business_id = b.id";
+
+    /// <summary>
+    /// Leaves out the JOEYY Dev app's test businesses, so the test website, which shares the dev database, never shows
+    /// them. Only that app asks for them, with ?includeTest=1.
+    /// </summary>
+    private const string NotTest = $"NOT EXISTS (SELECT 1 FROM business_owners o WHERE o.id = b.owner_id AND o.subject LIKE '{TestBusinessEndpoints.SubjectPrefix}%')";
 
     private static (BusinessRow Business, VersionRow Version) ReadPlace(NpgsqlDataReader row) => (BusinessRow.Read(row), VersionRow.Read(row, 6));
 
@@ -54,8 +61,12 @@ public static partial class PlacesEndpoints
         return query;
     }
 
-    public static void MapPlaces(this WebApplication app, NpgsqlDataSource pool, IImageStore images)
+    /// <param name="testBusinesses">Whether this server has test businesses. Without it, ?includeTest is ignored.</param>
+    public static void MapPlaces(this WebApplication app, NpgsqlDataSource pool, IImageStore images, bool testBusinesses)
     {
+        // A fixed piece of SQL either way; nothing from the request is put into it.
+        string Listed(HttpRequest request) => testBusinesses && PartnerEndpoints.Query(request, "includeTest") == "1" ? "TRUE" : NotTest;
+
         var places = app.MapGroup("/v1/places").WithApiErrors(app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Joeyy.Places"));
 
         places.MapGet("/", async (HttpRequest request) =>
@@ -72,6 +83,7 @@ public static partial class PlacesEndpoints
                         $"""
                         SELECT {PlaceColumns} {PlaceFrom}
                         WHERE EXISTS (SELECT 1 FROM readers r WHERE r.business_id = b.id AND r.kind = 'stand' AND r.status = 'active')
+                          AND {Listed(request)}
                         ORDER BY b.created_at DESC, b.id
                         LIMIT $1
                         """, ReadPlace, ListLimit);
@@ -83,7 +95,7 @@ public static partial class PlacesEndpoints
                     rows = await db.QueryAll(
                         $"""
                         SELECT {PlaceColumns} {PlaceFrom}
-                        WHERE b.name ILIKE '%' || $1 || '%' OR b.id = $2::uuid
+                        WHERE (b.name ILIKE '%' || $1 || '%' OR b.id = $2::uuid) AND {Listed(request)}
                         ORDER BY b.id = $2::uuid IS TRUE DESC, b.name ILIKE $1 || '%' DESC, lower(b.name), b.id
                         LIMIT $3
                         """, ReadPlace, LikeText(query), Database.NullableUuid(WebEndpoints.Uuid(query)), SearchLimit);
@@ -92,10 +104,10 @@ public static partial class PlacesEndpoints
             return Json.Send(new { places = await Task.WhenAll(rows.Select(row => PlaceJson(images, row))) });
         });
 
-        places.MapGet("/{placeId}", async (string placeId) =>
+        places.MapGet("/{placeId}", async (HttpRequest request, string placeId) =>
         {
             if (WebEndpoints.Uuid(placeId) is not { } id) throw PlaceNotFound();
-            var place = await pool.With(null, db => db.QueryFirst($"SELECT {PlaceColumns} {PlaceFrom} WHERE b.id = $1", row => (Found: true, Place: ReadPlace(row)), id));
+            var place = await pool.With(null, db => db.QueryFirst($"SELECT {PlaceColumns} {PlaceFrom} WHERE b.id = $1 AND {Listed(request)}", row => (Found: true, Place: ReadPlace(row)), id));
             if (!place.Found) throw PlaceNotFound();
             return Json.Send(await PlaceJson(images, place.Place));
         });

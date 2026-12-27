@@ -95,9 +95,14 @@ public static class JoeyyApp
         app.MapJoeyyAuth();
         app.MapJoeyySignIn();
         app.MapPartner(pool, images, web?.Wallet);
-        app.MapPlaces(pool, images);
         // Development only: the routes don't exist unless AUTH_MODE=dev, which production refuses.
-        if (IsDevMode(app.Services)) app.MapDev(pool);
+        var devMode = IsDevMode(app.Services);
+        if (devMode) app.MapDev(pool);
+        // The JOEYY Dev app's test businesses: also on the hosted dev server, which signs people in for real but has
+        // guest (prototype) mode on. Production refuses that too.
+        var testBusinesses = devMode || native is { PrototypeMode: true };
+        if (testBusinesses) app.MapTestBusinesses(pool, images);
+        app.MapPlaces(pool, images, testBusinesses);
         if (images is LocalImageStore local) local.Map(app);
         if (native is not null) app.MapNative(native);
         if (web is not null)

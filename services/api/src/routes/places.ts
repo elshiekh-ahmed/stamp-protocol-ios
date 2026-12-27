@@ -23,6 +23,10 @@ const PLACE_COLUMNS = `
 
 const PLACE_FROM = "FROM businesses b JOIN program_versions v ON v.id = b.current_version_id AND v.business_id = b.id";
 
+// Leaves out the JOEYY Dev app's test businesses (made only by the ASP.NET api, Dev/TestBusinessEndpoints.cs), which
+// share the dev database with the test website. That app searches the ASP.NET api, so there's no way to ask for them here.
+const NOT_TEST = "NOT EXISTS (SELECT 1 FROM business_owners o WHERE o.id = b.owner_id AND o.subject LIKE 'test:%')";
+
 type PlaceRow = BusinessRow & {
     v_id: string;
     v_version: number;
@@ -74,6 +78,7 @@ export async function placesRoutes(app: FastifyInstance, options: { pool: pg.Poo
             const result = await pool.query<PlaceRow>(
                 `SELECT ${PLACE_COLUMNS} ${PLACE_FROM}
                  WHERE EXISTS (SELECT 1 FROM readers r WHERE r.business_id = b.id AND r.kind = 'stand' AND r.status = 'active')
+                   AND ${NOT_TEST}
                  ORDER BY b.created_at DESC, b.id
                  LIMIT $1`,
                 [LIST_LIMIT],
@@ -86,7 +91,7 @@ export async function placesRoutes(app: FastifyInstance, options: { pool: pg.Poo
         // An exact client ID first, then names that start with the query, then names that contain it.
         const result = await pool.query<PlaceRow>(
             `SELECT ${PLACE_COLUMNS} ${PLACE_FROM}
-             WHERE b.name ILIKE '%' || $1 || '%' OR b.id = $2::uuid
+             WHERE (b.name ILIKE '%' || $1 || '%' OR b.id = $2::uuid) AND ${NOT_TEST}
              ORDER BY b.id = $2::uuid IS TRUE DESC, b.name ILIKE $1 || '%' DESC, lower(b.name), b.id
              LIMIT $3`,
             [text, clientId, SEARCH_LIMIT],
@@ -97,7 +102,7 @@ export async function placesRoutes(app: FastifyInstance, options: { pool: pg.Poo
     app.get<{ Params: { placeId: string } }>("/:placeId", async (request) => {
         const { placeId } = request.params;
         if (!UUID.test(placeId)) throw placeNotFound();
-        const result = await pool.query<PlaceRow>(`SELECT ${PLACE_COLUMNS} ${PLACE_FROM} WHERE b.id = $1`, [placeId.toLowerCase()]);
+        const result = await pool.query<PlaceRow>(`SELECT ${PLACE_COLUMNS} ${PLACE_FROM} WHERE b.id = $1 AND ${NOT_TEST}`, [placeId.toLowerCase()]);
         const row = result.rows[0];
         if (!row) throw placeNotFound();
         return placeJSON(images, row);

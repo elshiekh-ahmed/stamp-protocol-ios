@@ -24,6 +24,7 @@ don't notice which one is running.
 | Stands and activity (`/v1/partner/stands`, `/v1/partner/activity`) | `src/routes/stands.ts` | `Partner/StandEndpoints.cs` |
 | Places (`/v1/places`) | `src/routes/places.ts` | `Places/PlacesEndpoints.cs` |
 | Development stand tools (`/v1/dev/*`, only when `AUTH_MODE=dev`) | `src/routes/dev.ts` | `Dev/DevEndpoints.cs` |
+| Test businesses for JOEYY Dev (`POST /v1/dev/businesses`, `DELETE /v1/dev/businesses/current`), only with `AUTH_MODE=dev` or `NATIVE_PROTOTYPE_MODE=1` | not in Node | `Dev/TestBusinessEndpoints.cs` |
 | Image processing, storage, cleanup | `src/images.ts`, `src/imageCleanup.ts` | `Images/` |
 
 **Started:** sign-in with Apple, Google and email codes (`/v1/auth/apple`, `/google`, `/email/start`, `/email/verify`,
@@ -41,6 +42,12 @@ answers, SQL and locks. They need migration `0007_web` (stands). Input is checke
 messages, counted and trimmed the JavaScript way. Time zones are checked against the list both APIs
 share, every IANA name and alias (`services/api/src/time-zones.txt`). `/v1/places` gets the website's CORS
 headers, from `WEB_ORIGINS` when `WEB_ROUTES=1` (none otherwise, since the website then uses the other backend).
+
+**Test businesses.** JOEYY Dev makes a business from just a name, with no sign-in (`Dev/TestBusinessEndpoints.cs`;
+[docs/backend-spec.md](../../docs/backend-spec.md) section 11.4). Its owner's subject starts with `test:`, and both APIs leave those
+businesses out of `/v1/places`, because the test website shares the dev database. JOEYY Dev asks for them with
+`?includeTest=1`, which only this API reads, and only when it has the routes above. Production has neither: it refuses
+to start in either mode.
 
 Known differences from Node, all for requests no app sends: paths and query names match regardless of case; text
 holding a lone surrogate (`"\ud800"`) is refused where Node saves it as U+FFFD; `from`/`to` instants in year 0000 or

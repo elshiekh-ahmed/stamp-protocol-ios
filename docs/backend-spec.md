@@ -343,6 +343,12 @@ customers.
 | GET | `/v1/places` | With no query: live places (a published card and at least one linked stand), newest first, at most 50. **No token needed** |
 | GET | `/v1/places?query=` | Search by business name or exact client ID (not location). **No token needed** |
 | GET | `/v1/places/{placeId}` | A business and its live card configuration. **No token needed** |
+
+JOEYY Dev's test businesses (section 11.4) are left out of all three. On a server that has them, `?includeTest=1` puts
+them in; everywhere else it's ignored.
+
+| Method | Route | Purpose |
+| --- | --- | --- |
 | POST | `/v1/customer/cards` | Enroll in a business (idempotent) |
 | GET | `/v1/customer/cards` | Open cards with progress, archived state, and favorites |
 | POST | `/v1/customer/cards/{cardId}/claim` | Optionally close a full card early |
@@ -536,6 +542,22 @@ runs the real punch logic so the whole flow can be tested against Azure:
 - The business comes from the token, as on every partner route.
 - The route doesn't exist when `NODE_ENV=production`, like `AUTH_MODE=dev` and `IMAGE_STORE=local`.
 - Punches it records are marked as dev punches, so they can be found and removed later.
+
+### 11.4 Test businesses in JOEYY Dev
+
+JOEYY Dev can make a real business on the dev server from just a name, so testers can publish a card on one phone and
+collect it on another. ASP.NET only.
+
+| Method | Route | Purpose |
+| --- | --- | --- |
+| POST | `/v1/dev/businesses` | No token. `{ name, location?, timeZone? }`, checked like 8.1. Makes a throwaway owner (`ownerSubject` `test:<uuid>`) and its business. `201 { business, session }`, where `session` is a partner session (8.5). Shares sign-in's limit per address |
+| DELETE | `/v1/dev/businesses/current` | Partner token. Deletes the caller's test business and everything in it. `204`, also when it's already gone; `403 notATestBusiness` for any other owner |
+
+- Everything else uses the partner routes unchanged: one business per owner, one live card, immutable versions.
+- The routes exist only with `AUTH_MODE=dev` or prototype mode. The server refuses to start in production with either.
+- The app saves each change on the server first and on the phone second. The Norema Cafe sample is never uploaded.
+- Customers still collect demo stamps on the phone. The app keeps a copy of each added card, with its look and cover,
+  and follows section 4: a card with stamps keeps its version, one without gets the newest.
 
 ## 12. Open decisions
 

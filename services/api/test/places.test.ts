@@ -112,6 +112,21 @@ describe("places list (no query)", () => {
         assert.equal(place.program.requiredPunches, 10);
         assert.equal(place.program.theme.typeface, "serif");
     });
+
+    test("the JOEYY Dev app's test businesses are never listed, found, or read", async () => {
+        const { businessId } = await businessWithProgram(ctx, "test:zebra", 5);
+        await asPartner(ctx, "test:zebra", "PUT", "/v1/partner/business", { name: "Zebra Cafe", location: "Seattle" });
+        for (const query of ["zebra", businessId]) assert.deepEqual((await search(query)).body.places, []);
+        assert.deepEqual((await asCustomer(ctx, "diner-1", "/v1/places?query=zebra&includeTest=1")).body.places, []);
+        assert.equal((await asCustomer(ctx, "diner-1", `/v1/places/${businessId}`)).status, 404);
+        await ctx.pool.query(
+            `INSERT INTO readers (business_id, kind, tag_uid, status, credential_hash, activated_at)
+             VALUES ($1, 'stand', 'dev-zebra', 'active', 'dev-zebra', now())`,
+            [businessId],
+        );
+        const list = (await asCustomer(ctx, "diner-1", "/v1/places")).body.places;
+        assert.ok(!list.some((place: { id: string }) => place.id === businessId));
+    });
 });
 
 describe("CORS", () => {
