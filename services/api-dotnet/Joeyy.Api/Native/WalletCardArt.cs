@@ -1,10 +1,11 @@
+using Joeyy.Api.Infrastructure;
 using SkiaSharp;
 
 namespace Joeyy.Api.Native;
 
 /// <summary>
 /// The pictures on a Wallet pass: the app's cut-paper card (apps/ios/JOEYY/Shared/Design/PaperCard.swift). One piece of
-/// coloured card per stamp in the cafe's shape, over a deep strip with the stamped beans. Keep the shapes, colours and
+/// coloured card per stamp in the cafe's shape, over a deep strip with the stamped punches. Keep the shapes, colours and
 /// the way a cafe's look is picked in step with the app. The only words are the cafe's name in the logo corner, because
 /// iOS 27 cuts logoText off after about seven letters. Everything else is a field, so VoiceOver reads it.
 /// </summary>
@@ -13,7 +14,30 @@ public static class WalletCardArt
     internal enum Shape { Tracks, Puffs, Stones }
 
     private static readonly SKColor Free = new(0x8F, 0xE8, 0xD6);
-    private static readonly float[] BeanTilt = [24, -18, 14, -26, 20];
+    private static readonly float[] Tilt = [24, -18, 14, -26, 20];
+
+    /// <summary>A punch on a 40×40 square, the same drawing as PunchShape.swift: inked areas, inked lines, and lines left without ink.</summary>
+    private sealed record Punch(string Ink, string Lines = "", float LineWidth = 0, string Crease = "", float CreaseWidth = 0);
+
+    private const string Star = "M20 5L24.47 14.85L35.22 16.06L27.23 23.35L29.4 33.94L20 28.6L10.6 33.94L12.77 23.35L4.78 16.06L15.53 14.85Z";
+
+    /// <summary>Every shape in <see cref="PunchShapes"/> except the bean, which <see cref="Bean"/> draws.</summary>
+    private static readonly Dictionary<string, Punch> Punches = new()
+    {
+        ["book"] = new("M20 11C15 7 8 6.5 3 8.5V30.5C8 28.5 15 29 20 33C25 29 32 28.5 37 30.5V8.5C32 6.5 25 7 20 11Z", Crease: "M20 12V31", CreaseWidth: 2.6f),
+        ["bread"] = new("M8 20C1 15 5 7 12 7H28C35 7 39 15 32 20V31Q32 34 29 34H11Q8 34 8 31Z", Crease: "M15 14L13 20M22 14L20 20M29 14L27 20", CreaseWidth: 2.8f),
+        ["cup"] = new("M5 9H28V19C28 26 23 31 16.5 31C10 31 5 26 5 19Z", "M27 12.5C38 11 37 24 26 23.5M6.7 34.7H26.3", 3.4f),
+        ["flower"] = new(string.Concat(Enumerable.Range(0, 5).Select(petal => Oval(20 + 9.5 * Math.Sin(petal * Math.Tau / 5), 20 - 9.5 * Math.Cos(petal * Math.Tau / 5), 7.6, 7.6))) + Oval(20, 20, 6, 6),
+            Crease: Oval(20, 20, 2.3, 2.3), CreaseWidth: 4.6f),
+        ["paw"] = new(Oval(20, 27, 10, 8.5) + Oval(7, 18, 4, 5) + Oval(15, 10, 4, 5.5) + Oval(25, 10, 4, 5.5) + Oval(33, 18, 4, 5)),
+        ["scissors"] = new("", "M14 26L27 5M26 26L13 5" + Oval(11, 31, 5, 5) + Oval(29, 31, 5, 5), 4),
+        ["star"] = new(Star, Star, 3),
+        ["heart"] = new("M20 35C6 26 3 20 4 14C5 4 16 3 20 12C24 3 35 4 36 14C37 20 34 26 20 35Z"),
+        ["leaf"] = new("M34 5C14 5 4 14 7 32C25 35 35 25 34 5Z", Crease: "M7 32L24 16", CreaseWidth: 2.8f),
+    };
+
+    private static string Oval(double x, double y, double width, double height) => FormattableString.Invariant(
+        $"M{x - width:0.###} {y:0.###}a{width} {height} 0 1 0 {width * 2} 0a{width} {height} 0 1 0 {-width * 2} 0z");
 
     /// <summary>A cafe's colour (<paramref name="Solid"/>), its dark version for text and stamps, and its shape.</summary>
     internal sealed record Look(Shape Shape, SKColor Solid, SKColor Deep)
@@ -64,7 +88,7 @@ public static class WalletCardArt
         Grain(canvas, art, scale);
         var perRow = card.Target <= 6 ? card.Target : (card.Target + 1) / 2;
         var rows = (card.Target + perRow - 1) / perRow;
-        Beans(canvas, look, card, new SKRect(26, art.Bottom + 6, 332, art.Bottom + 92), perRow, rows == 1 ? 21 : 17);
+        Stamps(canvas, look, card, new SKRect(26, art.Bottom + 6, 332, art.Bottom + 92), perRow, rows == 1 ? 21 : 17);
     });
 
     /// <summary>strip.png, 375×144 points: the picture on iPhones before iOS 27.</summary>
@@ -76,7 +100,7 @@ public static class WalletCardArt
         var art = new SKRect(0, 0, 375, 86);
         Paper(canvas, look, card, art);
         Grain(canvas, art, scale);
-        Beans(canvas, look, card, new SKRect(16, art.Bottom, 359, 144), card.Target, card.Target > 8 ? 13.5f : 17);
+        Stamps(canvas, look, card, new SKRect(16, art.Bottom, 359, 144), card.Target, card.Target > 8 ? 13.5f : 17);
     });
 
     private static readonly Lazy<SKTypeface?> NameFont = new(() =>
@@ -85,12 +109,12 @@ public static class WalletCardArt
     /// <summary>False for a name in letters the font doesn't have (Japanese, say): the pass then uses logoText instead.</summary>
     public static bool CanDrawName(string name) => NameFont.Value is { } font && name.Trim().Length > 0 && font.ContainsGlyphs(name.Trim());
 
-    /// <summary>The logo corner: a bean in the cafe's colour and the cafe's name, on two lines when that lets it be bigger.</summary>
+    /// <summary>The logo corner: a punch in the cafe's colour and the cafe's name, on two lines when that lets it be bigger.</summary>
     public static byte[] Logo(NativeCard card, int width, int height, int scale) => Png(width, height, scale, canvas =>
     {
         var look = Look.For(card.CafeId);
         var radius = Math.Min(13, height * 0.4f);
-        Bean(canvas, radius * 0.95f, height / 2f, radius, 20, look.Solid, look.Deep);
+        Stamp(canvas, card.Punch, radius * 0.95f, height / 2f, radius, 20, look);
         if (!CanDrawName(card.CafeName)) return;
         var left = radius * 1.9f + 7;
         var room = width - left - 1;
@@ -115,12 +139,12 @@ public static class WalletCardArt
         }
     });
 
-    /// <summary>The same bean on the cafe's dark colour. Wallet rounds the corners.</summary>
+    /// <summary>The same punch on the cafe's dark colour. Wallet rounds the corners.</summary>
     public static byte[] Icon(NativeCard card, int scale) => Png(38, 38, scale, canvas =>
     {
         var look = Look.For(card.CafeId);
         canvas.Clear(look.Deep);
-        Bean(canvas, 19, 19, 13, 20, look.Solid, look.Deep);
+        Stamp(canvas, card.Punch, 19, 19, 13, 20, look);
     });
 
     private static byte[] Png(int width, int height, int scale, Action<SKCanvas> draw)
@@ -198,7 +222,7 @@ public static class WalletCardArt
 
     // Stamps
 
-    private static void Beans(SKCanvas canvas, Look look, NativeCard card, SKRect area, int perRow, float radius)
+    private static void Stamps(SKCanvas canvas, Look look, NativeCard card, SKRect area, int perRow, float radius)
     {
         var rows = (card.Target + perRow - 1) / perRow;
         float across = area.Width / perRow, down = area.Height / rows;
@@ -206,14 +230,15 @@ public static class WalletCardArt
         for (var index = 0; index < card.Target; index++)
         {
             float x = area.Left + across * (index % perRow + 0.5f), y = area.Top + down * (index / perRow + 0.5f);
-            // The last spot is the free drink.
+            // The last spot is the reward.
             if (index == card.Target - 1)
             {
                 var full = card.Stamps >= card.Target;
                 Spot(canvas, x, y, radius, Free, full);
-                Cup(canvas, x, y, radius, full ? look.Deep : Free);
+                if (PunchShapes.IsDrink(card.Punch)) Cup(canvas, x, y, radius, full ? look.Deep : Free);
+                else Gift(canvas, x, y, radius, full ? look.Deep : Free);
             }
-            else if (index < card.Stamps) Bean(canvas, x, y, radius, BeanTilt[index % 5], look.Solid, look.Deep);
+            else if (index < card.Stamps) Stamp(canvas, card.Punch, x, y, radius, Tilt[index % 5], look);
             else Spot(canvas, x, y, radius, SKColors.White.WithAlpha(115), false);
         }
     }
@@ -224,6 +249,53 @@ public static class WalletCardArt
         canvas.DrawCircle(x, y, radius - 0.8f, fill);
         using var line = new SKPaint { Color = rim, IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 1.6f };
         canvas.DrawCircle(x, y, radius - 0.8f, line);
+    }
+
+    /// <summary>One stamp in the place's own shape. A shape this version doesn't know is a bean.</summary>
+    private static void Stamp(SKCanvas canvas, string shape, float x, float y, float radius, float tilt, Look look)
+    {
+        if (!Punches.TryGetValue(shape, out var punch))
+        {
+            Bean(canvas, x, y, radius, tilt, look.Solid, look.Deep);
+            return;
+        }
+        canvas.Save();
+        canvas.Translate(x, y);
+        // Only a bean still looks right turned a long way.
+        canvas.RotateDegrees(tilt * 0.3f);
+        canvas.Scale(radius / 20);
+        canvas.Translate(-20, -20);
+        Fill(canvas, punch.Ink, look.Solid);
+        Line(canvas, punch.Lines, look.Solid, punch.LineWidth);
+        Line(canvas, punch.Crease, look.Deep, punch.CreaseWidth);
+        canvas.Restore();
+    }
+
+    private static void Fill(SKCanvas canvas, string drawing, SKColor color)
+    {
+        if (drawing.Length == 0) return;
+        using var path = SKPath.ParseSvgPathData(drawing);
+        using var paint = new SKPaint { Color = color, IsAntialias = true };
+        canvas.DrawPath(path, paint);
+    }
+
+    private static void Line(SKCanvas canvas, string drawing, SKColor color, float width)
+    {
+        if (drawing.Length == 0) return;
+        using var path = SKPath.ParseSvgPathData(drawing);
+        using var paint = new SKPaint { Color = color, IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = width, StrokeCap = SKStrokeCap.Round, StrokeJoin = SKStrokeJoin.Round };
+        canvas.DrawPath(path, paint);
+    }
+
+    /// <summary>A wrapped present, for a reward that isn't a drink.</summary>
+    private static void Gift(SKCanvas canvas, float x, float y, float radius, SKColor color)
+    {
+        canvas.Save();
+        canvas.Translate(x, y);
+        canvas.Scale(radius / 20);
+        Fill(canvas, "M-9 -4H-0.9V0H-9ZM0.9 -4H9V0H0.9ZM-7.6 1.6H-0.9V9.5H-7.6ZM0.9 1.6H7.6V9.5H0.9Z", color);
+        Line(canvas, "M0 -4.8C-7 -4.8 -7 -10.8 -3.6 -10.4C-1.2 -10 0 -7 0 -4.8C0 -7 1.2 -10 3.6 -10.4C7 -10.8 7 -4.8 0 -4.8", color, 1.8f);
+        canvas.Restore();
     }
 
     private static void Bean(SKCanvas canvas, float x, float y, float radius, float tilt, SKColor color, SKColor crease)
