@@ -1368,7 +1368,7 @@ final class CustomerFlowTests: XCTestCase {
         )).firstMatch
         reach(card, in: app)
         expectCleanCard("cloud-city", card: card, in: app)
-        XCTAssertGreaterThan(card.frame.height, 140) // The front card: name, place and its bean strip
+        XCTAssertGreaterThan(card.frame.height, 60) // Every card in a list is the same size
         capture("Group - shared expanded stack", app: app)
         card.tap()
         expectProgress("6 of 6 stamps", in: app)
@@ -1465,7 +1465,7 @@ final class CustomerFlowTests: XCTestCase {
         XCTAssertEqual(app.buttons["home.collection"].label, "Daily")
         XCTAssertFalse(app.buttons["card.cloud-city"].exists)
         XCTAssertTrue(app.buttons["card.five-stones-kirkland"].exists)
-        XCTAssertGreaterThan(app.buttons["card.monorail-pike"].frame.height, 140)
+        XCTAssertEqual(app.buttons["card.monorail-pike"].frame.height, app.buttons["card.five-stones-kirkland"].frame.height, accuracy: 1)
         capture("Named group - updated members", app: app)
         app.buttons["home.stack.select"].tap()
         app.buttons["card.monorail-pike"].tap()

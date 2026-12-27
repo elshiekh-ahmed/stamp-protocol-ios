@@ -31,7 +31,7 @@ final class TapFlowTests: XCTestCase {
     }
 
     func testChoosingTapScansByItselfAndOpensTheCardWithTheNewStamp() {
-        let app = launch(extra: ["-tap-sample"])
+        let app = launch(extra: ["-tap-prototype", "-tap-sample"])
         app.tabBars.buttons["Tap"].tap()
         // No other press: the scanner opens, the stand answers and the card shows the stamp.
         XCTAssertTrue(app.staticTexts["Sample Books"].waitForExistence(timeout: 10))
