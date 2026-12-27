@@ -134,19 +134,34 @@ public sealed class PlacesTests(PlacesFixture f) : IClassFixture<PlacesFixture>
     }
 
     [Fact]
-    public async Task CorsAllowsTheWebsitesOriginsWithCredentialsOnPlacesButNotPartnerRoutes()
+    public async Task CorsAllowsTheWebsitesOriginsWithCredentialsOnPlaces()
     {
         var allowed = await App.Get("/v1/places", headers: new() { ["Origin"] = WebFixture.Origin });
         Assert.Equal((WebFixture.Origin, "true", "Origin"), (allowed.Header("Access-Control-Allow-Origin"), allowed.Header("Access-Control-Allow-Credentials"), allowed.Header("Vary")));
 
         var preflight = await App.Send(HttpMethod.Options, $"/v1/places/{f.Norema}", headers: new() { ["Origin"] = WebFixture.Origin, ["Access-Control-Request-Method"] = "GET" });
         Assert.Equal(204, preflight.Code);
-        Assert.Equal(("GET, POST, PUT, DELETE", "content-type", "600"),
+        Assert.Equal(("GET, POST, PUT, DELETE", "authorization, content-type", "600"),
             (preflight.Header("Access-Control-Allow-Methods"), preflight.Header("Access-Control-Allow-Headers"), preflight.Header("Access-Control-Max-Age")));
 
         var stranger = await App.Get("/v1/places", headers: new() { ["Origin"] = "https://evil.example" });
         Assert.Equal((null, "Origin"), (stranger.Header("Access-Control-Allow-Origin"), stranger.Header("Vary")));
-        Assert.Null((await App.Get("/v1/partner/business", App.PartnerToken("owner-norema"), new() { ["Origin"] = WebFixture.Origin })).Header("Access-Control-Allow-Origin"));
+    }
+
+    /// <summary>The website's business pages call the API at its own address, with a bearer token.</summary>
+    [Theory]
+    [InlineData("/v1/partner/business")]
+    [InlineData("/v1/auth/refresh")]
+    public async Task CorsLetsTheWebsitesBusinessPagesCallTheOwnersRoutes(string path)
+    {
+        Task<Reply> Preflight(string origin) => App.Send(HttpMethod.Options, path, headers: new() { ["Origin"] = origin, ["Access-Control-Request-Method"] = "POST", ["Access-Control-Request-Headers"] = "authorization,content-type" });
+        var allowed = await Preflight(WebFixture.Origin);
+        Assert.Equal((204, WebFixture.Origin, "authorization, content-type"), (allowed.Code, allowed.Header("Access-Control-Allow-Origin"), allowed.Header("Access-Control-Allow-Headers")));
+        Assert.Null((await Preflight("https://evil.example")).Header("Access-Control-Allow-Origin"));
+
+        // The page must be able to read a refusal too: a 401 is what makes it refresh its token.
+        var refused = await App.Get("/v1/partner/business", headers: new() { ["Origin"] = WebFixture.Origin });
+        Assert.Equal((401, WebFixture.Origin), (refused.Code, refused.Header("Access-Control-Allow-Origin")));
     }
 
     [Fact]
