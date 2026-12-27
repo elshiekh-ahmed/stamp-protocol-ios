@@ -64,7 +64,7 @@ struct CardAlbum: View {
             .accessibilityLabel(place.name)
             .accessibilityValue(["\(stamps) of \(place.requiredPunches) stamps", place.cardStatus(stamps: stamps), free]
                 .compactMap { $0 }.joined(separator: ". "))
-            .accessibilityHint("Opens the cafe and its card.")
+            .accessibilityHint("Opens the place and its card.")
     }
 
     private func readyRewards(_ place: Place) -> Int {
@@ -86,8 +86,8 @@ struct HowItWorks: View {
             Text("How JOEYY works")
                 .font(.system(.title3, design: .rounded).weight(.heavy))
             step(1, "wave.3.right", "Tap your phone on the JOEYY stand at the counter.")
-            step(2, "cup.and.saucer.fill", "Each visit adds a coffee bean to that cafe's card.")
-            step(3, "gift.fill", "Fill the card and your next drink is on the cafe.")
+            step(2, "star.fill", "Each visit adds a stamp to that place's card.")
+            step(3, "gift.fill", "Fill the card and your reward is ready.")
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)

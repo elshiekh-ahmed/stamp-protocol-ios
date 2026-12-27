@@ -59,7 +59,7 @@ final class TapStore {
             needsSignIn = false
             cards = []
             if await loadCards(token: authenticated.token) {
-                message = cards.isEmpty ? "Ready. Your first verified cafe scan creates your card." : "Your cards are up to date."
+                message = cards.isEmpty ? "Ready. Your first verified scan creates your card." : "Your cards are up to date."
             }
         } catch { report(error) }
     }
@@ -213,7 +213,7 @@ final class TapStore {
             try clearPending()
             if let index = cards.firstIndex(where: { $0.id == result.card.id }) { cards[index] = result.card }
             else { cards.append(result.card) }
-            message = "Free drink confirmed."
+            message = "Reward confirmed."
             // A fresh answer is "now" on this phone. A repeated one keeps its real time.
             let date = result.duplicate ? Self.date(result.redeemedAt) ?? .now : .now
             return .used(result.card, at: date)

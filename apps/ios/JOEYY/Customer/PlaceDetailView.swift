@@ -255,7 +255,7 @@ struct PlaceDetailView: View {
                 if complete, place.isLive {
                     // A real cafe's full card already has its ticket: nothing to claim first.
                     if let next = membership?.coupons.last(where: { $0.usedAt == nil }) {
-                        Button("Use your free drink", systemImage: "gift.fill") { sheet = .coupon(next.id) }
+                        Button("Use your reward", systemImage: "gift.fill") { sheet = .coupon(next.id) }
                             .buttonStyle(PosterButton(reward: true))
                             .accessibilityIdentifier("detail.useReward")
                     }

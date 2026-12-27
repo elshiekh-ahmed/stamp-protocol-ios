@@ -57,6 +57,10 @@ Playful but clean: cut coloured card, not cartoons and not flat pastel (`PaperCa
 - **Grain stays quiet** (`PaperGrain`): full strength on cards, about half on page backgrounds. Turn it down if it looks
   speckled or woody.
 - **All cards are plain bars** of the cafe's colour with a big count: no pattern, all the same height.
+- **A punch for each business** (`PunchShape`, `MerchantTheme.punchShape`): ten ready-made shapes (bean, book, bread…)
+  picked in the card designer, never uploads. Draw stamps with `StampedPunch`; never hard-code a bean. The choice is
+  only on the business's phone until the server stores it. Apple Wallet still draws beans.
+- **You** leads with a stack of straight paper sheets, one per place (no cut edges). Customers can't pick an accent colour.
 - **Mint and teal only mean something earned.** The last spot on every card is the free drink's cup.
 - **Paper doesn't invert.** At night cards keep their colours and the page behind goes dark.
 - The zoom transition trims anything outside a card's outline, so its shadow (`cardShadow()`) goes outside the source.
@@ -91,9 +95,10 @@ One word per idea:
 
 | Say | For | Not |
 |---|---|---|
-| Cafe | the shop | place, business |
+| Place | any shop a customer collects at | cafe, client |
+| Business | the same shop, to its owner | cafe |
 | Card | what holds stamps | |
-| Stamp | one visit (the bean is its picture) | punch, bean |
+| Stamp | one visit; the business's punch shape is its picture | bean |
 | Scan | phone near the stand | tap, tag |
 | Reward | the free item; name it when you can ("Free espresso") | treat, coupon |
 | Claim | turning a full sample card into a ticket (a real cafe's full card already has one) | redeem |

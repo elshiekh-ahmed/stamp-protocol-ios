@@ -47,7 +47,7 @@ struct RedeemedView: View {
     }
 }
 
-private struct UsedRewardsView: View {
+struct UsedRewardsView: View {
     var body: some View {
         ScrollView {
             CardHistoryCollection(collection: .used)
@@ -108,7 +108,7 @@ struct CardHistoryCollection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             if searchable {
-                CollectionSearchField(prompt: "Find a cafe", query: $query, identifier: "\(prefix).query")
+                CollectionSearchField(prompt: "Find a place", query: $query, identifier: "\(prefix).query")
             }
             if places.isEmpty {
                 PlayfulEmptyState(

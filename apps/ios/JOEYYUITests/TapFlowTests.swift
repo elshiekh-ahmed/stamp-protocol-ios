@@ -19,7 +19,7 @@ final class TapFlowTests: XCTestCase {
             XCTAssertTrue(app.secureTextFields["tap.password"].isHittable)
             XCTAssertFalse(app.buttons["tap.authenticate"].isEnabled)
         } else {
-            XCTAssertTrue(app.buttons["Scan cafe tag"].exists || app.buttons["Retry pending tap"].exists)
+            XCTAssertTrue(app.buttons["Scan JOEYY stand"].exists || app.buttons["Retry pending tap"].exists)
         }
         revealTestInformation(in: app)
         XCTAssertTrue(app.staticTexts["These verified cards are separate from your local demo cards."].exists)

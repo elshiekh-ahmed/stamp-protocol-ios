@@ -171,7 +171,7 @@ struct PlaceStack: View {
             // Right under the title, so it's in view however many cards follow.
             if selecting { selectionActions }
             if places.isEmpty {
-                Text("No active cafes in this group").foregroundStyle(Color.muted)
+                Text("No active places in this group").foregroundStyle(Color.muted)
             } else {
                 LazyVStack(spacing: 11) {
                     ForEach(places) { place in
@@ -206,7 +206,7 @@ struct PlaceStack: View {
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier(titleIdentifier)
         } else {
-            Text("\(places.count) \(places.count == 1 ? "cafe" : "cafes")")
+            Text("\(places.count) \(places.count == 1 ? "place" : "places")")
                 .font(.system(.subheadline, design: .rounded).weight(.bold)).foregroundStyle(Color.muted)
         }
     }

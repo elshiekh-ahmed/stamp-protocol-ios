@@ -75,7 +75,7 @@ struct BusinessSettingsView: View {
                 } header: {
                     Text("Appearance").foregroundStyle(.tint)
                 } footer: {
-                    Text("Shared with the customer side. Your customers' card colors are set in Card.")
+                    Text("Changes the business side only. Your customers' card colors are set in Card.")
                         .foregroundStyle(Color.muted)
                 }
 

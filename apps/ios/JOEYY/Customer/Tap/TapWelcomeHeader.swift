@@ -28,7 +28,7 @@ struct TapWelcomeHeader: View {
                 .accessibilityIdentifier("tap.heading")
 
             Text(prototype ? "Tap your phone on the JOEYY stand at the counter. No sign-up needed." : signedIn
-                 ? "Your cafe cards, one visit at a time."
+                 ? "Your cards, one visit at a time."
                  : "Tap your phone at the counter and watch your stamps stack up.")
                 .font(.system(.body, design: .rounded).weight(.semibold))
                 .foregroundStyle(Color.muted)

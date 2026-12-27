@@ -32,7 +32,7 @@ struct TapView: View {
                     if store.isSignedIn {
                         accountControls
                         if let verification = store.lastVerification {
-                            Label("Stamp confirmed by the cafe's stand", systemImage: "checkmark.seal.fill")
+                            Label("Stamp confirmed by the stand", systemImage: "checkmark.seal.fill")
                                 .font(.subheadline)
                                 .foregroundStyle(Color.primary)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -171,7 +171,7 @@ struct TapView: View {
             }
             if store.pending != nil {
                 Text("Your last tap didn't go through").font(.system(.headline, design: .rounded).weight(.heavy))
-                Text("We couldn't reach the cafe's stand. Try again: it will never count twice.")
+                Text("We couldn't reach the stand. Try again: it will never count twice.")
                     .font(.subheadline).foregroundStyle(Color.muted)
                 Button("Retry pending tap") {
                     Task {
@@ -392,7 +392,7 @@ private struct ScanButton: View {
         .frame(width: 196, height: 196)
         .padding(.vertical, 22)
         .onAppear { pulsing = true }
-        .accessibilityLabel("Scan cafe tag")
+        .accessibilityLabel("Scan JOEYY stand")
         .accessibilityHint("Then hold the top of your iPhone near the JOEYY stand.")
     }
 
