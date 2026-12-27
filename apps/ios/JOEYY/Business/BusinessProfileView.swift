@@ -83,7 +83,8 @@ struct BusinessEditor: View {
             } header: {
                 Text("Logo").foregroundStyle(.tint)
             } footer: {
-                Text("Square images work best. Logos are resized and stored on this device.")
+                Text(AppConfiguration.sharesPhotos ? "Square images work best. Customers see it beside your name when they open your card."
+                    : "Square images work best. Logos are resized and stored on this device.")
                     .foregroundStyle(Color.muted)
             }
 

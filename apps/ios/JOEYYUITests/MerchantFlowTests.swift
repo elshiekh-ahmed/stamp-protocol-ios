@@ -202,7 +202,7 @@ final class MerchantFlowTests: XCTestCase {
             capture("Maker - look \(look)", app: app)
         }
         app.buttons["card.look.cutOut"].tap()
-        for (tab, lowest) in [("look", "card.cover"), ("color", "card.palette.Ink"), ("stamp", "card.punch.leaf"),
+        for (tab, lowest) in [("look", "card.look.bigName"), ("pictures", "card.picture.logo"), ("color", "card.palette.Ink"), ("stamp", "card.punch.leaf"),
                               ("lettering", "card.typeface.monospaced")] {
             app.buttons["card.tab.\(tab)"].tap()
             let last = app.buttons[lowest]

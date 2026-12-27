@@ -15,11 +15,15 @@ struct Business: Codable, Equatable, Sendable {
     /// A place chosen from Apple Maps suggestions: a city, street address, or map listing.
     var location: String
     var logoPNG: Data?
+    /// The place itself, shown across the top of the opened card.
+    var storePhotoJPEG: Data? = nil
     var currentProgramVersionID: UUID?
     /// What customers can find, as last saved on the server. Nil until the first publish.
     var online: OnlineBusiness? = nil
     /// The last photo uploaded, so publishing again doesn't send the same one twice.
     var uploadedPhoto: UploadedPhoto? = nil
+    /// The same for the logo and store photo, by kind.
+    var uploadedPictures: [String: UploadedPhoto]? = nil
     /// The version whose photo customers have.
     var photoVersionID: UUID? = nil
 }

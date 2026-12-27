@@ -67,6 +67,7 @@
 		C52CBA06A5387469925D26CE /* SetupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC06010445D75DD42A5BEE35 /* SetupView.swift */; };
 		C712D73032E2F820782BF096 /* Design.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C274B3E2032A6673BFF2484 /* Design.swift */; };
 		C7F3C2C2721084AF9DE06B9E /* BusinessCardDesigner.swift in Sources */ = {isa = PBXBuildFile; fileRef = F51E67A18A35EA8A32A8454D /* BusinessCardDesigner.swift */; };
+		CAC6A9254C299B74DD3E9414 /* PlaceHero.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD8D9DCE048FD98285AFFCBC /* PlaceHero.swift */; };
 		CBF441B3BAD3ADF15B3E39AC /* UtilityButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BDFE789690983B8723CDCF9 /* UtilityButton.swift */; };
 		CFEE33ED2E0AF368C9E1990C /* HapticsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4BE8090860BBE9223CC03A0D /* HapticsTests.swift */; };
 		D3DFCD38FE45682AAB364E1B /* TapHTTPTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 084B74A2552279604022E708 /* TapHTTPTests.swift */; };
@@ -160,6 +161,7 @@
 		AD58F87FA8287210C6F780C6 /* BusinessSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BusinessSettingsView.swift; sourceTree = "<group>"; };
 		AFFFCA488F5A0A4F153CFB4B /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		B34F3D2C7B891AC39A989523 /* RewardCelebration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RewardCelebration.swift; sourceTree = "<group>"; };
+		BD8D9DCE048FD98285AFFCBC /* PlaceHero.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaceHero.swift; sourceTree = "<group>"; };
 		C97686630716191A136FEFC0 /* PhotoCropView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoCropView.swift; sourceTree = "<group>"; };
 		C9A2AC76A1D1B5083A62908D /* BusinessOverviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BusinessOverviewView.swift; sourceTree = "<group>"; };
 		D0844CFB32AFA74E3F34772A /* App.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = App.xcconfig; sourceTree = "<group>"; };
@@ -292,6 +294,7 @@
 				12880CD427FAB7881B0D736A /* MerchantViews.swift */,
 				42047F4D109F36FEAA6C5B98 /* Paper.swift */,
 				6AE114ADC08E155D2DF0FA32 /* PaperCard.swift */,
+				BD8D9DCE048FD98285AFFCBC /* PlaceHero.swift */,
 				A13B840E8DCA9E86D5892DCC /* PunchMotion.swift */,
 				4804062FB4983F75359F5124 /* PunchShape.swift */,
 				B34F3D2C7B891AC39A989523 /* RewardCelebration.swift */,
@@ -508,6 +511,7 @@
 				85D50578787DD8C5627A08AA /* PartnerStore.swift in Sources */,
 				789F31B5EB3CD78EB92F69EB /* PhotoCropView.swift in Sources */,
 				4407D0994DAF4F90DC6182D3 /* PlaceDetailView.swift in Sources */,
+				CAC6A9254C299B74DD3E9414 /* PlaceHero.swift in Sources */,
 				459A56A882119FA61ACE6F94 /* ProfileView.swift in Sources */,
 				1118FD24C28CE07D4A068731 /* PublishedPlaces.swift in Sources */,
 				7C5B4542AE594C8A7494EE7C /* PunchMotion.swift in Sources */,

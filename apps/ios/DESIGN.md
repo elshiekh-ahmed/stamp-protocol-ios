@@ -57,6 +57,9 @@ Playful but clean: cut coloured card, not cartoons and not flat pastel (`PaperCa
   without a photo, one of eight looks fills the top over a deep lower half. The name sits low on the picture in white
   over a soft shade, never in a label box. The opened page leads with the business's colour, stamp and name; a store
   photo and logo will go there.
+- **Three pictures, three spots** (`PlaceHero.swift`): the card picture fills the card, the store photo runs across the top
+  of the opened page, and the logo sits beside the name there. Only the first shows on Home. Without a store photo or
+  logo the business's colour and stamp shape stand in, never its initials.
 - **Three tones of one colour:** `tint` behind, `solid`, and `deep` for the strip with the stamps and white text.
 - **No yellow, mustard or yellowish cream** in our own palettes, and no storefronts, skies, suns or clouds with faces.
 - **Grain stays quiet** (`PaperGrain`): full strength on cards, about half on page backgrounds. Turn it down if it looks

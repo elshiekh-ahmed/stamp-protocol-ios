@@ -18,6 +18,9 @@ struct Place: Identifiable, Hashable {
     var punch: PunchShape? = nil
     /// The card a business published, when this place was found on the server.
     var theme: MerchantTheme? = nil
+    /// Shown only on the opened card. Nil when the business hasn't added one.
+    var logoURL: URL? = nil
+    var storePhotoURL: URL? = nil
 
     static let punchRange = 3...12
 
