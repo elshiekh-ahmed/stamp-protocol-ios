@@ -13,9 +13,12 @@ enum PunchShape: String, Codable, CaseIterable, Identifiable, Sendable {
         self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .bean
     }
 
+    /// Whether the reward at the end of the card is a drink rather than a gift.
+    var isDrink: Bool { self == .bean || self == .cup }
+
     /// The reward at the end of the card.
     var rewardSymbol: String {
-        self == .bean || self == .cup ? "cup.and.saucer.fill" : "gift.fill"
+        isDrink ? "cup.and.saucer.fill" : "gift.fill"
     }
 
     /// Hand-stamped, so never quite straight. Only a bean still looks right turned a long way.
