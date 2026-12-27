@@ -2,17 +2,21 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { archiveLiveTap } from "./archive-live-tap.mjs";
 
+/** A healthy server; `cards` is what /v1/customer/cards answers without a sign-in (401 when it is switched on). */
+const server = (cards = 401) => async (url) => url.endsWith("/v1/customer/cards")
+    ? new Response(null, { status: cards })
+    : Response.json({ status: "ok", factoryKeyTest: true, publicBaseURL: "https://joeyy.example.com" });
+
 test("archive pins the checked service origin instead of an old local build setting", async () => {
     let runs = 0;
     const result = await archiveLiveTap("https://joeyy.example.com/", {
-        request: async () => Response.json({
-            status: "ok", factoryKeyTest: true, publicBaseURL: "https://joeyy.example.com",
-        }),
+        request: server(),
         run: (command, args, options) => {
             runs++;
             assert.equal(command, "xcodebuild");
             assert.ok(args.includes("LOYALTY_API_BASE_URL=https://joeyy.example.com"));
             assert.ok(args.includes("LOYALTY_PROTOTYPE_MODE=NO"));
+            assert.ok(args.includes("JOEYY_API_BASE_URL=https://joeyy.example.com"));
             assert.ok(args.includes("Release"));
             assert.equal(options.shell, false);
             return { status: 0 };
@@ -23,11 +27,19 @@ test("archive pins the checked service origin instead of an old local build sett
     assert.equal(result.origin, "https://joeyy.example.com");
 });
 
+test("an account archive needs a server with account cards switched on", async () => {
+    let runs = 0;
+    const run = () => { runs++; return { status: 0 }; };
+    await assert.rejects(archiveLiveTap("https://joeyy.example.com", { request: server(404), run }), /account cards switched on \(HTTP 404\)/);
+    assert.equal(runs, 0);
+});
+
 test("prototype archives pin no-account mode only after checking server capability", async () => {
     let runs = 0;
     const run = (_command, args) => {
         runs++;
         assert.ok(args.includes("LOYALTY_PROTOTYPE_MODE=YES"));
+        assert.ok(!args.some((arg) => arg.startsWith("JOEYY_API_BASE_URL=")));
         return { status: 0 };
     };
     const request = async () => Response.json({
@@ -68,9 +80,7 @@ test("unready or disposable endpoints cannot produce an apparently shippable arc
 });
 
 test("extra xcodebuild arguments come last but cannot replace the checked service settings", async () => {
-    const request = async () => Response.json({
-        status: "ok", factoryKeyTest: true, publicBaseURL: "https://joeyy.example.com",
-    });
+    const request = server();
     let seen;
     await archiveLiveTap("https://joeyy.example.com", {
         request,
@@ -85,6 +95,9 @@ test("extra xcodebuild arguments come last but cannot replace the checked servic
     }), /checked server/);
     await assert.rejects(archiveLiveTap("https://joeyy.example.com", {
         request, run, extraArgs: ["LOYALTY_PROTOTYPE_MODE=YES"],
+    }), /checked server/);
+    await assert.rejects(archiveLiveTap("https://joeyy.example.com", {
+        request, run, extraArgs: ["JOEYY_API_BASE_URL=https://other.example.com"],
     }), /checked server/);
     assert.equal(runs, 0);
 });

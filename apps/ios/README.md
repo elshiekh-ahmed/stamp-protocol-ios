@@ -187,16 +187,16 @@ The editable icon artwork is `Resources/AppIcon.svg`.
    TestFlight app and accept their invitations. External testers require the
    separate beta review/invitation flow.
 
-For a no-account prototype build, use the guarded archive command (run from `apps/ios`) instead of reusing an old
-temporary URL. An account build (`LOYALTY_PROTOTYPE_MODE=NO`) never calls that server, so archive it in Xcode as
-above:
+Or use the guarded archive command (run from `apps/ios`), which is what GitHub runs. It makes an account build, whose
+Tap tab shows the signed-in account's cards; add `--prototype` for a no-account build:
 
 ```sh
-node Tools/archive-live-tap.mjs https://YOUR-PERMANENT-API-HOST --prototype
+node Tools/archive-live-tap.mjs https://YOUR-PERMANENT-API-HOST
 ```
 
 It rejects disposable Cloudflare addresses, checks `/api/v1/healthz` for native
-NFC readiness and prototype mode (not just the partner database health), and pins that exact HTTPS
+NFC readiness (not just the partner database health) and that account cards, or with `--prototype` the
+no-account mode, are switched on, and pins that exact HTTPS
 origin into the signed archive, requiring the server's Wallet `PUBLIC_BASE_URL`
 to match. It does not create hosting, upload the build, or approve use of
 factory-key tags for valuable rewards. Configure HTTPS hosting separately, or

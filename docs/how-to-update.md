@@ -75,7 +75,7 @@ To stop GitHub uploading, delete the key in App Store Connect (Team Keys → Rev
 1. Run the next steps from the `apps/ios` folder.
 2. Raise the **build number** (`CURRENT_PROJECT_VERSION`) in `project.yml`, then run `xcodegen generate` so `JOEYY.xcodeproj` matches. TestFlight refuses a build number it has seen before (GitHub's builds are numbered above `TESTFLIGHT_BUILD_BASE`, 100 by default, so go above the last one).
 3. Build and archive the dev app:
-   `node Tools/archive-live-tap.mjs https://joeyy-api.happycoast-32e2d60b.westus.azurecontainerapps.io --prototype`
+   `node Tools/archive-live-tap.mjs https://api-dev.thejoeyy.site`
    For the prod app: `xcodebuild -project JOEYY.xcodeproj -scheme "JOEYY Prod" -configuration Production -destination generic/platform=iOS -archivePath .build/prod/JOEYY.xcarchive -allowProvisioningUpdates archive`
 4. Upload to TestFlight:
    `xcodebuild -exportArchive -archivePath .build/native-release/JOEYY.xcarchive -exportOptionsPlist .build/testflight/UploadOptions.plist -exportPath .build/testflight/out -allowProvisioningUpdates`
