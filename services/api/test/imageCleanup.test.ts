@@ -20,7 +20,7 @@ const clean = (store: ImageStore = ctx.images, options: { dryRun?: boolean } = {
 const png = () => sharp({ create: { width: 16, height: 16, channels: 3, background: "#884422" } }).png().toBuffer();
 const jpeg = () => sharp({ create: { width: 16, height: 16, channels: 3, background: "#224488" } }).jpeg().toBuffer();
 
-async function upload(subject: string, kind: "logo" | "cover"): Promise<string> {
+async function upload(subject: string, kind: "logo" | "cover" | "store"): Promise<string> {
     const response = await uploadImage(ctx, subject, kind, kind === "logo" ? await png() : await jpeg(), kind === "logo" ? "image/png" : "image/jpeg");
     assert.equal(response.status, 201);
     return response.body.key;
@@ -65,7 +65,9 @@ describe("image cleanup", () => {
         assert.equal((await publish("clean-a", null)).status, 201);
         const abandoned = await upload("clean-a", "logo");
         const recent = await upload("clean-a", "cover");
-        await age(logo, oldCover, abandoned);
+        const store = await upload("clean-a", "store");
+        await asPartner(ctx, "clean-a", "PUT", "/v1/partner/business", { name: "Clean A", storePhotoKey: store });
+        await age(logo, oldCover, abandoned, store);
 
         const result = await clean();
         assert.equal(result.skipped, false);

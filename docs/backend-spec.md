@@ -202,7 +202,7 @@ Rules for the apps:
 
 Rules for the backend:
 
-1. **An image is in use** while the business's `logoKey` or any version's `coverKey` points to it.
+1. **An image is in use** while the business's `logoKey` or `storePhotoKey` or any version's `coverKey` points to it.
    Covers on older versions stay in use, because version history shows them.
 2. **Unused images are deleted.** An upload attached to nothing is kept for 24 hours, so an app can
    upload and then save; after that it's deleted, as is a replaced logo. Apps should upload just
@@ -327,8 +327,8 @@ All routes are versioned under `/v1` and use JSON over HTTPS with UTC ISO 8601 t
 | Method | Route | Purpose |
 | --- | --- | --- |
 | GET | `/v1/partner/business` | The owner's business, or `404` before setup |
-| PUT | `/v1/partner/business` | Create or update name, location, and logo key (upsert on `ownerSubject`) |
-| POST | `/v1/partner/images?kind=logo\|cover` | Upload a logo or cover (the request body is the image), validate type and size, return its key and a short-lived URL |
+| PUT | `/v1/partner/business` | Create or update name, location, `logoKey` and `storePhotoKey` (upsert on `ownerSubject`) |
+| POST | `/v1/partner/images?kind=logo\|cover\|store` | Upload a logo, card cover or store photo (the request body is the image), validate type and size, return its key and a short-lived URL |
 | GET | `/v1/partner/program` | The live version |
 | GET | `/v1/partner/program/versions` | All versions, with usage (Live, Finishing, Retired) and counts |
 | GET | `/v1/partner/program/publish-impact` | `{ keepRules, switchToNew }` |
@@ -444,7 +444,7 @@ routes as built are listed in `services/api/README.md`.
 
 | Table | Key fields |
 | --- | --- |
-| Business | `id` PK, `ownerSubject` UNIQUE, `clientId` UNIQUE, `name`, `location`, `logoKey`, `timeZone`, `currentProgramVersionId` FK |
+| Business | `id` PK, `ownerSubject` UNIQUE, `clientId` UNIQUE, `name`, `location`, `logoKey`, `storePhotoKey`, `timeZone`, `currentProgramVersionId` FK |
 | ProgramVersion | `id` PK, `businessId` FK, `version`, `requiredPunches`, `rewardDescription`, `theme` (JSON per 3.1), `coverKey`, `publishedAt`; UNIQUE(`businessId`, `version`) |
 | Customer | `id` PK, `subject` UNIQUE, `email` (verified, nullable), `createdAt`, `lastSignInAt` |
 | Card | `id` PK, `businessId` FK, `customerId` FK, `programVersionId` FK, `punches`, `status` (`active`, `completed`, `closed`), `archived`, `favorite`, `createdAt`, `completedAt`; at most one `active` card per (`customerId`, `businessId`) |
@@ -453,7 +453,7 @@ routes as built are listed in `services/api/README.md`.
 | Reader | `id` PK, `businessId` FK, credential hash, `revokedAt` |
 | WalletRegistration | Device library ID, push token, pass serial, `cardId` |
 | Notification | `id` PK, `businessId` FK, `kind`, `payload`, `createdAt`, `readAt` |
-| Image | `id` PK, `businessId` FK, `kind` (logo or cover), `storageKey` UNIQUE, `contentType`, `byteSize`, `width`, `height`, `createdAt` |
+| Image | `id` PK, `businessId` FK, `kind` (logo, cover or store), `storageKey` UNIQUE, `contentType`, `byteSize`, `width`, `height`, `createdAt` |
 | Group, GroupMember | Customer groups and their cards |
 
 As built (`services/api/db/migrations`): owners are a `business_owners` table keyed by `subject`

@@ -27,7 +27,7 @@ public static partial class PlacesEndpoints
 
     private const string PlaceFrom = "FROM businesses b JOIN program_versions v ON v.id = b.current_version_id AND v.business_id = b.id";
 
-    private static (BusinessRow Business, VersionRow Version) ReadPlace(NpgsqlDataReader row) => (BusinessRow.Read(row), VersionRow.Read(row, 6));
+    private static (BusinessRow Business, VersionRow Version) ReadPlace(NpgsqlDataReader row) => (BusinessRow.Read(row), VersionRow.Read(row, 7));
 
     /// <summary>A place is its business (the same fields the partner app sees) and its live card (section 3.1).</summary>
     private static async Task<JsonObject> PlaceJson(IImageStore images, (BusinessRow Business, VersionRow Version) place)
