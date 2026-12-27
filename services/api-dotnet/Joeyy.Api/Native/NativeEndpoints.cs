@@ -47,6 +47,10 @@ public static partial class NativeEndpoints
                 requests.Check(ClientIp(context));
                 return await next(invocation);
             }
+            catch (HttpError error) when (error.Code is not null)
+            {
+                return Json.Send(new { error = error.Message, code = error.Code, usedAt = error.UsedAt }, error.Status);
+            }
             catch (HttpError error) { return Json.Error(error.Status, error.Message); }
             catch (BodyError error) { return Json.Error(error.Status, error.Message); }
             catch (Exception)
@@ -150,6 +154,27 @@ public static partial class NativeEndpoints
             return customer.IsPrototype
                 ? Json.Send(new { eventId = result.EventId, card, duplicate = result.Duplicate, verification = new { verified = true, counter = result.Counter } })
                 : Json.Send(new { eventId = result.EventId, card, duplicate = result.Duplicate });
+        });
+
+        // Uses one reward: the customer has its ticket open and scanned the cafe's stand. Its own route, so a backend
+        // without it answers 404 instead of quietly adding a stamp.
+        api.MapPost("/redemptions", async (HttpContext context) =>
+        {
+            var raw = await Json.ReadBody(context.Request);
+            var customer = await store.Authenticate(Authorization(context.Request));
+            var body = Json.ObjectBody(raw);
+            var url = body.StringProperty("url");
+            if (url is null || url.Length > 4096) throw new HttpError(400, "Scan the cafe's stand to use a reward.");
+            var requestId = NativeStore.NormalizeUuid(body.StringProperty("requestId"));
+            var cardId = NativeStore.NormalizeUuid(body.StringProperty("cardId"));
+            var previous = await store.Previous(customer.Id, requestId, url);
+            var verified = previous is null ? await services.Verify(url) : null;
+            var result = await store.Redeem(customer.Id, requestId, cardId, url, verified);
+            // Never hold up the staff screen for Wallet: the worker publishes the pass if this fails.
+            try { await wallet.Publish(cardId); }
+            catch { log.LogWarning("Wallet pass not refreshed after a redemption; the worker will retry."); }
+            var card = (await store.Card(cardId, customer.Id)).Public();
+            return Json.Send(new { eventId = result.EventId, card, redeemedAt = result.RedeemedAt, duplicate = result.Duplicate });
         });
 
         const string registration = "/devices/{device}/registrations/{type}/{serial}";

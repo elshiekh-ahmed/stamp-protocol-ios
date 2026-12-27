@@ -205,6 +205,76 @@ public sealed class NativeApiTests(NativeFixture f) : IClassFixture<NativeFixtur
         Assert.Equal(401, (await f.App.Get("/api/v1/cards", loginToken)).Code);
     }
 
+    private Task<Reply> Use(string token, string cardId, (string Url, string RequestId) tap) =>
+        f.App.Post("/api/v1/redemptions", token, new { url = tap.Url, requestId = tap.RequestId, cardId });
+
+    [Fact]
+    public async Task ScanningTheStandUsesARewardOnceWithoutAddingAStamp()
+    {
+        var uid = await f.NewTag();
+        var a = await f.Account("redeem-a");
+        var other = await f.Account("redeem-b");
+        for (var counter = 1; counter <= 2; counter++) await f.PostTap(a, NativeFixture.Tap(counter, uid));
+        var card = (await f.PostTap(a, NativeFixture.Tap(3, uid))).Json.GetProperty("card");
+        var cardId = card.GetProperty("id").GetString()!;
+        Assert.Equal(1, card.GetProperty("rewardsAvailable").GetInt32());
+
+        // Refused scans change nothing: signed out, someone else's card, bad input, a bad chip, an old scan.
+        Assert.Equal(401, (await Use("bad", cardId, NativeFixture.Tap(4, uid))).Code);
+        Assert.Equal(404, (await Use(other, cardId, NativeFixture.Tap(4, uid))).Code);
+        Assert.Equal(400, (await f.App.Post("/api/v1/redemptions", a, new { url = "https://x.example", requestId = Guid.NewGuid() })).Code);
+        Assert.Equal(422, (await Use(a, cardId, NativeFixture.Tap("invalid", uid))).Code);
+        Assert.Equal(409, (await Use(a, cardId, NativeFixture.Tap(3, uid))).Code);
+
+        // Another cafe's stand: says so, keeps the reward, and leaves that chip's scan unused.
+        var (elsewhere, elsewhereTag) = (Guid.NewGuid(), RandomNumberGenerator.GetHexString(14));
+        await f.Db.Execute("INSERT INTO native_cafes(id,name,target) VALUES($1,'Cloud City Coffee',6)", elsewhere);
+        await f.Db.Execute("INSERT INTO native_tags(uid,cafe_id) VALUES($1,$2)", elsewhereTag, elsewhere);
+        var wrong = await Use(a, cardId, NativeFixture.Tap(1, elsewhereTag));
+        Assert.Equal(409, wrong.Code);
+        Assert.Equal("wrongCafe", wrong.Json.GetProperty("code").GetString());
+        Assert.Contains("Cloud City Coffee", wrong.Json.GetProperty("error").GetString());
+        Assert.Equal(-1, await f.Db.Scalar<int>("SELECT last_counter FROM native_tags WHERE uid=$1", elsewhereTag));
+
+        var tap = NativeFixture.Tap(4, uid);
+        var used = await Use(a, cardId, tap);
+        Assert.True(used.Code == 200, used.Body);
+        Assert.False(used.Json.GetProperty("duplicate").GetBoolean());
+        Assert.Equal(0, used.Json.GetProperty("card").GetProperty("rewardsAvailable").GetInt32());
+        Assert.Equal(0, used.Json.GetProperty("card").GetProperty("stamps").GetInt32());
+        // The pass is redrawn, so Wallet stops offering the drink.
+        var version = await f.Db.Scalar<long>("SELECT version FROM native_cards WHERE id=$1", Guid.Parse(cardId));
+        Assert.Equal(version, await f.Db.Scalar<long>("SELECT version FROM native_wallet_passes WHERE serial=$1", Guid.Parse(cardId)));
+
+        // The reply was lost: the same request gives the same answer, and can't become a stamp.
+        var again = await Use(a, cardId, tap);
+        Assert.True(again.Json.GetProperty("duplicate").GetBoolean());
+        Assert.Equal(used.Json.GetProperty("redeemedAt").GetString(), again.Json.GetProperty("redeemedAt").GetString());
+        Assert.Equal(409, (await f.PostTap(a, tap)).Code);
+
+        var spent = await Use(a, cardId, NativeFixture.Tap(5, uid));
+        Assert.Equal(409, spent.Code);
+        Assert.Equal("alreadyUsed", spent.Json.GetProperty("code").GetString());
+        Assert.Equal(used.Json.GetProperty("redeemedAt").GetString(), spent.Json.GetProperty("usedAt").GetString());
+        // That refused scan is still good for a stamp, which starts the next card.
+        Assert.Equal(1, (await f.PostTap(a, NativeFixture.Tap(5, uid))).Json.GetProperty("card").GetProperty("stamps").GetInt32());
+    }
+
+    [Fact]
+    public async Task TwoPhonesCannotUseTheSameRewardAndPartFullCardsKeepTheirStamps()
+    {
+        var uid = await f.NewTag();
+        var token = await f.Account("redeem-race");
+        for (var counter = 1; counter <= 3; counter++) await f.PostTap(token, NativeFixture.Tap(counter, uid));
+        var cardId = (await f.PostTap(token, NativeFixture.Tap(4, uid))).Json.GetProperty("card").GetProperty("id").GetString()!;
+        var replies = await Task.WhenAll(Use(token, cardId, NativeFixture.Tap(5, uid)), Use(token, cardId, NativeFixture.Tap(6, uid)));
+        Assert.Single(replies, reply => reply.Code == 200);
+        Assert.Single(replies, reply => reply.Code == 409);
+        var card = (await f.App.Get("/api/v1/cards", token)).Json.GetProperty("cards")[0];
+        Assert.Equal(0, card.GetProperty("rewardsAvailable").GetInt32());
+        Assert.Equal(1, card.GetProperty("stamps").GetInt32());
+    }
+
     [Fact]
     public async Task ConcurrentSameAndDifferentRequestIdsAndChipsAreAtomicAcrossIndependentPools()
     {
