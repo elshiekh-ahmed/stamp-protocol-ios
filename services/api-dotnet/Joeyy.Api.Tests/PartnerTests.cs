@@ -84,8 +84,6 @@ public sealed class PartnerTests(PartnerFixture f) : IClassFixture<PartnerFixtur
             Assert.Equal(401, reply.Code);
             JsonAssert.Equal(new { error = "unauthorized", message = "Sign in again." }, reply.Json);
         }
-        // The website's origins get no CORS headers here.
-        Assert.Null((await App.Get("/v1/partner/business", App.PartnerToken("owner-auth"), new() { ["Origin"] = WebFixture.Origin })).Header("Access-Control-Allow-Origin"));
     }
 
     [Fact]

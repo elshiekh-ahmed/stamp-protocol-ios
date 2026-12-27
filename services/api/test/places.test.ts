@@ -115,7 +115,7 @@ describe("places list (no query)", () => {
 });
 
 describe("CORS", () => {
-    test("allows the website's origins with credentials, on /v1/places and /v1/web only", async () => {
+    test("allows the website's origins with credentials, on the routes it calls", async () => {
         const allowed = await ctx.app.inject({ method: "GET", url: "/v1/places", headers: { origin: TEST_WEB_ORIGIN } });
         assert.equal(allowed.headers["access-control-allow-origin"], TEST_WEB_ORIGIN);
         assert.equal(allowed.headers["access-control-allow-credentials"], "true");
@@ -132,7 +132,11 @@ describe("CORS", () => {
         const stranger = await ctx.app.inject({ method: "GET", url: "/v1/places", headers: { origin: "https://evil.example" } });
         assert.equal(stranger.headers["access-control-allow-origin"], undefined);
 
-        const partner = await ctx.app.inject({ method: "GET", url: "/v1/partner/business", headers: { origin: TEST_WEB_ORIGIN } });
-        assert.equal(partner.headers["access-control-allow-origin"], undefined);
+        for (const url of ["/v1/partner/business", "/v1/auth/refresh"]) {
+            const business = await ctx.app.inject({ method: "OPTIONS", url, headers: { origin: TEST_WEB_ORIGIN } });
+            assert.equal(business.statusCode, 204);
+            assert.equal(business.headers["access-control-allow-origin"], TEST_WEB_ORIGIN);
+            assert.equal(business.headers["access-control-allow-headers"], "authorization, content-type");
+        }
     });
 });

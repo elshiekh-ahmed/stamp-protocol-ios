@@ -22,8 +22,8 @@ export async function createApi(): Promise<StampApi> {
 }
 
 /**
- * Where the API is: VITE_API_BASE in prod, or this origin in api mode, where /v1 is passed through to
- * the API (vite.config.ts, deploy/test-api.conf).
+ * Where the API is: VITE_API_BASE on the test and prod sites, or this origin when testing against an API on
+ * this Mac, where the dev server passes /v1 through to it (vite.config.ts).
  */
 export function apiBase() {
   const base = import.meta.env.VITE_API_BASE ?? '';

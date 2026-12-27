@@ -8,9 +8,8 @@ WORKDIR /web
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY . .
-RUN mkdir site.d \
-    && case "$SITE" in \
-      test) npx vite build --mode api && cp deploy/test-api.conf site.d/ ;; \
+RUN case "$SITE" in \
+      test) VITE_API_BASE=https://api-dev.thejoeyy.site npx vite build --mode api ;; \
       prod) VITE_API_BASE=https://api.thejoeyy.site npx vite build --mode prod ;; \
       *) echo "Build with --build-arg SITE=test or SITE=prod." >&2; exit 1 ;; \
     esac \
@@ -19,6 +18,5 @@ RUN mkdir site.d \
 
 FROM nginx:1.27-alpine
 COPY deploy/nginx.conf /etc/nginx/conf.d/default.conf
-COPY --from=build /web/site.d /etc/nginx/site.d
 COPY --from=build /web/dist /usr/share/nginx/html
 EXPOSE 80

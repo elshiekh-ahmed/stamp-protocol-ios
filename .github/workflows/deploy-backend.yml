@@ -53,10 +53,6 @@ jobs:
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
       - run: infra/deploy.sh
-        env:
-          PUBLIC_BASE_URL: ${{ vars.DEV_PUBLIC_BASE_URL }}
-          CUSTOM_DOMAIN: ${{ vars.DEV_CUSTOM_DOMAIN }}
-          CUSTOM_DOMAIN_CERTIFICATE: ${{ vars.DEV_CUSTOM_DOMAIN_CERTIFICATE }}
 
   prod:
     # PROD_DEPLOY_ENABLED is a repository variable, set to true once prod exists (until then v* tags only

@@ -38,6 +38,7 @@ built in. There is no setting that switches one to the other, and mixing them st
 | start the prod API with a test database, address, website, sign-in client or Wallet pass, or the test API with one of prod's | the API refuses to start and names the setting (`EnvironmentGuard.cs`), so Azure keeps the running version |
 | call the prod API from the test site | the API only answers the website in its `WEB_ORIGINS` |
 | put the wrong build on a site | `infra/deploy-web.sh` picks the image by environment, and fails if the live page isn't that site's |
+| deploy a site before its API is ready for it | `infra/deploy-web.sh` refuses, before building anything |
 
 Where each piece stands (checked 2026-12-25):
 
@@ -52,8 +53,11 @@ Where each piece stands (checked 2026-12-25):
 | App that opens from a chip | JOEYY Dev. The live file still lists both apps until the next website deploy | JOEYY. The prod app still claims `try.thejoeyy.site` until prod has an address (`LOYALTY_TAP_LINK_HOST`) |
 | Who deploys | By hand today. `deploy-web.yml` after every merge, once `WEB_DEPLOY_ENABLED` is `true` | `deploy-web.yml` on a `v*` tag or by hand, once `PROD_WEB_DEPLOY_ENABLED` is `true` |
 
-Decided 2026-12-26, not done yet: the test site moves to the test app's API and cards, and testers re-add their Wallet
-card; and each prod cafe gets its own chip-key pair (its own change; the code reads one pair today).
+**The test site is moving** to the test app's API and cards (`https://api-dev.thejoeyy.site`, schema `public`). The code
+is in; the live site keeps its own API copy, as in the table, until the steps in
+[infra/README.md](../infra/README.md#moving-the-test-site-to-joeyy-api) are done. Testers then sign in again, start new
+cards and re-add their Wallet card. Also decided 2026-12-26, not done yet: each prod cafe gets its own
+chip-key pair (its own change; the code reads one pair today).
 
 The app's Tap tab reads the signed-in account's cards from these same website routes (`/v1/customer`), so it depends
 on both gaps above:
