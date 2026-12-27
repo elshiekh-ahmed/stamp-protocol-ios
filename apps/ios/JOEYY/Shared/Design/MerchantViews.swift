@@ -390,46 +390,31 @@ private struct DiscoveryTile: View {
                     caption.foregroundStyle(theme.ink)
                 }
             } else {
-                // The cafe's card as it would look when full.
-                VStack(alignment: .leading, spacing: 0) {
-                    let hasPhoto = branding.coverURL(for: place) != nil
-                    if theme.drawnLook != nil || hasPhoto {
-                        CardNameplate(name: place.name, detail: place.printedLocation, theme: theme, size: 29, onPhoto: hasPhoto)
-                            .padding(16)
-                            .frame(maxWidth: .infinity, minHeight: 230, maxHeight: .infinity, alignment: .topLeading)
-                            .background { CafeArt(place: place, stamps: place.requiredPunches) }
-                    } else {
-                        VStack(alignment: .leading, spacing: 6) {
+                // The business's card with its finished picture and no stamps yet.
+                let hasPhoto = branding.coverURL(for: place) != nil
+                CardFace(place: place, theme: theme, artStamps: place.requiredPunches, hasPhoto: hasPhoto) {
+                    VStack(alignment: .leading, spacing: 9) {
+                        if !theme.namesThePicture(hasPhoto: hasPhoto) {
                             Text(place.name)
-                                .font(.system(.largeTitle, design: theme.fontDesign).weight(.black)).fontDesign(theme.fontDesign)
-                                .tracking(-0.5)
-                            Text(place.printedLocation).font(.system(.subheadline, design: .rounded).weight(.bold))
+                                .font(.system(.title2, design: theme.fontDesign).weight(.black)).fontDesign(theme.fontDesign)
+                                .tracking(-0.3)
                         }
-                        .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(22)
-                        Spacer(minLength: 0)
-                        CutPaper(pattern: CafePattern(placeID: place.id, artwork: theme.artwork), theme: theme,
-                                 level: Double(place.requiredPunches), count: place.requiredPunches)
-                            .frame(height: 140)
+                        if !place.neighborhood.isEmpty {
+                            Text(place.printedLocation).font(.system(.subheadline, design: .rounded).weight(.bold))
+                                .padding(.top, theme.namesThePicture(hasPhoto: hasPhoto) ? 0 : -6)
+                        }
+                        CardSlots(target: place.requiredPunches) { index in
+                            StampSpot(index: index, stamps: 0, target: place.requiredPunches, theme: theme.onCard(hasPhoto: hasPhoto),
+                                      onPhoto: hasPhoto, isPunched: true)
+                        }
+                        Text("Collect \(place.requiredPunches) stamps for \(place.rewardDescription.withArticle)")
+                            .font(.system(.callout, design: .rounded).weight(.heavy))
                     }
-                    Text("Collect \(place.requiredPunches) stamps for \(place.rewardDescription.asFreeReward.lowercasedFirst)")
-                        .font(.system(.headline, design: .rounded).weight(.heavy))
-                        .foregroundStyle(theme.panelInk)
-                        .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(20)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background { theme.panel.overlay { PaperGrain() } }
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
                 }
-                .foregroundStyle(PaperCard.ink)
-                .fontDesign(.rounded)
-                .frame(maxWidth: .infinity, minHeight: 340, alignment: .topLeading)
-                .background { theme.tint.overlay { PaperGrain() } }
             }
         }
-        .background(theme.paper)
-        .cutCard(cornerRadius: PaperCard.cornerRadius)
         .overlay(alignment: .topTrailing) {
             if isAdded {
                 Image(systemName: "checkmark")

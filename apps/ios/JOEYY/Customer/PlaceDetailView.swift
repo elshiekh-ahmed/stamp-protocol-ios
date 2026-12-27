@@ -97,7 +97,7 @@ struct PlaceDetailView: View {
             .frame(maxWidth: .infinity)
         }
         // The whole page on a pale sheet of the cafe's colour; plain dark paper at night.
-        .background { (colorScheme == .dark ? Color.paper : theme.tint).overlay { PaperGrain(strength: 0.6) }.ignoresSafeArea() }
+        .background { page.overlay { PaperGrain(strength: 0.6) }.ignoresSafeArea() }
         .appNavigationTitle("")
         .tint(theme.ink)
         .toolbarBackground(.hidden, for: .navigationBar)
@@ -206,25 +206,20 @@ struct PlaceDetailView: View {
             .accessibilityIdentifier("detail.tapToStamp")
     }
 
-    /// The cafe's name, its cut paper growing with every stamp, and the card itself.
+    /// The business's colour and stamp across the top, its name, and the same card as on Home.
     private var posterHero: some View {
         VStack(alignment: .leading, spacing: 18) {
-            if theme.drawnLook == .bigName && branding.coverURL(for: place) == nil {
-                // The name is the picture.
-                CardNameplate(name: place.name, detail: place.printedLocation, theme: theme, size: 29)
-                    .accessibilityElement(children: .combine)
-                    .accessibilityAddTraits(.isHeader)
-                    .accessibilityIdentifier("detail.cover")
-                    .padding(16)
-                    .frame(maxWidth: .infinity, minHeight: 200, alignment: .topLeading)
-                    .background { CafeArt(place: place, stamps: stamps) }
-                    .cutCard(cornerRadius: PaperCard.cornerRadius)
-                    .cardShadow()
-            } else {
-                VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .top, spacing: 14) {
+                Circle().fill(theme.deep)
+                    .overlay { StampedPunch(shape: theme.punchShape, color: theme.solid, crease: theme.deep).padding(17) }
+                    .overlay { Circle().strokeBorder(page, lineWidth: 4) }
+                    .frame(width: 72, height: 72)
+                    .padding(.top, -34)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 4) {
                     Text(place.name)
-                        .font(.system(.largeTitle, design: theme.fontDesign).weight(.black)).fontDesign(theme.fontDesign)
-                        .tracking(-0.5)
+                        .font(.system(.title, design: theme.fontDesign).weight(.black)).fontDesign(theme.fontDesign)
+                        .tracking(-0.4)
                         .accessibilityAddTraits(.isHeader)
                         .accessibilityIdentifier("detail.cover")
                     if !place.neighborhood.isEmpty {
@@ -233,15 +228,33 @@ struct PlaceDetailView: View {
                 }
                 .foregroundStyle(theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
-                // The layers go up with the stamps, so a card that isn't added yet shows the finished picture.
-                CafeArt(place: place, stamps: membership == nil ? place.requiredPunches : stamps)
-                    .frame(height: 170)
-                    .cutCard(cornerRadius: PaperCard.cornerRadius)
-                    .cardShadow()
             }
-            PunchCard(place: place, stamps: stamps, stampDates: membership?.currentStampDates ?? [], showsArt: false)
+            .padding(.top, 40)
+            .background(alignment: .top) { banner }
+            PunchCard(place: place, stamps: stamps, showsFinishedArt: membership == nil)
+                .frame(maxWidth: 420)
+                .frame(maxWidth: .infinity)
                 .zIndex(1)
         }
+    }
+
+    private var page: Color { colorScheme == .dark ? .paper : theme.tint }
+
+    /// Runs past the top and sides of the page, so it also fills the space behind the clock and when pulled down.
+    private var banner: some View {
+        theme.solid
+            .overlay(alignment: .bottomTrailing) {
+                StampedPunch(shape: theme.punchShape, color: theme.solid.mix(with: theme.deep, by: 0.22, in: .device), crease: theme.solid)
+                    .frame(width: 150, height: 150)
+                    .rotationEffect(.degrees(-14))
+                    .offset(x: -880, y: 24)
+            }
+            .overlay { PaperGrain() }
+            .frame(width: 2_000, height: 1_000)
+            .clipped()
+            .frame(height: 30, alignment: .bottom)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 
     private var loyaltySection: some View {

@@ -20,6 +20,7 @@
 		2D45F8424D8CCECFD50388AA /* BusinessStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3DC48D95FEA601BC5E99F56C /* BusinessStoreTests.swift */; };
 		2DCB80BA9FFC6267F16909E7 /* AccountStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BB5CEDED3318CE2E8189A4D /* AccountStore.swift */; };
 		304C53A4779A632F9F60DBAC /* BusinessRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4FC632DE07E2DE93869CA1D /* BusinessRootView.swift */; };
+		3C13FE2170BC3A2BA91AAFAD /* CardFace.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC93030885F50FF681524611 /* CardFace.swift */; };
 		3FF869BF4F5FB03A9606F1B5 /* BusinessDesign.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59817FF27498568DE38FB088 /* BusinessDesign.swift */; };
 		400EEA171BEE8CD543C31D93 /* MerchantFlowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3501F521490463DFB75EAE92 /* MerchantFlowTests.swift */; };
 		4407D0994DAF4F90DC6182D3 /* PlaceDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 27A1FB2726D36148B684BC9C /* PlaceDetailView.swift */; };
@@ -164,6 +165,7 @@
 		D0844CFB32AFA74E3F34772A /* App.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = App.xcconfig; sourceTree = "<group>"; };
 		D607CBBFECE7368253527109 /* JOEYY.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = JOEYY.entitlements; sourceTree = "<group>"; };
 		DA21E877CF7CB13A3B28A460 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		DC93030885F50FF681524611 /* CardFace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardFace.swift; sourceTree = "<group>"; };
 		DD5BD3BDD970491A6AD189E4 /* MerchantImageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MerchantImageTests.swift; sourceTree = "<group>"; };
 		DDB2F6DEF26898A14FCC1E40 /* MotionLab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MotionLab.swift; sourceTree = "<group>"; };
 		DED8EDC75CB917C7DD34DE44 /* NoremaLogo.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = NoremaLogo.png; sourceTree = "<group>"; };
@@ -283,6 +285,7 @@
 		9154A8929CD633E62867F2C5 /* Design */ = {
 			isa = PBXGroup;
 			children = (
+				DC93030885F50FF681524611 /* CardFace.swift */,
 				73EEED3453CFA29F08F38DB7 /* CardLook.swift */,
 				4C274B3E2032A6673BFF2484 /* Design.swift */,
 				8A34DB52048849CC8F6F6B3A /* MerchantBranding.swift */,
@@ -487,6 +490,7 @@
 				551A21DC77DE54E9E3082C95 /* BusinessSampleData.swift in Sources */,
 				C2A5E98F19784BF828269904 /* BusinessSettingsView.swift in Sources */,
 				66D27670384C30480FCB741A /* CardAlbum.swift in Sources */,
+				3C13FE2170BC3A2BA91AAFAD /* CardFace.swift in Sources */,
 				EAA21767AB0E5D9945320266 /* CardLook.swift in Sources */,
 				4438339A27D4F492E83B3647 /* CardRouter.swift in Sources */,
 				B4F8C8B140322740C923495F /* CardsView.swift in Sources */,

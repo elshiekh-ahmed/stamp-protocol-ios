@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// A cafe's loyalty card as cut coloured card: its name, one piece of cut paper for every stamp in the cafe's own
-/// shape, and a deep strip with the stamped beans. In lists it's a plain bar of the cafe's colour.
+/// A business's loyalty card: the full card on Home (see CardFace), or a plain bar of its colour in lists.
 struct PaperCard: View {
     /// `row` is the short bar in a list, `poster` the tall card at the top of Home.
     enum Style { case row, poster }
@@ -37,45 +36,16 @@ struct PaperCard: View {
     }
 
     private var poster: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if theme.drawnLook != nil || hasPhoto {
-                CardNameplate(name: place.name, detail: place.printedLocation, theme: theme, size: 29, onPhoto: hasPhoto)
-                    .padding(16)
-                    .frame(maxWidth: .infinity, minHeight: 230, maxHeight: .infinity, alignment: .topLeading)
-                    .background { CafeArt(place: place, stamps: stamps, theme: themeOverride, cover: coverOverride) }
-            } else {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(place.name)
-                        .font(.system(size: 34, weight: .black, design: theme.fontDesign)).fontDesign(theme.fontDesign)
-                        .tracking(-0.5)
-                    if !place.neighborhood.isEmpty {
-                        Text(place.printedLocation).font(.system(.subheadline, design: .rounded).weight(.bold))
-                    }
+        let inks = theme.onCard(hasPhoto: hasPhoto)
+        return CardFace(place: place, theme: theme, artStamps: stamps, hasPhoto: hasPhoto,
+                        themeOverride: themeOverride, coverOverride: coverOverride) {
+            CardWords(name: place.name, theme: theme, stamps: stamps, target: place.requiredPunches,
+                      status: place.cardStatus(stamps: stamps), hasPhoto: hasPhoto) {
+                CardSlots(target: place.requiredPunches) { index in
+                    StampSpot(index: index, stamps: stamps, target: place.requiredPunches, theme: inks, onPhoto: hasPhoto, isPunched: true)
                 }
-                .multilineTextAlignment(.leading)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 22)
-                .padding(.top, 24)
-                Spacer(minLength: 14)
-                CafeArt(place: place, stamps: stamps, theme: themeOverride, cover: coverOverride).frame(height: 132)
             }
-            VStack(alignment: .leading, spacing: 12) {
-                BeanRow(stamps: stamps, target: place.requiredPunches, theme: theme)
-                Text(place.cardStatus(stamps: stamps))
-                    .font(.system(.headline, design: .rounded).weight(.heavy))
-                    .foregroundStyle(theme.panelInk)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(.horizontal, 20)
-            .padding(.top, 16)
-            .padding(.bottom, 19)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background { theme.panel.overlay { PaperGrain() }.shadow(color: .black.opacity(0.4), radius: 1.5, y: -1) }
         }
-        .frame(maxWidth: .infinity, minHeight: 366, alignment: .topLeading)
-        .background { theme.tint.overlay { PaperGrain() } }
-        .cutCard(cornerRadius: Self.cornerRadius)
     }
 
     private var row: some View {
@@ -109,15 +79,8 @@ struct PaperCard: View {
 }
 
 extension Place {
-    /// What a card says under its beans: how many are left, or that the reward is ready.
-    func cardStatus(stamps: Int) -> String {
-        let isFree = rewardDescription.asFreeReward != rewardDescription
-        // The stamp beside it already says "FREE", and a short line keeps every card the same height.
-        if stamps >= requiredPunches {
-            return isFree ? "Your \(rewardDescription.lowercasedFirst) is ready" : "Your reward is ready"
-        }
-        return "\(requiredPunches - stamps) more to \(isFree ? "a free \(rewardDescription.lowercasedFirst)" : rewardDescription)"
-    }
+    /// What a card says under its stamps: how many are left, or that the reward is ready.
+    func cardStatus(stamps: Int) -> String { rewardDescription.rewardProgress(left: requiredPunches - stamps) }
 
     /// "Seattle / Pike St" the way it's printed on a card: "Pike St, Seattle".
     var printedLocation: String {
@@ -182,6 +145,8 @@ struct CafeArt: View {
     var cover: UIImage? = nil
     @Environment(MerchantBrandingStore.self) private var branding
     @Environment(\.reduceCardMotion) private var reduceMotion
+    /// Layers a new card starts with, so its picture is never empty.
+    private static let firstLayers = 4
 
     var body: some View {
         if let cover {
@@ -194,7 +159,7 @@ struct CafeArt: View {
         } else {
             let theme = theme ?? branding.theme(for: place)
             CutPaper(pattern: CafePattern(placeID: place.id, artwork: theme.artwork), theme: theme,
-                     level: Double(stamps), count: place.requiredPunches)
+                     level: Double(stamps + Self.firstLayers), count: place.requiredPunches + Self.firstLayers)
                 // A new stamp slides its own piece of paper up into place.
                 .animation(reduceMotion || !theme.allowsMotion ? nil : .spring(response: 0.6, dampingFraction: 0.72), value: stamps)
         }
@@ -307,40 +272,16 @@ struct CutPaper: View, @MainActor Animatable {
 
 // MARK: - Stamps
 
-/// One row of stamps on a card's deep strip.
-struct BeanRow: View {
-    let stamps: Int
-    let target: Int
-    let theme: MerchantTheme
-    @Environment(\.dynamicTypeSize) private var typeSize
-
-    var body: some View {
-        if typeSize.isAccessibilitySize {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 5), spacing: 8) { spots }
-        } else {
-            HStack(spacing: 0) {
-                ForEach(0..<target, id: \.self) { index in
-                    spot(index)
-                    if index < target - 1 { Spacer(minLength: 1) }
-                }
-            }
-            .frame(height: target > 9 ? 25 : 31)
-        }
-    }
-
-    private var spots: some View { ForEach(0..<target, id: \.self) { spot($0) } }
-
-    private func spot(_ index: Int) -> some View {
-        StampSpot(index: index, stamps: stamps, target: target, theme: theme).frame(maxWidth: 31, maxHeight: 31)
-    }
-}
-
 /// One place on the card: an empty circle pressed into it, a hand-stamped punch in the business's shape, or the reward at the end.
 struct StampSpot: View {
     let index: Int
     let stamps: Int
     let target: Int
     let theme: MerchantTheme
+    /// A photo shows through the empty places.
+    var onPhoto = false
+    /// On a full card, stamps are holes through it and empty places are numbered. Smaller cards print them.
+    var isPunched = false
 
     /// The light teal of the reward on a cafe's deep colour. Teal always means something you've earned.
     static let free = Color(hex: 0x8FE8D6)
@@ -359,10 +300,19 @@ struct StampSpot: View {
                         .font(.system(size: side * 0.4, weight: .bold))
                         .foregroundStyle(ready ? (dark ? theme.deep : .white) : theme.rewardInk)
                 } else if index < stamps {
-                    StampedPunch(shape: theme.punchShape, color: theme.stampInk, crease: theme.panel)
-                        .rotationEffect(theme.punchShape.tilt(index))
+                    Group {
+                        if isPunched {
+                            PunchedHole(shape: theme.punchShape, color: theme.holeColor)
+                        } else {
+                            StampedPunch(shape: theme.punchShape, color: theme.stampInk, crease: theme.panel)
+                        }
+                    }
+                    .rotationEffect(theme.punchShape.tilt(index))
                 } else {
-                    pressed(theme.stampRim, side: side)
+                    pressed(onPhoto ? .white.opacity(0.72) : theme.stampRim, side: side)
+                    if isPunched {
+                        Text("\(index + 1)").font(.system(size: side * 0.3, weight: .heavy, design: .rounded)).foregroundStyle(theme.panelInk)
+                    }
                 }
             }
             .frame(width: side, height: side)
@@ -374,7 +324,7 @@ struct StampSpot: View {
 
     private func pressed(_ rim: Color, side: CGFloat) -> some View {
         Circle()
-            .fill(theme.panel.shadow(.inner(color: .black.opacity(theme.cardMood == .dark ? 0.5 : 0.2), radius: side * 0.05, y: side * 0.04)))
+            .fill((onPhoto ? Color.black.opacity(0.2) : theme.panel).shadow(.inner(color: .black.opacity(theme.cardMood == .dark ? 0.5 : 0.2), radius: side * 0.05, y: side * 0.04)))
             .overlay { Circle().strokeBorder(rim, lineWidth: max(1.3, side * 0.035)) }
     }
 }

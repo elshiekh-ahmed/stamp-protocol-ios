@@ -262,6 +262,20 @@ extension String {
         let isOffer = contains("%") || contains("$") || lowered.contains(" off") || lowered.contains("free")
         return isOffer ? self : "Free \(lowercasedFirst)"
     }
+
+    /// What's given for free, whether the business typed "Espresso" or "Free espresso". Nil for offers such as "10% off".
+    private var freeItem: String? {
+        lowercased().hasPrefix("free ") ? String(dropFirst(5)) : asFreeReward != self ? self : nil
+    }
+
+    /// The reward in a sentence: "a free espresso", or the offer as it is.
+    var withArticle: String { freeItem.map { "a free \($0.lowercasedFirst)" } ?? self }
+
+    /// "3 more to a free espresso", or that it's ready.
+    func rewardProgress(left: Int) -> String {
+        if left <= 0 { return freeItem.map { "Your free \($0.lowercasedFirst) is ready" } ?? "Your reward is ready" }
+        return "\(left) more to \(withArticle)"
+    }
 }
 
 struct Redemption: Identifiable, Hashable {

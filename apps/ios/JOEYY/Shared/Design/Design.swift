@@ -532,10 +532,8 @@ extension CardStyle {
     var ink: Color { MerchantTheme.sample(for: self).ink }
 }
 
-/// A cafe's reward card, styled as a cream paper ticket: the cafe's artwork band, "REWARD CARD" with the reward and
-/// "5 of 8", coffee-bean stamps with the date each was added, dashed empty slots, a FREE slot in the reward colour,
-/// ticket notches with a tear line, and "Stamp 8 is on us". The cafe's colour shows in the artwork and the beans.
-/// When a stamp lands it plays the punch moment (PunchMotion.swift); a full card celebrates.
+/// A business's card on its own page, in the card maker and in Memories: the full card (see CardFace) with stamps that
+/// play the punch moment (PunchMotion.swift) when they land, and a full card celebrates. `compact` is a small printed one.
 struct PunchCard: View {
     let place: Place
     let stamps: Int
@@ -547,19 +545,13 @@ struct PunchCard: View {
     var coverOverride: UIImage? = nil
     var target: Int? = nil
     var rewardIdentifier = ""
-    /// When each stamp was added (Membership.currentStampDates), shown under the beans.
-    var stampDates: [Date] = []
-    /// Off on the cafe's own page, where the art is already above the card.
-    var showsArt = true
-    /// Shown as "No.02" on the artwork band.
-    var cardNumber: Int? = nil
+    /// Shows the finished picture on a card that hasn't been added yet.
+    var showsFinishedArt = false
     @Environment(\.reduceCardMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
-    @Environment(\.colorScheme) private var colorScheme
     @Environment(MerchantBrandingStore.self) private var branding
     /// The punch card owns the stamp and full-card vibrations (one owner per moment).
     @Environment(HapticsService.self) private var haptics: HapticsService?
-    @ScaledMetric(relativeTo: .body) private var diameter: CGFloat = 56
     /// The slot just punched, and counters that replay the punch, the thunk and the full-card party.
     @State private var punched: Int?
     @State private var punchTrigger = 0
@@ -569,38 +561,12 @@ struct PunchCard: View {
     private var theme: MerchantTheme { themeOverride ?? branding.theme(for: place) }
     private var allowsMotion: Bool { !reduceMotion && theme.allowsMotion }
     private var requiredPunches: Int { target ?? place.requiredPunches }
-    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 18) }
-    private var slotSize: CGFloat { compact ? 26 : min(diameter, columns > 4 ? 52 : 60) }
-    /// Small print on the card (slot numbers, dates).
-    private var smallInk: Color { theme.cardMood == .dark ? .white.opacity(0.88) : theme.panelInk }
+    private var hasPhoto: Bool { coverOverride != nil || (themeOverride == nil && branding.coverURL(for: place) != nil) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if !compact && showsArt { artworkBand }
-            VStack(alignment: .leading, spacing: compact ? 12 : 16) {
-                if compact {
-                    Text(title ?? place.name)
-                        .font(.system(.headline, design: theme.fontDesign)).fontDesign(theme.fontDesign)
-                }
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .lastTextBaseline, spacing: 12) {
-                        heading
-                        Spacer(minLength: 0)
-                        count
-                    }
-                    VStack(alignment: .leading, spacing: 8) { heading; count }
-                }
-                slots
-            }
-            .padding(.horizontal, compact ? 16 : 20)
-            .padding(.top, compact ? 16 : 16)
-            .padding(.bottom, compact ? 16 : 18)
+        Group {
+            if compact { small } else { full }
         }
-        .foregroundStyle(theme.panelInk)
-        .environment(\.colorScheme, .light)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background { theme.panel.overlay { PaperGrain() } }
-        .cutCard(cornerRadius: 18)
         .shadow(color: .black.opacity(0.22), radius: 5, y: 4)
         .overlay(alignment: .topTrailing) {
             if celebrating {
@@ -664,75 +630,74 @@ struct PunchCard: View {
 
     // MARK: Parts
 
-    private var artworkBand: some View {
-        CafeArt(place: place, stamps: stamps, theme: themeOverride, cover: coverOverride)
-        .frame(height: 118)
-        .frame(maxWidth: .infinity)
-        .overlay(alignment: .topLeading) {
-            // Customers see the name above the card; the card maker shows it here, on the picture it has to work with.
-            if themeOverride != nil {
-                CardNameplate(name: place.name, theme: theme, onPhoto: coverOverride != nil).padding(14)
-            }
-        }
-        .overlay(alignment: .topTrailing) {
-            if let cardNumber {
-                Text(String(format: "No.%02d", cardNumber))
-                    .font(.system(.caption, design: .rounded).weight(.black)).fontDesign(.rounded)
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 4)
-                    .overlay { Capsule().strokeBorder(.white, lineWidth: 1.5) }
-                    .padding(10)
-                    .accessibilityLabel("Card \(cardNumber)")
+    private var full: some View {
+        CardFace(place: place, theme: theme, artStamps: showsFinishedArt ? requiredPunches : stamps, hasPhoto: hasPhoto,
+                 themeOverride: themeOverride, coverOverride: coverOverride) {
+            // Customers already see the name above the card.
+            CardWords(name: place.name, theme: theme, stamps: stamps, target: requiredPunches, status: status,
+                      statusIdentifier: rewardIdentifier, hidesName: themeOverride == nil, hasPhoto: hasPhoto) {
+                progress(CardSlots(target: requiredPunches) { slot($0) })
             }
         }
     }
 
-    private var heading: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(compact ? (reward ?? place.rewardDescription) : status)
-                .font(.system(compact ? .subheadline : .headline, design: .rounded).weight(.heavy))
-                .fontDesign(.rounded)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityIdentifier(rewardIdentifier)
+    private var small: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(title ?? place.name)
+                .font(.system(.headline, design: theme.fontDesign)).fontDesign(theme.fontDesign)
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .lastTextBaseline, spacing: 12) {
+                    smallReward
+                    Spacer(minLength: 0)
+                    count
+                }
+                VStack(alignment: .leading, spacing: 8) { smallReward; count }
+            }
+            progress(
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4),
+                                         count: typeSize.isAccessibilitySize ? 3 : min(requiredPunches, 6)), spacing: 10) {
+                    ForEach(0..<requiredPunches, id: \.self) { index in
+                        StampSpot(index: index, stamps: stamps, target: requiredPunches, theme: theme).frame(width: 26, height: 26)
+                    }
+                }
+            )
         }
+        .padding(16)
+        .foregroundStyle(theme.panelInk)
+        .environment(\.colorScheme, .light)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background { theme.panel.overlay { PaperGrain() } }
+        .cutCard(cornerRadius: 18)
+    }
+
+    private var smallReward: some View {
+        Text(reward ?? place.rewardDescription)
+            .font(.system(.subheadline, design: .rounded).weight(.heavy)).fontDesign(.rounded)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityIdentifier(rewardIdentifier)
     }
 
     private var count: some View {
-        HStack(alignment: .lastTextBaseline, spacing: 3) {
-            Text("\(stamps)")
-                .font(.system(compact ? .title3 : .title2, design: .rounded).weight(.black)).fontDesign(.rounded)
-                .contentTransition(.numericText(value: Double(stamps)))
-                .animation(.snappy, value: stamps)
-            Text("of \(requiredPunches)")
-                .font(.system(.subheadline, design: .rounded).weight(.bold)).fontDesign(.rounded)
-        }
-        .monospacedDigit()
-        .fixedSize()
-        .accessibilityHidden(true)
+        Text("\(stamps) of \(requiredPunches)")
+            .font(.system(.subheadline, design: .rounded).weight(.black)).fontDesign(.rounded)
+            .monospacedDigit()
+            .fixedSize()
+            .accessibilityHidden(true)
     }
 
-    private var slots: some View {
-        LazyVGrid(
-            columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: columns),
-            spacing: compact ? 10 : 14
-        ) {
-            ForEach(0..<requiredPunches, id: \.self) { index in
-                slot(index)
-            }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(stamps) of \(requiredPunches) stamps")
-        .accessibilityValue(stamps == requiredPunches ? "Complete" : "Collecting")
-        .accessibilityIdentifier("card.progress")
+    private func progress(_ slots: some View) -> some View {
+        slots
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(stamps) of \(requiredPunches) stamps")
+            .accessibilityValue(stamps == requiredPunches ? "Complete" : "Collecting")
+            .accessibilityIdentifier("card.progress")
     }
 
     private func slot(_ index: Int) -> some View {
-        let animatePunch = allowsMotion && !compact && index == punched
-        return VStack(spacing: 4) {
-            StampSpot(index: index, stamps: stamps, target: requiredPunches, theme: theme)
-            .frame(width: slotSize, height: slotSize)
-            // The bean is inked just as the punch lands: it pops in, overshoots a little and settles.
+        let animatePunch = allowsMotion && index == punched
+        return StampSpot(index: index, stamps: stamps, target: requiredPunches, theme: theme.onCard(hasPhoto: hasPhoto),
+                         onPhoto: hasPhoto, isPunched: true)
+            // The hole appears just as the punch lands: it pops in, overshoots a little and settles.
             .keyframeAnimator(initialValue: 1.0, trigger: punchTrigger) { slot, scale in
                 slot.scaleEffect(animatePunch ? scale : 1)
             } keyframes: { _ in
@@ -744,7 +709,7 @@ struct PunchCard: View {
             .overlay {
                 // Always in place (just invisible), so the animators already exist when the trigger
                 // changes; one created at that moment would never see the change and stay still.
-                if allowsMotion && !compact {
+                if allowsMotion {
                     PunchBurst(trigger: punchTrigger, paper: theme.solid, ink: theme.solid)
                         .opacity(animatePunch ? 1 : 0)
                     PunchTool(ink: theme.solid)
@@ -761,40 +726,14 @@ struct PunchCard: View {
                         .allowsHitTesting(false)
                 }
             }
-            if !compact && !typeSize.isAccessibilitySize {
-                Text(dateLabel(index))
-                    .font(.system(size: 13, weight: .bold, design: .rounded)).fontDesign(.rounded)
-                    .foregroundStyle(index == requiredPunches - 1 ? theme.rewardInk : smallInk)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-            }
-        }
-        .zIndex(animatePunch ? 1 : 0)
-        .accessibilityHidden(true)
+            .zIndex(animatePunch ? 1 : 0)
+            .accessibilityHidden(true)
     }
 
     // MARK: Helpers
 
-    /// "3 more to a free espresso", or that it's ready. Uses the reward and target of a card being previewed.
-    private var status: String {
-        let title = reward ?? place.rewardDescription
-        let isFree = title.asFreeReward != title
-        let left = requiredPunches - stamps
-        if left <= 0 { return isFree ? "Your free \(title.lowercasedFirst) is ready" : "Your reward is ready" }
-        return "\(left) more to \(isFree ? "a free \(title.lowercasedFirst)" : title)"
-    }
-
-    private func dateLabel(_ index: Int) -> String {
-        if index == requiredPunches - 1 { return "Free" }
-        guard index < stamps else { return "\(index + 1)" }
-        return index < stampDates.count ? stampDates[index].formatted(.dateTime.month(.abbreviated).day()) : " "
-    }
-
-    private var columns: Int {
-        if typeSize.isAccessibilitySize { return 3 }
-        if compact { return min(requiredPunches, 6) }
-        return requiredPunches <= 6 ? 3 : (requiredPunches + 1) / 2
-    }
+    /// Uses the reward and target of a card being previewed.
+    private var status: String { (reward ?? place.rewardDescription).rewardProgress(left: requiredPunches - stamps) }
 }
 
 /// A card shape with rounded corners and, optionally, a ticket notch on each side above the footer.

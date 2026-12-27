@@ -217,12 +217,6 @@ final class MerchantFlowTests: XCTestCase {
             app.buttons[mood].tap()
             capture("Maker - \(mood)", app: app)
         }
-        app.buttons["On Home"].tap()
-        for look in ["bigName", "checks", "slopes"] {
-            app.buttons["card.tab.look"].tap()
-            app.buttons["card.look.\(look)"].tap()
-            capture("Maker - home \(look)", app: app)
-        }
         app.buttons["card.addStamp"].tap()
         app.buttons["card.tab.reward"].tap()
         app.textFields["card.reward"].tap()

@@ -52,13 +52,19 @@ Playful but clean: cut coloured card, not cartoons and not flat pastel (`PaperCa
 
 - **A shape for each cafe** (`CafePattern`): tracks, puffs, stones, hills, books, peaks. Every stamp adds one piece of
   cut paper, deepest colour at the bottom, with a small shadow on the piece behind. Never the same wave for everyone.
+- **One card, the same everywhere** (`CardFace.swift`, approved 2026-12-27): four wide by five tall on Home, opened, in
+  Search and in the card maker. A business's photo fills the whole card and stamps are holes punched through it;
+  without a photo, one of eight looks fills the top over a deep lower half. The name sits low on the picture in white
+  over a soft shade, never in a label box. The opened page leads with the business's colour, stamp and name; a store
+  photo and logo will go there.
 - **Three tones of one colour:** `tint` behind, `solid`, and `deep` for the strip with the stamps and white text.
 - **No yellow, mustard or yellowish cream** in our own palettes, and no storefronts, skies, suns or clouds with faces.
 - **Grain stays quiet** (`PaperGrain`): full strength on cards, about half on page backgrounds. Turn it down if it looks
   speckled or woody.
 - **All cards are plain bars** of the cafe's colour with a big count: no pattern, all the same height.
 - **A punch for each business** (`PunchShape`, `MerchantTheme.punchShape`): ten ready-made shapes (bean, book, bread…)
-  picked in the card designer, never uploads. Draw stamps with `StampedPunch`; never hard-code a bean. A real
+  picked in the card designer, never uploads. Draw stamps with
+  `StampSpot` or `StampedPunch`; never hard-code a bean. A real
   place's shape comes from the server with its card, and its Wallet pass draws the same one.
 - **You** leads with a stack of straight paper sheets, one per place (no cut edges). Customers can't pick an accent colour.
 - **Mint and teal only mean something earned.** The last spot on every card is the free drink's cup.
