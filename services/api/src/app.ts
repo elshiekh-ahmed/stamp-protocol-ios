@@ -24,7 +24,7 @@ export interface AppOptions {
     logger?: FastifyServerOptions["logger"];
     /** Verifies stand tap links (TAG_MODE). Left out, no tap verifies: production can't fall back to dev links. */
     tags?: TagVerifier;
-    /** Website origins allowed to call /v1/web and /v1/places with credentials (WEB_ORIGINS). */
+    /** Website origins allowed to call CORS_PREFIXES with credentials (WEB_ORIGINS). */
     webOrigins?: string[];
     /** The web cookie's Secure flag. Off only with AUTH_MODE=dev, on plain http://localhost. */
     secureCookie?: boolean;

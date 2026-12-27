@@ -109,7 +109,7 @@ To make that permanent, set `apiImageName = 'joeyy-api'` in `dev.bicepparam` and
   [ -n "$value" ] && az keyvault secret set --vault-name joeyy-dev-kv-q6nfbh -n sign-in-pepper --value="$value" -o none
   unset value
   ```
-- **Wallet passes remember the server address they were created with.** If the address changes later (for example, to a custom domain), set `PUBLIC_BASE_URL` and re-add the passes.
+- **Wallet passes remember the server address they were created with.** If the address changes later, follow "Permanent addresses" below and re-add the passes.
 - **Logs**: `az containerapp logs show -g joeyy-dev-rg -n joeyy-api --container api --tail 50`
 - **Cost**: one always-on, small app (0.75 vCPU) plus a Basic registry. The app stays on because the Wallet update worker must keep running. Key Vault and logs cost only a few cents at this scale. Prod adds about $35-80 a month (its own app, a B1ms PostgreSQL server, logs and storage).
 - **Rate limits** count the phone's address: `TRUST_PROXY=1` makes the api read the address Azure's front door adds
@@ -154,6 +154,9 @@ To go back, put the image from before the move back (`IMAGE_TAG=084becc6845c REG
 infra/deploy-web.sh`), then remove only the `webOrigin` line and deploy the backend again. Leave the address lines and
 `TESTFLIGHT_DEV_SERVICE_URL`: Wallet passes and app builds made since the move use that address. Keep the `api`
 container in `joeyy-web-test` until you no longer need this: the older image uses it.
+
+Once going back is no longer needed, remove that `api` container and drop schema `web_test`. Until then it still holds
+testers' old emails and visits, which deleting an account on the site no longer reaches.
 
 Unlike the old copy, `joeyy-api` runs live sign-in and only real chips (`TAG_MODE=sun`): made-up `?picc=<tag>.<number>`
 links don't stamp, and a new chip must be allocated to a cafe in the database before its owner can link it.

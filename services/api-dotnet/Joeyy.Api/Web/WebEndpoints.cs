@@ -41,7 +41,8 @@ public static partial class WebEndpoints
 
     /// <summary>
     /// CORS (docs/web-connect.md, decision 3) for the routes the website calls: only the listed origins, with credentials.
-    /// The diner's pages use /v1/web and /v1/places, the business pages /v1/auth and /v1/partner (with a bearer token). Other origins get no CORS headers, so browsers refuse to show them the response.
+    /// The diner's pages use /v1/web and /v1/places, the business pages /v1/auth and /v1/partner (with a bearer token).
+    /// Other origins get no CORS headers, so browsers refuse to show them the response.
     /// Preflights are answered here. With the website's routes off, no origin is listed.
     /// </summary>
     public static void UseWebCors(this WebApplication app, string[] origins) => app.Use(async (context, next) =>
