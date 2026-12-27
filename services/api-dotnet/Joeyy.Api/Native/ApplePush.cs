@@ -30,8 +30,6 @@ public sealed class ApplePush : IDisposable
         {
             BaseAddress = endpoint ?? new Uri("https://api.push.apple.com"),
             Timeout = TimeSpan.FromSeconds(10),
-            DefaultRequestVersion = HttpVersion.Version20,
-            DefaultVersionPolicy = HttpVersionPolicy.RequestVersionExact,
         }, LazyThreadSafetyMode.PublicationOnly); // a failed creation is retried on the next push, not cached
     }
 
@@ -40,6 +38,9 @@ public sealed class ApplePush : IDisposable
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, $"/3/device/{pushToken}")
         {
+            // APNs only speaks HTTP/2. HttpClient's default version doesn't apply to a request made by hand.
+            Version = HttpVersion.Version20,
+            VersionPolicy = HttpVersionPolicy.RequestVersionExact,
             Content = new ByteArrayContent("{}"u8.ToArray()),
         };
         request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
@@ -48,7 +49,7 @@ public sealed class ApplePush : IDisposable
         request.Headers.Add("apns-expiration", "0");
         HttpResponseMessage response;
         try { response = await client.Value.SendAsync(request); }
-        catch { throw new InvalidOperationException("APNs request failed."); }
+        catch (Exception error) { throw new InvalidOperationException($"APNs request failed ({(error as HttpRequestException)?.HttpRequestError.ToString() ?? error.GetType().Name})."); }
         using (response)
         {
             if (response.StatusCode == HttpStatusCode.OK) return false;
@@ -67,7 +68,7 @@ public sealed class ApplePush : IDisposable
             {
                 return true;
             }
-            throw new InvalidOperationException("APNs rejected the update.");
+            throw new InvalidOperationException($"APNs rejected the update ({(int)response.StatusCode} {reason}).");
         }
     }
 
