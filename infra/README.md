@@ -127,6 +127,26 @@ address built in. Test deploys the first; prod only ever runs the second, and ne
 Actions → Deploy website → `prod` with `imageTag`.
 The next website deploy puts the newest version back, so revert the bad commit too.
 
+A normal website deploy refuses to start until that site's API answers at its own address and accepts the site.
+
+### Moving the test site to joeyy-api
+
+The test build calls `https://api-dev.thejoeyy.site` (`joeyy-api`), so the test site and the JOEYY Dev app share cards.
+Until these are done, in this order, the live site keeps running its older image and the API copy next to it:
+
+1. Bind `api-dev.thejoeyy.site` to `joeyy-api` and set its three `DEV_` variables ("Permanent addresses" below).
+2. Put `sun-meta-read-key` and `sun-file-read-key` in dev's Key Vault: the chips' factory key, 32 zeros each. Do this
+   before step 3, or every dev deploy fails.
+3. Set the repository variable `DEV_WEB_ORIGIN` to `https://try.thejoeyy.site`, then Actions → Deploy backend → `dev`.
+   This turns on the website's routes and the app's `/v1/customer` routes.
+4. `REGISTRY_NAME=joeyydevacrq6nfbh infra/deploy-web.sh`.
+
+To go back, put the image from before the move back (`IMAGE_TAG=084becc6845c`), then clear `DEV_WEB_ORIGIN` and deploy
+the backend again. Keep the `api` container in `joeyy-web-test` until you no longer need that: the older image uses it.
+
+Unlike the old copy, `joeyy-api` runs live sign-in and only real chips (`TAG_MODE=sun`): made-up `?picc=<tag>.<number>`
+links don't stamp, and a new chip must be allocated to a cafe in the database before its owner can link it.
+
 ### Turning the website on for the prod api
 
 The website's routes are off in `joeyy-prod-api` until the repository variable `PROD_WEB_ORIGIN` holds the prod website's
@@ -140,8 +160,6 @@ address. Before setting it:
    refuses to start with them.
 
 Website passes then use the same pass type and certificate as the prod app.
-
-The test site keeps using the API next to its page. Whether it moves to `joeyy-api` is not decided.
 
 ### Creating the prod website (once)
 

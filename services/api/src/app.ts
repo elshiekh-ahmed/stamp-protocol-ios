@@ -36,7 +36,7 @@ export interface AppOptions {
 }
 
 /** Routes the website calls from its own origin, so CORS applies to them and nothing else. */
-const CORS_PREFIXES = ["/v1/web", "/v1/places"];
+const CORS_PREFIXES = ["/v1/web", "/v1/places", "/v1/auth", "/v1/partner"];
 
 /** The single backend application (spec section 2). Handlers are modules registered under /v1. */
 export function buildApp({
@@ -84,7 +84,7 @@ export function buildApp({
         reply.header("access-control-allow-credentials", "true");
         if (request.method === "OPTIONS") {
             reply.header("access-control-allow-methods", "GET, POST, PUT, DELETE");
-            reply.header("access-control-allow-headers", "content-type");
+            reply.header("access-control-allow-headers", "authorization, content-type");
             reply.header("access-control-max-age", "600");
             return reply.code(204).send();
         }

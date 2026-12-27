@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Deploys the website, the way infra/deploy.sh deploys the backend. Changes only the page's container: the custom
-# domain and, on the test site, the API container next to the page stay as they are.
+# Deploys the website, the way infra/deploy.sh deploys the backend. Changes only the page's container, so the custom
+# domain stays as it is.
 #
 #   infra/deploy-web.sh                  test: build this commit's test AND prod images, put the test one on try.thejoeyy.site
 #   ENV_NAME=prod infra/deploy-web.sh    prod: put the prod image already built from this commit live. Never builds.
@@ -14,8 +14,8 @@ cd "$(dirname "$0")/.."
 
 ENV_NAME=${ENV_NAME:-dev}
 case $ENV_NAME in
-  dev)  RG=joeyy-dev-rg;  APP=joeyy-web-test; SITE=test; SITE_URL=https://try.thejoeyy.site ;;
-  prod) RG=joeyy-prod-rg; APP=joeyy-prod-web; SITE=prod; : "${SITE_URL:?Set SITE_URL to the prod website address.}" ;;
+  dev)  RG=joeyy-dev-rg;  APP=joeyy-web-test; SITE=test; SITE_URL=https://try.thejoeyy.site; API=https://api-dev.thejoeyy.site ;;
+  prod) RG=joeyy-prod-rg; APP=joeyy-prod-web; SITE=prod; API=https://api.thejoeyy.site; : "${SITE_URL:?Set SITE_URL to the prod website address.}" ;;
   *) echo "ENV_NAME must be dev or prod." >&2; exit 1 ;;
 esac
 : "${REGISTRY_NAME:?Set REGISTRY_NAME to the shared registry (repository variable REGISTRY_NAME).}"
@@ -26,6 +26,14 @@ if [[ -n $(git status --porcelain -- apps/web) ]]; then
 fi
 BUILD=no
 if [[ -z ${IMAGE_TAG:-} ]]; then
+  # The page is useless until its API has its address, the website routes on and this site allowed. Putting an older
+  # image back (IMAGE_TAG) is never held up by this. The business routes, because they were the last to allow it.
+  answer=$(curl -sS --max-time 30 -o /dev/null -D - -X OPTIONS -H "Origin: $SITE_URL" "$API/v1/partner/business") || true
+  if ! grep -qi "^access-control-allow-origin: $SITE_URL"$'\r*$' <<<"$answer"; then
+    echo "Nothing was built or deployed: $API doesn't accept calls from $SITE_URL yet." >&2
+    echo "Set up the API's address and website routes first: infra/README.md, \"The website\"." >&2
+    exit 1
+  fi
   # The newest commit that changed the website, so a release without website changes finds its image.
   # --first-parent: test deploys merge commits on main.
   IMAGE_TAG=$(git log -1 --first-parent --format=%H -- apps/web | cut -c1-12)
