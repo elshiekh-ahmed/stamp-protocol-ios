@@ -40,6 +40,18 @@ export async function checkNativeService(value, request = fetch, { requireProtot
     return { origin, factoryKeyTest: health.factoryKeyTest };
 }
 
+/** An account build is useless without these routes. Asked without a sign-in, a server that has them says 401. */
+export async function checkAccountCards(origin, request = fetch) {
+    const response = await request(`${origin}/v1/customer/cards`, {
+        headers: { Accept: "application/json" },
+        redirect: "error",
+        signal: AbortSignal.timeout(15_000),
+    });
+    if (response.status !== 401) {
+        throw new Error(`The server doesn't have account cards switched on (HTTP ${response.status}); set webOrigin in its bicepparam.`);
+    }
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
     try {
         const health = await checkNativeService(process.argv[2]);
