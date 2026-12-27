@@ -13,9 +13,9 @@ final class LiveCafesTests: XCTestCase {
         defaults.removePersistentDomain(forName: "LiveCafesTests")
     }
 
-    private func card(_ stamps: Int, target: Int = 8) -> LiveCard {
+    private func card(_ stamps: Int, target: Int = 8, rewards: Int = 0) -> LiveCard {
         LiveCard(id: UUID(), cafeId: cafe, cafeName: "Yesake Cafe", stamps: stamps, target: target,
-                 rewardsAvailable: 0, updatedAt: "2026-12-23T00:00:00Z")
+                 rewardsAvailable: rewards, updatedAt: "2026-12-23T00:00:00Z")
     }
 
     func testARealCardAppearsWithItsStamps() throws {
@@ -39,17 +39,46 @@ final class LiveCafesTests: XCTestCase {
         XCTAssertEqual(store.membership(for: place)?.stamps, 3)
     }
 
-    func testAClaimedRewardDoesNotComeBackAndTheNextCardStartsFresh() throws {
+    func testAFullCardHasItsTicketAndTheServerDecidesWhenItIsUsed() throws {
         let store = LoyaltyStore(defaults: defaults, reset: true)
-        store.syncLive([card(8)])
+        store.syncLive([card(8, rewards: 1)])
+        store.syncLive([card(8, rewards: 1)])
         let place = try XCTUnwrap(Place.catalog.first { $0.name == "Yesake Cafe" })
         XCTAssertEqual(store.membership(for: place)?.stamps, 8)
-        _ = try store.claimReward(at: place)
+        XCTAssertEqual(store.membership(for: place)?.currentStampDates.count, 8, "A full card still shows its dates")
+        let ticket = try XCTUnwrap(store.membership(for: place)?.coupons.first)
+        XCTAssertEqual(store.membership(for: place)?.coupons.count, 1, "Ready without claiming, and only once")
+
+        store.recordUse(of: ticket.id, at: .now)
+        store.syncLive([card(0, rewards: 0)])
         XCTAssertEqual(store.membership(for: place)?.stamps, 0)
-        store.syncLive([card(8)]) // The server still says full until the next tap.
-        XCTAssertEqual(store.membership(for: place)?.stamps, 0, "The claimed card stays claimed")
-        store.syncLive([card(1)]) // The next tap starts a new card on the server.
+        XCTAssertEqual(store.membership(for: place)?.coupons.count, 1)
+        XCTAssertNotNil(store.membership(for: place)?.coupons.first?.staffScreenTimeLeft(), "Staff can still see it")
+        XCTAssertNil(store.membership(for: place)?.coupons.first?.staffScreenTimeLeft(at: .now.addingTimeInterval(121)))
+        store.syncLive([card(1, rewards: 0)])
         XCTAssertEqual(store.membership(for: place)?.stamps, 1)
+    }
+
+    func testARewardUsedOnAnotherPhoneGoesAwayWithoutAStaffScreen() throws {
+        let store = LoyaltyStore(defaults: defaults, reset: true)
+        store.syncLive([card(3, rewards: 2)])
+        store.syncLive([card(3, rewards: 1)])
+        let place = try XCTUnwrap(Place.catalog.first { $0.name == "Yesake Cafe" })
+        let coupons = try XCTUnwrap(store.membership(for: place)?.coupons)
+        XCTAssertEqual(coupons.filter { $0.usedAt == nil }.count, 1)
+        XCTAssertNil(coupons.first { $0.usedAt != nil }?.staffScreenTimeLeft())
+    }
+
+    func testATicketWhoseReplyWasLostWaitsForItsAnswer() throws {
+        let store = LoyaltyStore(defaults: defaults, reset: true)
+        store.syncLive([card(8, rewards: 1)])
+        let place = try XCTUnwrap(Place.catalog.first { $0.name == "Yesake Cafe" })
+        let used = card(0, rewards: 0)
+        store.syncLive([used], unanswered: used.id)
+        XCTAssertNil(store.membership(for: place)?.coupons.first?.usedAt, "The customer still gets the green screen")
+        XCTAssertNotNil(store.recordUse(at: used, on: .now))
+        store.syncLive([used])
+        XCTAssertNotNil(store.membership(for: place)?.coupons.first?.staffScreenTimeLeft())
     }
 
     func testACardInMemoriesStaysThereUntilANewStamp() throws {

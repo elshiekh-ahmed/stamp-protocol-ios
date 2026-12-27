@@ -71,9 +71,10 @@ Checked against published guidance on 2026-12-26. Each rule is something you can
 - **One main button per screen,** two at most when both really matter. A list may repeat its one action per row.
 - **Never "tap" for the stand.** People read it as touching the screen. Say "scan" or "hold near".
   ([Apple: NFC](https://developer.apple.com/design/human-interface-guidelines/nfc))
-- **Nothing spends a reward by surprise.** "Show ticket" is always safe. Only "Mark as used" spends it, and it asks
-  first: "Use your free espresso? This can't be undone." with "Mark as used" and "Not yet". Don't add confirmations
-  to things that can be undone. ([NN/g: confirmations](https://www.nngroup.com/articles/confirmation-dialog/))
+- **Nothing spends a reward by surprise.** Opening a ticket is always safe. Only scanning the stand with the ticket open
+  uses it, and the ticket says so: "Order first, then scan the stand", "Nothing is used until you scan." Then staff see
+  the green screen with the moving clock for two minutes, and it can be reopened. Don't add confirmations to things
+  that can be undone. ([NN/g: confirmations](https://www.nngroup.com/articles/confirmation-dialog/))
 - **Tabs are places, not actions,** five at most: Home, Search, Stamp, Rewards, You. Stamp is a real screen.
 - **No dead ends:** Search only shows when there are cafes to find (`Place.discovery`; try `-no-cafes`). Test wording is only in the dev app.
   ([Apple: tab bars](https://developer.apple.com/design/human-interface-guidelines/tab-bars))
@@ -95,7 +96,7 @@ One word per idea:
 | Stamp | one visit (the bean is its picture) | punch, bean |
 | Scan | phone near the stand | tap, tag |
 | Reward | the free item; name it when you can ("Free espresso") | treat, coupon |
-| Claim | turning a full card into a ticket | redeem |
+| Claim | turning a full sample card into a ticket (a real cafe's full card already has one) | redeem |
 | Ticket | what staff look at | coupon |
 | Used | spent for good | redeemed |
 

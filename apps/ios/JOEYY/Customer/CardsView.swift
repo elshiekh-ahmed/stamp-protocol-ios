@@ -78,6 +78,7 @@ struct HomeView: View {
                         .accessibilityLabel(showingSearch ? "Close search" : "Find your cafes")
                         .accessibilityIdentifier("home.search")
                     }
+                    JustUsedBanner()
                     let ready = store.redemptions.filter(\.isAvailable).count
                     if filter == .all && !showingSearch && ready > 0 {
                         RewardBanner(

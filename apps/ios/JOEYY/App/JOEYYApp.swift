@@ -8,6 +8,8 @@ struct JOEYYApp: App {
     @State private var accounts: AccountStore
     @State private var screens = ScreenTracker()
     @State private var tapLinks = TapLinkInbox()
+    /// One for the whole app: Tap adds stamps with it and tickets use rewards, and both save the same unanswered scan.
+    @State private var taps = TapStore(mode: .configured)
     @State private var haptics: HapticsService
     @State private var router = CardRouter()
     @Environment(\.scenePhase) private var scenePhase
@@ -99,6 +101,7 @@ struct JOEYYApp: App {
                 .environment(accounts)
                 .environment(screens)
                 .environment(tapLinks)
+                .environment(taps)
                 .environment(haptics)
                 .environment(router)
                 .onChange(of: scenePhase) { if scenePhase == .background { haptics.stop() } }
@@ -134,6 +137,7 @@ struct RootView: View {
     @Environment(MerchantBrandingStore.self) private var branding
     @Environment(PartnerStore.self) private var business
     @Environment(TapLinkInbox.self) private var tapLinks
+    @Environment(TapStore.self) private var live
     @Environment(CardRouter.self) private var router
     @AppStorage("hasSeenWelcome") private var hasCompletedSetup = false
     @State private var tab = AppTab.home
@@ -176,9 +180,8 @@ struct RootView: View {
         // Real cards from the server (chip taps) are on Home from launch, not only after visiting Tap.
         .task {
             guard !ProcessInfo.processInfo.arguments.contains("-ui-testing") else { return }
-            let live = TapStore(mode: .configured)
             await live.refresh()
-            if live.isSignedIn { store.syncLive(live.cards) }
+            if live.isSignedIn { store.syncLive(live.cards, unanswered: live.pending?.cardId) }
         }
         .onChange(of: tapLinks.revision) { openTapTab() }
         // A cafe's card was asked for (after a tap): Home shows it.
@@ -249,7 +252,8 @@ struct RootView: View {
 
     /// A chip link is a customer action, so it always lands on the Tap tab, where the stamp is added.
     private func openTapTab() {
-        guard tapLinks.url != nil else { return }
+        // An open ticket takes the scan itself.
+        guard tapLinks.url != nil, tapLinks.ticket == nil else { return }
         experience = .customer
         tab = .tap
     }

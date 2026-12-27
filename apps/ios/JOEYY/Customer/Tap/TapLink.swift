@@ -49,6 +49,8 @@ final class TapLinkInbox {
     private(set) var url: URL?
     /// Changes every time a new link is accepted, so views can react to it.
     private(set) var revision = 0
+    /// The ticket on screen, if any: a scan then uses it, instead of adding a stamp.
+    private(set) var ticket: UUID?
     private let host: String?
     private var lastReceived: String?
 
@@ -65,6 +67,12 @@ final class TapLinkInbox {
         self.url = url
         revision += 1
         return true
+    }
+
+    func send(to ticket: UUID) { self.ticket = ticket }
+
+    func stopSending(to ticket: UUID) {
+        if self.ticket == ticket { self.ticket = nil }
     }
 
     /// Hands the waiting link over once.

@@ -133,6 +133,11 @@ final class TapStore {
 
     func retry() async -> LiveCard? {
         guard let session, let pending = session.pending, isSignedIn, !isBusy else { return nil }
+        if pending.cardId != nil {
+            guard case .used(let card, let date) = await sendUse() else { return nil }
+            lastUse = date
+            return card
+        }
         isBusy = true
         walletMessage = nil
         defer { isBusy = false }
@@ -166,6 +171,75 @@ final class TapStore {
             report(error)
             return nil
         }
+    }
+
+    /// When the reward behind the last `retry()` was used.
+    private(set) var lastUse: Date?
+
+    enum UseOutcome {
+        case used(LiveCard, at: Date), wrongCafe(String), alreadyUsed(Date?), offline, failed(String)
+    }
+
+    /// Uses one reward on this card with a scan of the stand. If an earlier scan for it never got its answer, that
+    /// one is sent again instead (`url` may then be nil): the server may already have used the reward for it.
+    func useReward(cardID: UUID, url: String?) async -> UseOutcome {
+        guard isSignedIn, !isBusy else { return .failed(message ?? "Finish your last scan first, then try again.") }
+        if let waiting = pending, waiting.cardId != cardID {
+            // Another scan is still unanswered. Settle it first, so neither is lost.
+            _ = await retry()
+            guard pending == nil else { return .offline }
+        }
+        if pending == nil {
+            guard let url, let parsed = URL(string: url), parsed.scheme?.lowercased() == "https", parsed.host != nil else {
+                return .failed("That isn't a JOEYY stand.")
+            }
+            do {
+                guard var updated = session else { return .offline }
+                updated.pending = TapRequest(url: url, requestId: UUID(), cardId: cardID)
+                // Saved before sending, so a lost reply or a closed app never turns into a second scan.
+                try storage.save(updated)
+                session = updated
+            } catch { return .failed("Your phone couldn't save this scan. Unlock it and try again.") }
+        }
+        return await sendUse()
+    }
+
+    private func sendUse() async -> UseOutcome {
+        guard let session, let pending = session.pending, isSignedIn, !isBusy else { return .offline }
+        isBusy = true
+        defer { isBusy = false }
+        do {
+            let result = try await api.redeem(pending, token: session.token)
+            try clearPending()
+            if let index = cards.firstIndex(where: { $0.id == result.card.id }) { cards[index] = result.card }
+            else { cards.append(result.card) }
+            message = "Free drink confirmed."
+            // A fresh answer is "now" on this phone. A repeated one keeps its real time.
+            let date = result.duplicate ? Self.date(result.redeemedAt) ?? .now : .now
+            return .used(result.card, at: date)
+        } catch TapError.rejected(let text, let code, let usedAt) {
+            do { try clearPending() } catch { report(error) }
+            message = text
+            switch code {
+            case "wrongCafe": return .wrongCafe(text)
+            case "alreadyUsed": return .alreadyUsed(usedAt.flatMap(Self.date))
+            default: return .failed(text)
+            }
+        } catch {
+            report(error)
+            return .offline
+        }
+    }
+
+    private func clearPending() throws {
+        guard var updated = session else { return }
+        updated.pending = nil
+        session = updated
+        try storage.save(updated)
+    }
+
+    private static func date(_ text: String) -> Date? {
+        try? Date(text, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true))
     }
 
     func discardPending() {

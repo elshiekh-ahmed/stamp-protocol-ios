@@ -13,6 +13,7 @@
 		21885EF0A297EBB1097D41E1 /* SignInView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1603B0FE4F6F467B1FE64866 /* SignInView.swift */; };
 		253AFCD8DA2825C4092AE794 /* SurfacePanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 216E77162877378A45A23A8B /* SurfacePanel.swift */; };
 		2686DB77E1DFEACAA94F5747 /* RedeemedView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9EA550C7505FD4A0C0D0458E /* RedeemedView.swift */; };
+		7A1C5E0B2D9F4A6881C3E001 /* TicketView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C5E0B2D9F4A6881C3E002 /* TicketView.swift */; };
 		2A8EC7F0EB9DD15717916FF2 /* LocationSearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 60CCCE079C812FE0F3A2F123 /* LocationSearch.swift */; };
 		2D45F8424D8CCECFD50388AA /* BusinessStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3DC48D95FEA601BC5E99F56C /* BusinessStoreTests.swift */; };
 		2DCB80BA9FFC6267F16909E7 /* AccountStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BB5CEDED3318CE2E8189A4D /* AccountStore.swift */; };
@@ -139,6 +140,7 @@
 		8EFF31A10AB7D75943234F84 /* SignInProviders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignInProviders.swift; sourceTree = "<group>"; };
 		926092AF88D1382F62E1E295 /* TapWelcomeHeader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TapWelcomeHeader.swift; sourceTree = "<group>"; };
 		9EA550C7505FD4A0C0D0458E /* RedeemedView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RedeemedView.swift; sourceTree = "<group>"; };
+		7A1C5E0B2D9F4A6881C3E002 /* TicketView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TicketView.swift; sourceTree = "<group>"; };
 		A13B840E8DCA9E86D5892DCC /* PunchMotion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PunchMotion.swift; sourceTree = "<group>"; };
 		AC06010445D75DD42A5BEE35 /* SetupView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupView.swift; sourceTree = "<group>"; };
 		AD58F87FA8287210C6F780C6 /* BusinessSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BusinessSettingsView.swift; sourceTree = "<group>"; };
@@ -304,6 +306,7 @@
 				27A1FB2726D36148B684BC9C /* PlaceDetailView.swift */,
 				66464BC659B79D108A19FFE3 /* ProfileView.swift */,
 				9EA550C7505FD4A0C0D0458E /* RedeemedView.swift */,
+				7A1C5E0B2D9F4A6881C3E002 /* TicketView.swift */,
 				C8069FAC5A66E60F0C213F00 /* Tap */,
 			);
 			path = Customer;
@@ -479,6 +482,7 @@
 				459A56A882119FA61ACE6F94 /* ProfileView.swift in Sources */,
 				7C5B4542AE594C8A7494EE7C /* PunchMotion.swift in Sources */,
 				2686DB77E1DFEACAA94F5747 /* RedeemedView.swift in Sources */,
+				7A1C5E0B2D9F4A6881C3E001 /* TicketView.swift in Sources */,
 				9B7406FDDDD278F6EB23A0BF /* RewardCelebration.swift in Sources */,
 				C52CBA06A5387469925D26CE /* SetupView.swift in Sources */,
 				5F5D9EC487B5BD9B21BE6F6C /* SignInProviders.swift in Sources */,

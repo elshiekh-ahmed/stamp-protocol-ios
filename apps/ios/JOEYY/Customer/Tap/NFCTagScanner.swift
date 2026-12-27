@@ -6,7 +6,7 @@ final class NFCTagScanner: NSObject, NFCNDEFReaderSessionDelegate {
     private var reader: NFCNDEFReaderSession?
     private var continuation: CheckedContinuation<String, Error>?
 
-    func scan() async throws -> String {
+    func scan(prompt: String = "Hold your iPhone near the cafe loyalty tag.") async throws -> String {
         guard NFCNDEFReaderSession.readingAvailable else {
             throw TapError.message("NFC scanning requires a supported physical iPhone. It is not available on this device or simulator.")
         }
@@ -15,7 +15,7 @@ final class NFCTagScanner: NSObject, NFCNDEFReaderSessionDelegate {
             self.continuation = continuation
             let reader = NFCNDEFReaderSession(delegate: self, queue: .main, invalidateAfterFirstRead: false)
             self.reader = reader
-            reader.alertMessage = "Hold your iPhone near the cafe loyalty tag."
+            reader.alertMessage = prompt
             reader.begin()
         }
     }

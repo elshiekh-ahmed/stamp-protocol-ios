@@ -278,7 +278,7 @@ final class CustomerFlowTests: XCTestCase {
             let use = app.buttons["coupon.use"]
             reach(use, in: app)
             use.tap()
-            app.alerts.buttons["Mark as used"].tap()
+            app.alerts.buttons["Pretend to scan"].tap()
             app.navigationBars.buttons.firstMatch.tap()
         }
         openUsedRewards(in: app)
@@ -540,10 +540,10 @@ final class CustomerFlowTests: XCTestCase {
         XCTAssertFalse(app.buttons["coupon.wallet"].exists)
         XCTAssertFalse(app.staticTexts["Demo coupon. Not valid in store."].exists)
         app.buttons["coupon.use"].tap()
-        app.alerts.buttons["Not yet"].tap()
+        app.alerts.buttons["Cancel"].tap()
         expectTicket(used: false, in: app)
         app.buttons["coupon.use"].tap()
-        app.alerts.buttons["Mark as used"].tap()
+        app.alerts.buttons["Pretend to scan"].tap()
         expectTicket(used: true, in: app)
         XCTAssertFalse(app.buttons["coupon.use"].exists)
         capture("Used - fully punched ticket", app: app)
@@ -563,6 +563,46 @@ final class CustomerFlowTests: XCTestCase {
         app.tabBars.buttons["Home"].tap()
         openCard("cloud-city", in: app)
         expectProgress("6 of 6 stamps", in: app)
+    }
+
+    func testUsingARewardShowsStaffAGreenScreenThatCanBeReopened() {
+        let app = launch()
+        app.tabBars.buttons["Rewards"].tap()
+        capture("Use 1 - Rewards", app: app)
+        app.buttons["coupon.monorail-pike.stack"].tap()
+        expectTicket(used: false, in: app)
+        capture("Use 2 - Ticket", app: app)
+        app.buttons["coupon.use"].tap()
+        app.alerts.buttons["Pretend to scan"].tap()
+        XCTAssertTrue(app.staticTexts["coupon.clock"].waitForExistence(timeout: uiTimeout))
+        capture("Use 3 - Green screen", app: app)
+        app.buttons["coupon.done"].tap()
+        let reopen = app.buttons["reward.justUsed"]
+        XCTAssertTrue(reopen.waitForExistence(timeout: uiTimeout))
+        capture("Use 4 - Closed by accident", app: app)
+        reopen.tap()
+        XCTAssertTrue(app.staticTexts["coupon.clock"].waitForExistence(timeout: uiTimeout))
+        app.buttons["coupon.done"].tap()
+        XCTAssertTrue(app.staticTexts["coupon.clock"].waitForNonExistence(timeout: uiTimeout))
+        XCTAssertFalse(app.buttons["coupon.monorail-pike.stack"].exists, "The used drink is gone from Rewards")
+    }
+
+    func testAScanThatDoesNotCountKeepsTheRewardAndSaysWhy() {
+        for (outcome, words) in [("wrong", "This one is for"), ("offline", "We couldn't check that"), ("already", "This was already used")] {
+            let app = launch(extra: ["-use-outcome", outcome])
+            app.tabBars.buttons["Rewards"].tap()
+            app.buttons["coupon.monorail-pike.stack"].tap()
+            app.buttons["coupon.use"].tap()
+            app.alerts.buttons["Pretend to scan"].tap()
+            let problem = app.staticTexts["coupon.problem"]
+            XCTAssertTrue(problem.waitForExistence(timeout: uiTimeout))
+            XCTAssertTrue(problem.label.hasPrefix(words), problem.label)
+            capture("Problem - \(outcome)", app: app)
+            XCTAssertEqual(app.buttons["coupon.retry"].exists, outcome == "offline")
+            app.buttons["coupon.dismissProblem"].tap()
+            if outcome == "offline" { expectTicket(used: false, in: app) }
+            app.terminate()
+        }
     }
 
     func testSearchUsesBusinessNameAndExactClientIDNotLocation() {
@@ -957,7 +997,7 @@ final class CustomerFlowTests: XCTestCase {
         app.buttons["history.next"].tap()
         XCTAssertEqual(app.staticTexts["history.position"].value as? String, "2 of 13")
         app.buttons["coupon.use"].tap()
-        app.alerts.buttons["Mark as used"].tap()
+        app.alerts.buttons["Pretend to scan"].tap()
         XCTAssertTrue(app.buttons["coupon.use"].waitForNonExistence(timeout: 3))
         XCTAssertEqual(app.staticTexts["coupon.title"].label, "Brewed coffee")
         app.buttons["history.next"].tap()
@@ -1045,7 +1085,7 @@ final class CustomerFlowTests: XCTestCase {
             capture("Ticket - \(mode)", app: app)
             try audit(app)
             app.buttons["coupon.use"].tap()
-            app.alerts.buttons["Mark as used"].tap()
+            app.alerts.buttons["Pretend to scan"].tap()
             expectTicket(used: true, in: app)
             capture("Used ticket - \(mode)", app: app)
             try audit(app)
@@ -1136,8 +1176,8 @@ final class CustomerFlowTests: XCTestCase {
         reach(use, in: app)
         capture("Coupon - largest text", app: app)
         use.tap()
-        XCTAssertTrue(app.alerts.buttons["Mark as used"].waitForExistence(timeout: uiTimeout))
-        app.alerts.buttons["Not yet"].tap()
+        XCTAssertTrue(app.alerts.buttons["Pretend to scan"].waitForExistence(timeout: uiTimeout))
+        app.alerts.buttons["Cancel"].tap()
         app.buttons["Done"].tap()
         expectProgress("0 of 6 stamps", in: app)
         let progress = app.descendants(matching: .any).matching(identifier: "card.progress").firstMatch

@@ -159,12 +159,7 @@ struct PlaceDetailView: View {
                 }
             case .coupon(let id):
                 NavigationStack {
-                    CouponDetailView(couponID: id)
-                        .toolbar {
-                            ToolbarItem(placement: .confirmationAction) {
-                                Button("Done") { sheet = nil }
-                            }
-                        }
+                    CouponDetailView(couponID: id, inSheet: true)
                 }
             }
         }
@@ -247,7 +242,7 @@ struct PlaceDetailView: View {
                     }
                     // Newest first, so the last one has waited longest: that's the ticket to use next.
                     let available = membership.coupons.filter { $0.usedAt == nil }
-                    if let next = available.last {
+                    if let next = available.last, !(place.isLive && complete) {
                         RewardBanner(
                             symbol: "gift.fill",
                             // On a full card, tell these apart from the new reward still to claim below.
@@ -257,7 +252,14 @@ struct PlaceDetailView: View {
                         ) { sheet = .coupon(next.id) }
                     }
                 }
-                if complete {
+                if complete, place.isLive {
+                    // A real cafe's full card already has its ticket: nothing to claim first.
+                    if let next = membership?.coupons.last(where: { $0.usedAt == nil }) {
+                        Button("Use your free drink", systemImage: "gift.fill") { sheet = .coupon(next.id) }
+                            .buttonStyle(PosterButton(reward: true))
+                            .accessibilityIdentifier("detail.useReward")
+                    }
+                } else if complete {
                     Button("Claim reward", systemImage: "gift.fill") { confirmingRedemption = true }
                         .buttonStyle(PosterButton(reward: true))
                         .accessibilityIdentifier("detail.claim")
