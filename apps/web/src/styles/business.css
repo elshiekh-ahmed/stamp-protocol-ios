@@ -1,4 +1,4 @@
-/* The business site (src/business): the same passport cover, serif and Oswald figures as the diner
+/* The business site (src/business): the same paper, type and cards as the diner
    side, laid out wider for a laptop. On a phone it's one column, like the diner pages. */
 
 .page-business {
@@ -144,7 +144,7 @@
 
 .biz-steps li::marker {
   color: var(--accent);
-  font-family: var(--font-stamp);
+  font-family: var(--font-display);
 }
 
 /* ---------- Forms ---------- */
@@ -236,7 +236,7 @@ fieldset.biz-field legend {
 
 .stepper-value {
   min-width: 3ch;
-  font-family: var(--font-stamp);
+  font-family: var(--font-display);
   font-size: 1.625rem;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
@@ -278,26 +278,11 @@ fieldset.biz-field legend {
 }
 
 .swatch,
-.type-face,
-.art-face {
+.type-face {
   display: grid;
   place-items: center;
   box-shadow: 0 0 0 1px var(--rule);
   transition: box-shadow var(--press), transform var(--press);
-}
-
-/* Eight papers: one row on a laptop, two even rows of four on a phone. */
-.is-paper .choice-row {
-  display: grid;
-  grid-template-columns: repeat(4, max-content);
-  gap: var(--space-3) var(--space-4);
-}
-
-@media (min-width: 900px) {
-  .is-paper .choice-row {
-    grid-template-columns: repeat(8, max-content);
-    gap: var(--space-3);
-  }
 }
 
 .swatch {
@@ -305,15 +290,6 @@ fieldset.biz-field legend {
   height: 40px;
   border-radius: 50%;
   background: var(--swatch);
-}
-
-/* The ink shows as a dot, so a swatch says both colours. */
-.swatch::after {
-  content: '';
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--swatch-ink);
 }
 
 .type-face {
@@ -324,23 +300,7 @@ fieldset.biz-field legend {
   font-size: 1.375rem;
 }
 
-.art-face {
-  width: 88px;
-  height: 48px;
-  border-radius: var(--radius-control);
-  background: var(--paper);
-  color: var(--muted);
-  overflow: hidden;
-}
-
-.art-face .cover-art {
-  width: 100%;
-  height: 100%;
-}
-
-.choice-input:checked + .swatch,
-.choice-input:checked + .type-face,
-.choice-input:checked + .art-face {
+.choice-input:checked + * {
   box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--accent);
 }
 
@@ -349,9 +309,7 @@ fieldset.biz-field legend {
   outline-offset: 6px;
 }
 
-.choice:active .swatch,
-.choice:active .type-face,
-.choice:active .art-face {
+.choice:active > span:not(.choice-name) {
   transform: scale(var(--press-scale));
 }
 
@@ -363,10 +321,6 @@ fieldset.biz-field legend {
   margin: 0;
 }
 
-.preview .passport {
-  margin: 0;
-}
-
 /* ---------- Setup ---------- */
 
 .setup {
@@ -375,8 +329,7 @@ fieldset.biz-field legend {
   margin-top: var(--space-4);
 }
 
-/* On a phone: the question, then the card, then the fields. On a laptop the card sits to the right
-   of both and stays in view while the owner types. */
+/* On a laptop the card sits to the right and stays in view while the owner types. */
 @media (min-width: 900px) {
   .setup {
     grid-template-columns: minmax(0, 1fr) minmax(0, 26rem);
@@ -395,10 +348,39 @@ fieldset.biz-field legend {
   }
 }
 
-/* Linking a stand is about the stand, not the card: on a phone the card goes last. */
+/* On a phone the questions come first and the card follows. Choosing the look is the exception: a
+   small card stays pinned under the header, so every choice shows as it's made. */
 @media (max-width: 899px) {
-  .setup.is-stand > .preview {
+  .setup > .preview {
     order: 1;
+  }
+
+  .setup.is-look > .preview {
+    order: 0;
+    position: sticky;
+    top: 60px;
+    z-index: 5;
+    padding: var(--space-1) 0 var(--space-3);
+    background: var(--paper);
+  }
+
+  .setup.is-look .card-top {
+    min-height: 132px;
+  }
+
+  .setup.is-look .card-panel {
+    gap: var(--space-2);
+    padding-block: var(--space-3);
+  }
+
+  .setup.is-look .slots {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 31px);
+  }
+
+  .setup.is-look .slot-label {
+    display: none;
   }
 }
 
@@ -432,7 +414,7 @@ fieldset.biz-field legend {
   border: 1.5px dashed var(--rule);
   border-radius: 50%;
   color: var(--muted);
-  font-family: var(--font-stamp);
+  font-family: var(--font-display);
   font-size: var(--step-0);
 }
 
@@ -540,7 +522,7 @@ fieldset.biz-field legend {
 }
 
 .linker-time {
-  font-family: var(--font-stamp);
+  font-family: var(--font-display);
   font-size: 2.25rem;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
@@ -575,7 +557,7 @@ fieldset.biz-field legend {
 }
 
 .biz-figure-num {
-  font-family: var(--font-stamp);
+  font-family: var(--font-display);
   font-size: clamp(1.875rem, 8vw, 2.75rem);
   font-weight: 500;
   font-variant-numeric: tabular-nums;
@@ -639,7 +621,7 @@ fieldset.biz-field legend {
 .desk-title {
   font-family: var(--font-display);
   font-size: var(--step-2);
-  font-weight: 400;
+  font-weight: 800;
 }
 
 /* ---------- Stands ---------- */
@@ -703,4 +685,77 @@ fieldset.biz-field legend {
 /* The demo's Sample data bar drives the diner side; the business pages have their own preview buttons. */
 body:has(.page-business) .demo-bar {
   display: none;
+}
+
+/* ---------- The card designer's choices (card-form.ts lookFields) ---------- */
+
+.look-fields {
+  display: grid;
+  gap: var(--space-5);
+}
+
+fieldset.is-look .choice-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+}
+
+.look-face {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 64px;
+  border-radius: 14px;
+  background: var(--tint);
+  color: var(--on-solid);
+  box-shadow: 0 0 0 1px var(--rule);
+  overflow: hidden;
+}
+
+.look-face .art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.look-face b {
+  z-index: 1;
+  max-width: 100%;
+  overflow: hidden;
+  font-family: var(--m-font);
+  font-weight: 800;
+}
+
+.is-punch .choice-row {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.punch-face {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  padding: 8px;
+  border-radius: 50%;
+  background: var(--panel);
+}
+
+.mood-face {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 76px;
+  height: 48px;
+  border-radius: 14px;
+  box-shadow: 0 0 0 1px var(--rule);
+  font-weight: 700;
+}
+
+.mood-face i {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
 }

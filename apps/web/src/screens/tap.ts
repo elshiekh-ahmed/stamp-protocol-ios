@@ -2,41 +2,40 @@ import { ApiError, type CardState, type Identity, type StampApi, type TapResult 
 import { header } from '../ui/components';
 import { announce, el, prefersReducedMotion } from '../ui/dom';
 import { stampStage } from '../ui/stamp-stage';
-import { clearMerchantTheme } from '../ui/theme';
-import { cardPage, footer, messagePage, mount, plural, printTicket, skeletonPassport } from './shared';
+import { skeleton } from '../ui/placeholders';
+import { cardPage, footer, messagePage, mount, plural, printTicket } from './shared';
 import { staffScreen } from './staff';
 
 // /t?picc=…&cmac=… is the URL the NTAG 424 DNA stand writes on every tap. The page posts
 // both values to the server, which verifies them and finds (or creates) this diner from
 // its HttpOnly cookie. The page never decides who the diner is.
 
-/** The stamp waits for the card to arrive (enterPage) before it comes down: cause, then effect. */
+/** The stamp waits for the card to arrive before it comes down: cause, then effect. */
 const cardArrived = () => new Promise((done) => window.setTimeout(done, prefersReducedMotion() ? 0 : 420));
 
 /** The stamp stage for the card that was just tapped (stamp-stage.ts), or null when motion is off. */
 function presentStamp(card: HTMLElement, state: CardState, options: { complete?: boolean } = {}) {
   const page = card.closest<HTMLElement>('main');
-  const stack = card.closest<HTMLElement>('.wallet-stack');
-  const slot = card.querySelector<HTMLElement>(`.ink-slot[data-index="${state.card.punches - 1}"]`);
+  const stack = card.closest<HTMLElement>('.card-stage');
+  const slot = card.querySelector<HTMLElement>(`.slot[data-index="${state.card.punches - 1}"]`);
   return page && stack && slot ? stampStage(page, stack, slot, state, options) : null;
 }
 
 const timeFormat = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
 
 function verifying() {
-  clearMerchantTheme();
   mount(
     el(
       'main',
       { class: 'page page-verifying', 'aria-busy': 'true' },
-      header(),
+      header({ bare: true }),
       el(
         'section',
         { class: 'hero' },
         el('h1', { class: 'headline' }, 'Adding your stamp…'),
         el('p', { class: 'subline' }, 'Keep this page open for a second.'),
       ),
-      skeletonPassport(),
+      skeleton(),
       footer(),
     ),
   );
@@ -55,7 +54,6 @@ export async function tapScreen(api: StampApi, query: URLSearchParams) {
   } catch (error) {
     // The stand's link wasn't used up because the server never saw it, so retrying it is safe.
     messagePage({
-      api,
       drawing: 'signal',
       secondary: { label: 'Open your cards', href: '/c' },
       headline: error instanceof ApiError && error.code === 'offline' ? 'No connection' : 'Something went wrong',
@@ -78,7 +76,7 @@ export async function tapScreen(api: StampApi, query: URLSearchParams) {
     case 'stamped': {
       const { state } = result;
       const left = state.card.requiredPunches - state.card.punches;
-      const { passport } = cardPage(api, state, {
+      const { card } = cardPage(api, state, {
         identity: result.identity,
         verified: { at: new Date() },
         justStamped: true,
@@ -88,21 +86,21 @@ export async function tapScreen(api: StampApi, query: URLSearchParams) {
           ? `Stamp 1 of ${state.card.requiredPunches}. Your last reward is still waiting below.`
           : `${plural(left, 'more stamp', 'more stamps')} to your ${state.rewardsAvailable.length ? 'next ' : ''}reward.`,
       });
-      const stage = presentStamp(passport.root, state);
+      const stage = presentStamp(card.root, state);
       if (stage) {
         await stage.ready;
-        await passport.stampIn(state.card.punches - 1);
+        await card.stampIn(state.card.punches - 1);
         await stage.finish();
       } else {
         await cardArrived();
-        await passport.stampIn(state.card.punches - 1);
+        await card.stampIn(state.card.punches - 1);
       }
       announce(`Stamp added. ${state.card.punches} of ${state.card.requiredPunches}.`);
       return;
     }
     case 'completed': {
       const { state } = result;
-      const { passport, tickets } = cardPage(api, state, {
+      const { card, tickets } = cardPage(api, state, {
         identity: result.identity,
         verified: { at: new Date() },
         justStamped: true,
@@ -112,17 +110,17 @@ export async function tapScreen(api: StampApi, query: URLSearchParams) {
       // Hold the new ticket back until the last stamp lands and the page celebrates, then print it.
       const fresh = tickets.at(-1);
       if (fresh) fresh.style.visibility = 'hidden';
-      const stage = presentStamp(passport.root, state, { complete: true });
+      const stage = presentStamp(card.root, state, { complete: true });
       if (stage) {
         await stage.ready;
-        await passport.stampIn(state.card.punches - 1);
+        await card.stampIn(state.card.punches - 1);
         // The full-card moment plays with the whole card centred, before it settles into the page.
-        await stage.finish(() => passport.celebrate());
+        await stage.finish(() => card.celebrate());
         printTicket(fresh);
       } else {
         await cardArrived();
-        await passport.stampIn(state.card.punches - 1);
-        const celebrating = passport.celebrate();
+        await card.stampIn(state.card.punches - 1);
+        const celebrating = card.celebrate();
         window.setTimeout(() => printTicket(fresh), prefersReducedMotion() ? 0 : 360);
         await celebrating;
       }
@@ -137,7 +135,7 @@ export async function tapScreen(api: StampApi, query: URLSearchParams) {
         verified: last ? { at: new Date(last), label: 'Last stamp' } : undefined,
         headline: 'Already stamped',
         subline: wait < 120_000
-          ? 'This visit is already on your card. Tap again in a minute if you bought something new.'
+          ? 'This visit is already on your card. Hold near the stand again in a minute if you bought something new.'
           : `This visit is already on your card. Your next stamp opens at ${timeFormat.format(new Date(result.nextStampAt))}.`,
       });
       return;
@@ -149,20 +147,18 @@ export async function tapScreen(api: StampApi, query: URLSearchParams) {
       if (result.state) {
         const identity = await api.myCards().then((mine) => mine.identity).catch((): Identity => ({ kind: 'anonymous' }));
         cardPage(api, result.state, result.alreadyStamped
-          ? { identity, headline: 'Stamp’s on your card', subline: 'This tap already added it. Tap the stand again next visit.' }
-          : { identity, headline: 'This link was already used', subline: 'Each tap works once. Tap the stand again to collect a stamp.' });
+          ? { identity, headline: 'Stamp’s on your card', subline: 'It’s already added. Hold near the stand again next visit.' }
+          : { identity, headline: 'This link was already used', subline: 'Each link works once. Hold near the stand again to collect a stamp.' });
       } else {
         messagePage({
-          api,
-          headline: 'This link was already used',
-          message: 'Each tap works once. Tap the stand again to collect a stamp.',
+            headline: 'This link was already used',
+          message: 'Each link works once. Hold near the stand again to collect a stamp.',
           action: { label: 'Open your cards', href: '/c' },
         });
       }
       return;
     case 'invalidTag':
       messagePage({
-        api,
         headline: 'Couldn’t read that stand',
         message: 'Hold the top of your phone flat on the stand for a second, then try again. No stamp was added.',
         action: { label: 'Open your cards', href: '/c' },
@@ -170,7 +166,6 @@ export async function tapScreen(api: StampApi, query: URLSearchParams) {
       return;
     case 'tagNotActive':
       messagePage({
-        api,
         headline: 'This stand isn’t set up yet',
         message: `No stamp was added. Let the staff${result.business ? ` at ${result.business.name}` : ''} know so they can finish setting it up.`,
         action: { label: 'Open your cards', href: '/c' },
@@ -178,16 +173,14 @@ export async function tapScreen(api: StampApi, query: URLSearchParams) {
       return;
     case 'tagDisabled':
       messagePage({
-        api,
         headline: 'This stand is no longer in use',
-        message: 'No stamp was added. Ask the staff where to tap for your stamp.',
+        message: 'No stamp was added. Ask the staff where to hold your phone.',
         action: { label: 'Open your cards', href: '/c' },
       });
       return;
     case 'standLinked':
       // The owner's phone, linking a stand from the business site: that page says "You're live" too.
       messagePage({
-        api,
         drawing: 'stand',
         headline: 'Stand linked',
         message: `Diners who tap it now get a stamp${result.business ? ` at ${result.business.name}` : ''}.`,

@@ -1,4 +1,4 @@
-// The stamp look shared by the web passport page (src/ui/passport.ts) and the Wallet pass artwork
+// The stamp look shared by the web card (src/ui/card.ts) and the Wallet pass artwork
 // (server/pass-art.ts), so a place's stamps have the same inks, angles and dates everywhere.
 // No DOM in here: the server imports it too.
 

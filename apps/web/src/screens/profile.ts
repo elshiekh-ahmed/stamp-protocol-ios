@@ -1,17 +1,12 @@
 import { ApiError, type CardState, type Identity, type StampApi } from '../api';
 import { header, identityNote, openSheet, signedInAs, signInBanner, signOutSheet, toast } from '../ui/components';
-import { announce, busy, el, svg } from '../ui/dom';
+import { announce, busy, el } from '../ui/dom';
 import { panelTitle } from '../ui/icons';
-import { stampMark } from '../ui/passport';
-import { emptyState, skeletonCards } from '../ui/placeholders';
 import { recentActivity } from '../ui/progress';
-import { INKS, initials, rotationOf, seedOf, stampLabel } from '../ui/stamp-style';
-import { clearMerchantTheme } from '../ui/theme';
 import { footer, loading, messagePage, mount } from './shared';
 
-// /me: the passport's own data page. The diner's name (theirs to set, never shown to a
-// restaurant), a stamp for every place they have a card at, and the account: how they're signed
-// in, saving their cards, signing out and deleting the account.
+// /me: the diner's name (theirs to set, never shown to a cafe), their totals and latest stamps, and
+// the account: how they're signed in, saving their cards, signing out and deleting the account.
 
 const visitsAt = (state: CardState) => Math.max(state.recentVisits?.length ?? 0, state.card.punches);
 
@@ -24,27 +19,13 @@ function holderName(identity: Identity) {
   return identity.maskedEmail ?? identity.maskedPhone ?? 'Account';
 }
 
-/** The passport photo box: a holder outline, since JOEYY never asks for a face. */
-function holderPhoto() {
-  return el(
-    'div',
-    { class: 'bio-photo', 'aria-hidden': 'true' },
-    svg(
-      'svg',
-      { viewBox: '0 0 48 56', width: 48, height: 56 },
-      svg('circle', { cx: 24, cy: 20, r: 9 }),
-      svg('path', { d: 'M7 52c1.5-10 8.5-16 17-16s15.5 6 17 16' }),
-    ),
-  );
-}
-
 /**
  * The holder line, with the name editable in place on the page (signed-in diners only: a name
  * needs an account to live on). Saving shows straight away and reverts if the server says no.
  */
 function holderField(api: StampApi, identity: Identity) {
   const value = el('dd', { class: 'bio-holder' }, holderName(identity));
-  const field = el('div', { class: 'bio-field is-wide' }, el('dt', {}, 'Holder'), value);
+  const field = el('div', { class: 'bio-field is-wide' }, el('dt', {}, 'Name'), value);
   if (identity.kind === 'anonymous') return field;
 
   const edit = el('button', { class: 'bio-edit', type: 'button' }, identity.displayName ? 'Edit name' : 'Add your name');
@@ -110,70 +91,18 @@ function holderField(api: StampApi, identity: Identity) {
   return field;
 }
 
-/** The data page: holder, places, visits and rewards, with a machine-readable line along the foot. */
-function bioPage(api: StampApi, identity: Identity, cards: CardState[]) {
+/** The name, then places, visits and rewards. */
+function totals(api: StampApi, identity: Identity, cards: CardState[]) {
   const visits = cards.reduce((sum, state) => sum + visitsAt(state), 0);
   const rewards = cards.reduce((sum, state) => sum + state.rewardsAvailable.length, 0);
-  const field = (label: string, value: string) => el('div', { class: 'bio-field' }, el('dt', {}, label), el('dd', {}, value));
-  // Like a real passport's MRZ: the document type, issuer, then each place's initials.
-  const mrz = `P<JOEYY<<${cards.map((state) => initials(state.business.name)).join('<')}`.padEnd(44, '<').slice(0, 44);
+  const field = (label: string, value: number) => el('div', { class: 'bio-field' }, el('dt', {}, label), el('dd', {}, String(value)));
   return el(
-    'section',
-    { class: 'bio-page', 'aria-label': 'Your passport' },
-    el('p', { class: 'bio-issuer', translate: 'no' }, 'Joeyy passport'),
-    el(
-      'div',
-      { class: 'bio-body' },
-      holderPhoto(),
-      el(
-        'dl',
-        { class: 'bio-fields' },
-        holderField(api, identity),
-        field('Places', String(cards.length)),
-        field('Visits', String(visits)),
-        field('Rewards', String(rewards)),
-      ),
-    ),
-    el('p', { class: 'bio-mrz', 'aria-hidden': 'true' }, mrz),
-  );
-}
-
-/** One entry stamp per place, in that place's ink, linking to its card. */
-function placeStamps(cards: CardState[]) {
-  if (!cards.length) {
-    return emptyState({
-      title: 'No stamps yet',
-      text: 'Tap a JOEYY stand at the counter and your first stamp lands here.',
-      action: { label: 'Find a place', href: '/discover' },
-    });
-  }
-  return el(
-    'section',
-    { class: 'block panel', 'aria-labelledby': 'stamps-title' },
-    panelTitle('stamp', 'Places you’ve been', 'stamps-title'),
-    el('ul', { class: 'entry-stamps' }, ...cards.map((state, index) => {
-      const seed = seedOf(state.business.id);
-      const visits = visitsAt(state);
-      return el(
-        'li',
-        {},
-        el(
-          'a',
-          { class: 'entry-stamp', href: `/c?open=${encodeURIComponent(state.business.id)}` },
-          stampMark({
-            ink: INKS[seed % INKS.length],
-            shape: 'round',
-            label: initials(state.business.name),
-            sub: stampLabel(state.recentVisits?.[0]),
-            seed,
-            rotate: rotationOf(index, seed),
-          }),
-          el('span', { class: 'entry-name' }, state.business.name),
-          el('span', { class: 'entry-count' },
-            state.rewardsAvailable.length ? 'Reward ready' : visits === 1 ? '1 visit' : `${visits} visits`),
-        ),
-      );
-    })),
+    'dl',
+    { class: 'bio-fields', 'aria-label': 'About you' },
+    holderField(api, identity),
+    field('Places', cards.length),
+    field('Visits', visits),
+    field('Rewards', rewards),
   );
 }
 
@@ -239,10 +168,9 @@ function greeting(identity: Identity) {
 }
 
 export async function profileScreen(api: StampApi) {
-  clearMerchantTheme();
   let data;
   try {
-    data = await loading(api.myCards(), 'Loading your passport…', skeletonCards(1));
+    data = await loading(api.myCards(), 'Loading your profile…');
   } catch {
     messagePage({
       drawing: 'signal',
@@ -259,10 +187,9 @@ export async function profileScreen(api: StampApi) {
       { class: 'page page-profile' },
       header(),
       el('section', { class: 'hero' },
-        el('h1', { class: 'headline' }, 'Your passport'),
+        el('h1', { class: 'headline' }, 'Your profile'),
         el('p', { class: 'subline profile-greeting' }, greeting(identity))),
-      bioPage(api, identity, cards),
-      placeStamps(cards),
+      totals(api, identity, cards),
       recentActivity(cards),
       accountSection(api, identity, cards),
       footer(),

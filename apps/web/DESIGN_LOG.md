@@ -10,6 +10,7 @@ shared from its Share menu).
 
 | Version | Date | What changed | Why |
 | --- | --- | --- | --- |
+| [v5.0](#v50-one-look-with-the-iphone-app) | 2026-12-27 | The whole site takes the iPhone app's look: cream paper, cut-paper cards with the picture, colour and stamp the café picks, chunky orange buttons, teal for rewards. Your cards is posters and bars; rewards have their own page; owners pick from 8 pictures, 6 colours and 10 stamps | The app was redesigned and the site no longer looked like the same product; feedback on the site: plain, no depth |
 | [v4.9](#v49-the-test-site-says-so) | 2026-12-25 | The test site has a small "Test" badge next to the wordmark on every page, and the tab says "JOEYY Test" | Test and prod are separate sites now; a tester should never wonder whose stamps these are |
 | [v4.8](#v48-turned-off-for-good-and-a-resent-tap) | 2026-12-12 | The turn-off sheet says a turned-off stand can't be turned back on, and to ask JOEYY for a replacement. A tap link sent again from the browser it stamped says "Stamp’s on your card" instead of "This link was already used" | A stand stays off for good, so say so before it's done; a diner whose answer was lost shouldn't be told their own stamp was refused |
 | [v4.5](#v45-the-stamp-stage) | 2026-11-22 | A tap opens on a stage: the page steps back, the real card comes in zoomed on its empty slot and the stamp strikes big; the camera pulls back to the whole card with "Stamp 4 of 8" under it; the card glides into its place as the page fades in. A tap skips ahead | Feedback: on the card alone it was easy to miss; a first-time diner who just tapped expects something that grabs them |
@@ -43,6 +44,31 @@ shared from its Share menu).
 | [v1](#v1-paper-card) | 2026-11-11 | First build: punch card matching the iOS app, every tap and error state, redeem and staff screens | First version |
 
 ---
+
+## v5.0: one look with the iPhone app
+
+**Why:** the app has a new playful paper look, and a café's card has to look the same in both. The site's dark
+passport theme read as plain and as a different product.
+
+**What changed, for diners**
+- A card is cut paper in the café's own colour: its picture on top, stamps in its own shape below.
+- Your cards shows the five closest to a reward as posters to swipe, then every card as a colour bar.
+- A card is a page of its own instead of sliding out of a stack, so Back works. Rewards have a page too.
+- A hole punch lands the stamp, as in the app.
+- The bottom tab bar is gone: it sat on top of Safari's own bar. Cards, Rewards and a menu are in the header.
+- On a computer, the card sits beside its details.
+
+**What changed, for owners**
+- The card designer offers 8 pictures, 6 colours, 10 stamps, 3 stamp areas and 4 letterings. The server already
+  stored these for the app, so nothing changed there.
+- On a phone, the questions come before the preview, and a small card stays pinned while choosing the look.
+
+**Not changed yet:** the Apple Wallet pass still has the old look.
+
+![Your cards](docs/iterations/v5.0-your-cards.jpg)
+![A full card](docs/iterations/v5.0-card-complete.jpg)
+![The card designer, at night](docs/iterations/v5.0-card-designer.jpg)
+![A card on a computer](docs/iterations/v5.0-on-a-computer.jpg)
 
 ## v4.9: the test site says so
 
