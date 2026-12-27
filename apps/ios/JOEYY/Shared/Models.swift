@@ -81,8 +81,15 @@ struct Place: Identifiable, Hashable {
     /// taps, see LiveCafes, or added from Search, see PublishedPlaces), so real cards appear on Home like any other.
     static var catalog: [Place] { builtIn + LiveCafes.places + PublishedPlaces.places }
 
-    /// A real cafe from the server rather than the built-in list.
-    var isLive: Bool { id.hasPrefix(LiveCafes.idPrefix) }
+    /// A real place, whose stamps and rewards come from scanning its stand. In the dev app a published card with no
+    /// stand gets demo stamps, so a business can try its card as a customer. The prod app has no demo stamps.
+    var isLive: Bool {
+        #if JOEYY_DEV
+        return id.hasPrefix(LiveCafes.idPrefix) && theme == nil
+        #else
+        return id.hasPrefix(LiveCafes.idPrefix)
+        #endif
+    }
 
     /// The cafes shown under "Places to know" in Search.
     static var discovery: [Place] {
@@ -421,13 +428,26 @@ final class LoyaltyStore {
     func updatePublished(_ found: [PublishedPlace]) {
         let before = PublishedPlaces.saved
         for place in found where before.contains(where: { $0.id == place.id }) { PublishedPlaces.remember(place, in: defaults) }
-        if PublishedPlaces.saved != before { placesRevision += 1 }
+        guard PublishedPlaces.saved != before else { return }
+        placesRevision += 1
+        fitStampsToTargets()
+    }
+
+    /// A business can lower its goal below the stamps a card already has. That card is then full.
+    private func fitStampsToTargets() {
+        let targets = Dictionary(PublishedPlaces.places.map { ($0.id, $0.requiredPunches) }, uniquingKeysWith: { first, _ in first })
+        let before = memberships
+        for index in memberships.indices {
+            if let target = targets[memberships[index].id] { memberships[index].stamps = min(memberships[index].stamps, target) }
+        }
+        if memberships != before { save() }
     }
 
     /// Adds the card of a place found on the server.
     func join(_ published: PublishedPlace) {
         guard canSaveMemberships else { return }
         PublishedPlaces.remember(published, in: defaults)
+        fitStampsToTargets()
         if let place = Place.catalog.first(where: { $0.id == published.place.id }) { join(place) }
     }
 

@@ -124,6 +124,24 @@ final class PublishOnlineTests: XCTestCase {
         XCTAssertFalse(store.isBehindOnline)
     }
 
+    func testTheDevAppCanFillACreatedCardAndALoweredGoalKeepsItReadable() throws {
+        func published(_ target: Int) -> PublishedPlace {
+            PublishedPlace(id: id, name: "Elm Street Books", location: "",
+                           program: .init(requiredPunches: target, rewardDescription: "Paperback", theme: .init(draft().design.theme)))
+        }
+        let id = UUID(), cards = LoyaltyStore(defaults: defaults, reset: true)
+        cards.join(published(6))
+        XCTAssertFalse(published(6).place.isLive, "Demo stamps, not a stand")
+        for _ in 0..<5 { try cards.addStamp(to: published(6).place) }
+        cards.updatePublished([published(4)])
+        XCTAssertEqual(cards.membership(for: published(4).place)?.stamps, 4)
+        let again = LoyaltyStore(defaults: defaults)
+        XCTAssertNil(again.storageError)
+        try again.claimReward(at: published(4).place)
+        try again.addStamp(to: published(4).place)
+        XCTAssertEqual(again.membership(for: published(4).place)?.currentStampDates.count, 1)
+    }
+
     func testTheSampleIsNeverSentAndNewerSettingsAreStillShown() throws {
         let store = PartnerStore(fileURL: file)
         store.loadNoremaSample()
