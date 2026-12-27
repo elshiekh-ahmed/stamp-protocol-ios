@@ -1,5 +1,5 @@
 import { ApiError, type CardState, type StampApi } from '../api';
-import { cardBar, cardLink, poster } from '../ui/card';
+import { cardBar, cardLink, isSpent, poster } from '../ui/card';
 import { header, identityNote, notice, rewardTicket, signInBanner, toast } from '../ui/components';
 import { el } from '../ui/dom';
 import { emptyState } from '../ui/placeholders';
@@ -54,8 +54,9 @@ function allCards(api: StampApi, cards: CardState[]) {
     list);
 }
 
-/** How close a card is to its reward: the closest leads the posters. */
-const progress = ({ card, rewardsAvailable }: CardState) => (rewardsAvailable.length ? 2 : card.punches / card.requiredPunches);
+/** How close a card is to its reward: the closest leads the posters, and a spent card is back at the start. */
+const progress = (state: CardState) =>
+  (state.rewardsAvailable.length ? 2 : isSpent(state) ? 0 : state.card.punches / state.card.requiredPunches);
 
 export async function cardsScreen(api: StampApi, open?: string) {
   let data;

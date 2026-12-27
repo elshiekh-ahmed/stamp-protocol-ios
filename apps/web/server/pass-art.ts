@@ -3,8 +3,8 @@ import { Resvg } from '@resvg/resvg-js';
 import { INKS, rotationOf, seedOf, stampLabel } from '../src/ui/stamp-style';
 
 // Wallet pass artwork, drawn as SVG and rendered to PNG. It uses the same stamp shapes,
-// angles, ink colours and fonts as the website had before v5.0, so the pass
-// in Wallet looks like the page the diner just saw.
+// angles, ink colours and fonts as the website had before v5.0, not the look
+// its cards have now.
 // services/api/src/wallet/art.ts is a copy for the real API's passes: change both together.
 
 const require = createRequire(import.meta.url);

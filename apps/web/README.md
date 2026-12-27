@@ -86,9 +86,8 @@ for what you press and teal for what you've earned.
   so Back and shared links work.
 - **The header** (`header()` in `src/ui/components.ts`): Cards, Rewards and a menu; on a computer the menu's links
   sit in the row. On a computer the card also sits beside its sections.
-- **Things that change over time** (`src/ui/progress.ts`), worked out from `recentVisits`,
-  punches and rewards with no extra API: milestones under a card's progress ("5th visit this
-  month", "2 stamps to go", "3 weeks in a row"), the card closest to its reward on Your cards, and
+- **Things that change over time** (`src/ui/progress.ts`), worked out from `recentVisits` with no
+  extra API: milestones in a card's visits panel ("5th visit this month", "3 weeks in a row"), and
   **Recent stamps** across places on the profile page.
 - **Waiting and empty moments** (`src/ui/placeholders.ts`): card-shaped skeletons while cards load
   (only if it takes long enough to notice), and a small drawing with one action when there's

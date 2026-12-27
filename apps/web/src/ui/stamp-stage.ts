@@ -38,7 +38,7 @@ export function stampStage(page: HTMLElement, stack: HTMLElement, slot: HTMLElem
     el('p', { class: 'stage-count' }, options.complete ? 'Card complete' : `Stamp ${punches} of ${total}`),
     el('p', { class: 'stage-note' }, options.complete
       ? `${state.program.rewardDescription} is yours`
-      : cardStatus(punches, total, state.program.rewardDescription)));
+      : cardStatus(state)));
   document.body.append(backdrop, caption);
 
   // Where things are with no transform: the card's place on the page and the slot inside it.

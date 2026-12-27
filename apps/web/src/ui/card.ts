@@ -12,8 +12,14 @@ import { visitDate } from './stamp-style';
 
 const shortDay = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
 
-/** "3 more to a free espresso", or that the reward is ready. */
-export function cardStatus(punches: number, total: number, reward: string) {
+/** A finished card whose reward has been used: nothing left on it until the next stamp starts a new one. */
+export const isSpent = ({ card, rewardsAvailable }: CardState) => card.status === 'completed' && !rewardsAvailable.length;
+
+/** "3 more to a free espresso", that the reward is ready, or that the card is spent. */
+export function cardStatus(state: CardState, punches = state.card.punches) {
+  if (isSpent(state)) return 'Your next stamp starts a new card';
+  const total = state.card.requiredPunches;
+  const reward = state.program.rewardDescription;
   if (punches < total) return `${total - punches} more to ${lowerFirst(reward)}`;
   const free = /^(?:a |an |one )?free (.+)$/i.exec(reward);
   return free ? `Your free ${free[1]} is ready` : 'Your reward is ready';
@@ -77,9 +83,9 @@ export function stampCard(state: CardState, options: { shown?: number } = {}): C
   const count = el('span', { class: 'card-number' });
   const tag = el('span', { class: 'card-full' }, 'Card full!');
   const showCount = (stamps: number) => {
-    status.textContent = cardStatus(stamps, total, program.rewardDescription);
+    status.textContent = cardStatus(state, stamps);
     count.textContent = String(stamps);
-    tag.hidden = stamps < total;
+    tag.hidden = stamps < total || isSpent(state);
   };
   showCount(shown);
 
@@ -194,7 +200,7 @@ export function poster(business: Business, program: ProgramVersion, mine?: CardS
     el('span', { class: 'card-panel' },
       mine ? el('span', { class: 'spot-row', 'aria-hidden': 'true' }, ...Array.from({ length: total }, (_, index) => spot(theme, index, stamps, total))) : null,
       el('span', { class: 'card-status' }, mine
-        ? (mine.rewardsAvailable.length ? `Reward ready: ${lowerFirst(mine.rewardsAvailable[0].rewardDescription)}` : cardStatus(stamps, total, program.rewardDescription))
+        ? (mine.rewardsAvailable.length ? `Reward ready: ${lowerFirst(mine.rewardsAvailable[0].rewardDescription)}` : cardStatus(mine))
         : `${total} stamps for ${lowerFirst(program.rewardDescription)}`)),
   );
 }
@@ -203,13 +209,13 @@ export const cardLink = (state: CardState) => `/c?open=${encodeURIComponent(stat
 
 /** One card as a plain bar of the cafe's colour with a big count. */
 export function cardBar(state: CardState) {
-  const { business, card, program, rewardsAvailable } = state;
+  const { business, card, rewardsAvailable } = state;
   return el(
     'a',
     { class: 'card-bar', href: cardLink(state), style: cardStyle(state) },
     el('span', { class: 'card-bar-text' },
       el('span', { class: 'card-bar-name', translate: 'no' }, business.name),
-      el('span', { class: 'card-bar-status' }, rewardsAvailable.length ? 'Reward ready' : cardStatus(card.punches, card.requiredPunches, program.rewardDescription))),
+      el('span', { class: 'card-bar-status' }, rewardsAvailable.length ? 'Reward ready' : cardStatus(state))),
     el('span', { class: 'card-bar-count', 'aria-label': `${card.punches} of ${card.requiredPunches} stamps` },
       String(card.punches), el('span', {}, `/${card.requiredPunches}`)),
   );
