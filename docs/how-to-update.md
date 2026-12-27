@@ -99,12 +99,9 @@ approves the "production" deploy in GitHub, and prod gets the same version dev a
 [environments.md](environments.md).
 
 **By hand:**
-1. Merge your changes to `main`.
-2. GitHub → **Actions** → **Deploy backend** → **Run workflow** → `dev` or `prod`.
-
-Don't run `infra/deploy.sh` bare on your Mac: without the repository variables it takes the test website down. If
-certificates or the chip key changed, it is still what uploads them (`--upload-secrets`); see
-[infra/README.md](../infra/README.md#3-every-change-after-that) for what to set first.
+1. Commit your changes. The script refuses to deploy uncommitted code.
+2. Run `infra/deploy.sh` (dev) or `ENV_NAME=prod infra/deploy.sh` (prod).
+3. If certificates or the chip key changed, add `--upload-secrets`.
 
 Both containers are always deployed together as one unit. (The shared Node api, `joeyy-api-node`, is a separate app that the team deploys on its own.)
 

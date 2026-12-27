@@ -73,12 +73,7 @@ node Tools/archive-live-tap.mjs https://joeyy-api.….azurecontainerapps.io --pr
 
 ## 3. Every change after that
 
-Merge to `main`. GitHub Actions tests the change and then runs `infra/deploy.sh`. To deploy by hand, use
-Actions → Deploy backend → `dev`. Don't run the script bare on your Mac: the api's address, its certificate and the
-website's address come from the `DEV_*` repository variables, and a deploy without them unbinds `api-dev.thejoeyy.site`
-and turns the test website's routes off, while still reporting "Live". If you must run it (`--upload-secrets` also
-deploys), first export `PUBLIC_BASE_URL`, `CUSTOM_DOMAIN`, `CUSTOM_DOMAIN_CERTIFICATE` and `WEB_ORIGIN` with the values
-of the `DEV_*` variables that are set.
+Merge to `main`. GitHub Actions tests the change and then runs `infra/deploy.sh`. You can also run `infra/deploy.sh` yourself.
 
 Database migrations remain a manual, reviewed step (from `services/api/`, or the .NET equivalent in `services/api-dotnet/README.md`):
 
@@ -139,19 +134,26 @@ A normal website deploy refuses to start until that site's API answers at its ow
 The test build calls `https://api-dev.thejoeyy.site` (`joeyy-api`), so the test site and the JOEYY Dev app share cards.
 Until these are done, in this order, the live site keeps running its older image and the API copy next to it:
 
-1. Bind `api-dev.thejoeyy.site` to `joeyy-api` and set its three `DEV_` variables ("Permanent addresses" below).
-2. Put `sun-meta-read-key` and `sun-file-read-key` in dev's Key Vault: the chips' factory key, 32 zeros each. Do this
-   before step 3, or every dev deploy fails.
-3. Set the repository variable `DEV_WEB_ORIGIN` to `https://try.thejoeyy.site`, then Actions → Deploy backend → `dev`.
-   This turns on the website's routes and the app's `/v1/customer` routes.
-4. `REGISTRY_NAME=joeyydevacrq6nfbh infra/deploy-web.sh`.
-5. Once it works, write the four values (`publicBaseURL`, `customDomainName`, `customDomainCertificateName`,
-   `webOrigin`) into `dev.bicepparam` in place of the environment variables. Merge that, then delete the `DEV_*`
-   variables and their lines in `deploy-backend.yml`. From then on a bare `infra/deploy.sh` is safe, and the warnings
-   about it here, in `docs/how-to-update.md` and in `AGENTS.md` can go.
+1. Put `sun-meta-read-key` and `sun-file-read-key` in dev's Key Vault: the chips' factory key, 32 zeros each. Without
+   them every dev deploy fails after step 3.
+2. Bind `api-dev.thejoeyy.site` to `joeyy-api` ("Permanent addresses" below, steps 1 and 2).
+3. Merge a pull request that adds these lines to `dev.bicepparam`, then Actions → Deploy backend → `dev`. A backend
+   deploy between steps 2 and 3 removes the binding; if one happens, bind it again.
+   ```bicep
+   param publicBaseURL = 'https://api-dev.thejoeyy.site'
+   param customDomainName = 'api-dev.thejoeyy.site'
+   param customDomainCertificateName = '<name from az containerapp env certificate list>'
+   param webOrigin = 'https://try.thejoeyy.site'
+   ```
+   `webOrigin` turns on the website's routes and the app's `/v1/customer` routes.
+4. Set the repository variable `TESTFLIGHT_DEV_SERVICE_URL` to `https://api-dev.thejoeyy.site`. It must always equal
+   `publicBaseURL`: dev TestFlight builds stop when the api reports a different address.
+5. `REGISTRY_NAME=joeyydevacrq6nfbh infra/deploy-web.sh`.
 
-To go back, put the image from before the move back (`IMAGE_TAG=084becc6845c`), then clear `DEV_WEB_ORIGIN`
-(after step 5, `webOrigin` in `dev.bicepparam`) and deploy the backend again. Keep the `api` container in `joeyy-web-test` until you no longer need that: the older image uses it.
+To go back, put the image from before the move back (`IMAGE_TAG=084becc6845c REGISTRY_NAME=joeyydevacrq6nfbh
+infra/deploy-web.sh`), then remove only the `webOrigin` line and deploy the backend again. Leave the address lines and
+`TESTFLIGHT_DEV_SERVICE_URL`: Wallet passes and app builds made since the move use that address. Keep the `api`
+container in `joeyy-web-test` until you no longer need this: the older image uses it.
 
 Unlike the old copy, `joeyy-api` runs live sign-in and only real chips (`TAG_MODE=sun`): made-up `?picc=<tag>.<number>`
 links don't stamp, and a new chip must be allocated to a cafe in the database before its owner can link it.
@@ -243,6 +245,7 @@ For each app (`joeyy-api` in dev, `joeyy-prod-api` in prod):
 2. Bind it once with a free managed certificate:
    `az containerapp hostname add` then `az containerapp hostname bind --validation-method CNAME` (both with `-g`, `-n`,
    `--hostname`, and `--environment` for the bind).
-3. Tell the deploys about it, or the next Bicep deploy removes it: `PROD_CUSTOM_DOMAIN`, `PROD_CUSTOM_DOMAIN_CERTIFICATE`
-   (the certificate's name from `az containerapp env certificate list`) and `PROD_PUBLIC_BASE_URL`, or the `DEV_`
-   equivalents as repository variables. Existing dev Wallet passes must be added again once after dev moves.
+3. Tell the deploys about it, or the next Bicep deploy removes it. The certificate's name comes from
+   `az containerapp env certificate list`. Prod: the repository variables `PROD_CUSTOM_DOMAIN`,
+   `PROD_CUSTOM_DOMAIN_CERTIFICATE` and `PROD_PUBLIC_BASE_URL`. Dev: `customDomainName`, `customDomainCertificateName`
+   and `publicBaseURL` in `dev.bicepparam`. Existing dev Wallet passes must be added again once after dev moves.
