@@ -391,19 +391,26 @@ private struct DiscoveryTile: View {
             } else {
                 // The cafe's card as it would look when full.
                 VStack(alignment: .leading, spacing: 0) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(place.name)
-                            .font(.system(.largeTitle, design: .rounded).weight(.black))
-                            .tracking(-0.5)
-                        Text(place.printedLocation).font(.system(.subheadline, design: .rounded).weight(.bold))
+                    if theme.drawnLook != nil {
+                        CardNameplate(name: place.name, detail: place.printedLocation, theme: theme, size: 29)
+                            .padding(16)
+                            .frame(maxWidth: .infinity, minHeight: 230, maxHeight: .infinity, alignment: .topLeading)
+                            .background { CafeArt(place: place, stamps: place.requiredPunches) }
+                    } else {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(place.name)
+                                .font(.system(.largeTitle, design: theme.fontDesign).weight(.black)).fontDesign(theme.fontDesign)
+                                .tracking(-0.5)
+                            Text(place.printedLocation).font(.system(.subheadline, design: .rounded).weight(.bold))
+                        }
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(22)
+                        Spacer(minLength: 0)
+                        CutPaper(pattern: CafePattern(placeID: place.id, artwork: theme.artwork), theme: theme,
+                                 level: Double(place.requiredPunches), count: place.requiredPunches)
+                            .frame(height: 140)
                     }
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(22)
-                    Spacer(minLength: 0)
-                    CutPaper(pattern: CafePattern(placeID: place.id, artwork: theme.artwork), theme: theme,
-                             level: Double(place.requiredPunches), count: place.requiredPunches)
-                        .frame(height: 140)
                     Text("Collect \(place.requiredPunches) stamps for \(place.rewardDescription.asFreeReward.lowercasedFirst)")
                         .font(.system(.headline, design: .rounded).weight(.heavy))
                         .foregroundStyle(theme.panelInk)

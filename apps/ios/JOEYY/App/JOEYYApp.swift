@@ -5,6 +5,7 @@ struct JOEYYApp: App {
     @State private var store: LoyaltyStore
     @State private var branding: MerchantBrandingStore
     @State private var business: PartnerStore
+    private let businessAPI: any BusinessAPI
     @State private var accounts: AccountStore
     @State private var screens = ScreenTracker()
     @State private var tapLinks = TapLinkInbox()
@@ -91,9 +92,16 @@ struct JOEYYApp: App {
             // Transitions finish instantly, so UI tests don't wait on them.
             UIView.setAnimationsEnabled(false)
         }
+        let signedIn = testing && arguments.contains("-signed-in-business")
+        let keys = MemorySecureStore()
+        if signedIn {
+            let account = StoredAccount(method: .email, refreshToken: "test", signedInAt: .now)
+            try? keys.write(JSONEncoder().encode(account), for: AccountRole.partner.rawValue)
+        }
+        businessAPI = testing ? UITestBusinessAPI() : HTTPBusinessAPI(baseURL: AppConfiguration.apiBaseURL)
         _accounts = State(initialValue: AccountStore(
-            api: testing ? UITestAuthAPI() : HTTPAuthAPI(baseURL: AppConfiguration.apiBaseURL, signInBaseURL: AppConfiguration.signInBaseURL),
-            store: testing ? MemorySecureStore() : KeychainStore()
+            api: testing ? UITestAuthAPI(signedIn: signedIn) : HTTPAuthAPI(baseURL: AppConfiguration.apiBaseURL, signInBaseURL: AppConfiguration.signInBaseURL),
+            store: testing ? keys : KeychainStore()
         ))
     }
 
@@ -104,6 +112,7 @@ struct JOEYYApp: App {
                 .environment(branding)
                 .environment(business)
                 .environment(accounts)
+                .environment(\.businessAPI, businessAPI)
                 .environment(screens)
                 .environment(tapLinks)
                 .environment(taps)
@@ -144,6 +153,7 @@ struct RootView: View {
     @Environment(TapLinkInbox.self) private var tapLinks
     @Environment(TapStore.self) private var live
     @Environment(CardRouter.self) private var router
+    @Environment(\.businessAPI) private var businessAPI
     @AppStorage("hasSeenWelcome") private var hasCompletedSetup = false
     @State private var tab = AppTab.home
     /// The side chosen on the setup landing; reopened on the next launch.
@@ -190,6 +200,12 @@ struct RootView: View {
             guard !ProcessInfo.processInfo.arguments.contains("-ui-testing") else { return }
             await live.refresh()
             if live.isSignedIn { store.syncLive(live.cards, unanswered: live.pending?.cardId) }
+        }
+        // A business may have changed its card since it was added. Without a connection the saved one stays.
+        .task {
+            for place in PublishedPlaces.saved {
+                if let latest = try? await businessAPI.places(matching: place.id.uuidString) { store.updatePublished(latest) }
+            }
         }
         .onChange(of: tapLinks.revision) { openTapTab() }
         // A cafe's card was asked for (after a tap): Home shows it.
