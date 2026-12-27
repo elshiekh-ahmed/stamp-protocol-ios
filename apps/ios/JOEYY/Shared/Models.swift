@@ -83,7 +83,8 @@ struct Place: Identifiable, Hashable {
     /// The cafes shown under "Places to know" in Search.
     static var discovery: [Place] {
         #if JOEYY_DEV
-        return discoverable
+        // "-no-cafes" shows what customers see until there is a real list of cafes.
+        return ProcessInfo.processInfo.arguments.contains("-no-cafes") ? [] : discoverable
         #else
         return []
         #endif
@@ -813,9 +814,12 @@ extension LoyaltyStore {
     func syncLive(_ cards: [LiveCard]) {
         var seen = LiveCafes.lastSeen(in: defaults)
         for card in cards {
-            let place = prepareLive(card)
+            let place = LiveCafes.register(card, in: defaults)
+            if membership(for: place) == nil { join(place) }
             let last = seen[place.id] ?? 0
+            // Nothing new: a card moved to Memories stays there. A new stamp brings it back.
             guard card.stamps != last else { continue }
+            prepareLive(card)
             let added = card.stamps > last ? card.stamps - last : card.stamps
             for _ in 0..<added { _ = try? enqueueStamp(to: place, id: UUID()) }
             seen[place.id] = card.stamps

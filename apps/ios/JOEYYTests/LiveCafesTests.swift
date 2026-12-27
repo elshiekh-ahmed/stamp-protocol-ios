@@ -52,6 +52,18 @@ final class LiveCafesTests: XCTestCase {
         XCTAssertEqual(store.membership(for: place)?.stamps, 1)
     }
 
+    func testACardInMemoriesStaysThereUntilANewStamp() throws {
+        let store = LoyaltyStore(defaults: defaults, reset: true)
+        store.syncLive([card(2)])
+        let place = try XCTUnwrap(Place.catalog.first { $0.name == "Yesake Cafe" })
+        store.setArchived(true, for: place)
+        store.syncLive([card(2)])
+        XCTAssertEqual(store.membership(for: place)?.archived, true, "A refresh alone doesn't bring it back")
+        store.syncLive([card(3)])
+        XCTAssertEqual(store.membership(for: place)?.archived, false, "A new stamp does")
+        XCTAssertEqual(store.membership(for: place)?.stamps, 3)
+    }
+
     func testRealCafesAreRememberedAfterARestart() throws {
         let store = LoyaltyStore(defaults: defaults, reset: true)
         store.syncLive([card(4)])
