@@ -27,14 +27,17 @@ final class PublishOnlineTests: XCTestCase {
         var refuses = false
         var photos: [String: Data] = [:]
         var uploads = 0
+        var beforeStorePhotos = false
 
         init(saved: OnlineBusiness? = nil) { self.saved = saved }
         func refuse(_ value: Bool) { refuses = value }
         func forgetPhotos() { photos = [:] }
-        func uploadPhoto(_ jpeg: Data, token: String) -> String {
+        func setBeforeStorePhotos(_ value: Bool) { beforeStorePhotos = value }
+        func uploadPhoto(_ data: Data, kind: PictureKind, token: String) throws -> String {
+            if beforeStorePhotos, kind == .store { throw AuthError.server(code: "invalidImageKind", message: "") }
             uploads += 1
-            let key = "businesses/\(saved!.id)/cover/\(UUID()).jpg"
-            photos[key] = jpeg
+            let key = "businesses/\(saved!.id)/\(kind.rawValue)/\(UUID())"
+            photos[key] = data
             return key
         }
         func photo(_ key: String) throws -> Data {
@@ -42,8 +45,13 @@ final class PublishOnlineTests: XCTestCase {
             return photo
         }
         func business(token: String) -> OnlineBusiness? { saved }
-        func saveBusiness(name: String, location: String, token: String) -> OnlineBusiness {
-            let business = OnlineBusiness(id: saved?.id ?? UUID(), name: name, location: location)
+        func saveBusiness(name: String, location: String, pictures: BusinessPictures?, token: String) throws -> OnlineBusiness {
+            for key in [pictures?.logoKey, pictures?.storePhotoKey].compactMap(\.self) where photos[key] == nil {
+                throw AuthError.server(code: "unknownImage", message: "")
+            }
+            let pictures = pictures ?? saved?.pictures
+            let business = OnlineBusiness(id: saved?.id ?? UUID(), name: name, location: location,
+                                          logoKey: pictures?.logoKey, storePhotoKey: pictures?.storePhotoKey)
             saved = business
             return business
         }
@@ -54,7 +62,8 @@ final class PublishOnlineTests: XCTestCase {
         }
         func places(matching query: String) -> [PublishedPlace] {
             guard let saved, let program else { return [] }
-            return [PublishedPlace(id: saved.id, name: saved.name, location: saved.location, program: program)]
+            return [PublishedPlace(id: saved.id, name: saved.name, location: saved.location, program: program,
+                                   logoKey: saved.logoKey, storePhotoKey: saved.storePhotoKey)]
         }
     }
 
@@ -199,6 +208,66 @@ final class PublishOnlineTests: XCTestCase {
         let plain = await server.places(matching: "elm")
         XCTAssertNil(MerchantTheme.sample(for: plain[0].place).coverURL)
         XCTAssertFalse(store.isBehindOnline)
+    }
+
+    func testTheLogoAndStorePhotoReachCustomersWithoutANewCardVersion() async throws {
+        let store = PartnerStore(fileURL: file), server = Server()
+        let logo = try XCTUnwrap(picture(CGSize(width: 80, height: 80)).pngData())
+        let photo = try XCTUnwrap(picture(CGSize(width: 400, height: 200)).jpegData(compressionQuality: 0.9))
+        try store.saveBusiness(name: "Elm Street Books", location: "", logoPNG: logo)
+        try await store.publishOnline(draft(), api: server, token: "t")
+        XCTAssertFalse(store.isBehindOnline)
+        var found = await server.places(matching: "elm")
+        XCTAssertNotNil(found[0].place.logoURL)
+        XCTAssertNil(found[0].place.storePhotoURL)
+
+        // Added later, it goes out on its own.
+        try store.savePicture(photo, kind: .store)
+        XCTAssertTrue(store.arePicturesBehindOnline)
+        let version = try await store.publishOnline(draft(), api: server, token: "t")
+        XCTAssertNil(version)
+        XCTAssertFalse(PartnerStore(fileURL: file).isBehindOnline, "Remembered for the next launch")
+        var uploads = await server.uploads
+        XCTAssertEqual(uploads, 2, "The logo isn't sent again")
+        found = await server.places(matching: "elm")
+        PublishedPhoto.api = server
+        let shown = try await ArtworkLoader.shared.load(XCTUnwrap(found[0].place.storePhotoURL))
+        XCTAssertEqual(UIImage(data: shown)?.size, CGSize(width: 400, height: 200))
+
+        // The server cleared them out before they were used, so they're sent again.
+        await server.forgetPhotos()
+        try store.savePicture(nil, kind: .store)
+        try await store.updateOnline(api: server, token: "t")
+        uploads = await server.uploads
+        XCTAssertEqual(uploads, 3)
+        found = await server.places(matching: "elm")
+        XCTAssertNil(found[0].place.storePhotoURL)
+        XCTAssertNotNil(found[0].place.logoURL)
+        XCTAssertFalse(store.isBehindOnline)
+    }
+
+    func testAServerFromBeforeStorePhotosStillPublishesTheRest() async throws {
+        let store = PartnerStore(fileURL: file), server = Server()
+        await server.setBeforeStorePhotos(true)
+        try store.saveBusiness(name: "Elm Street Books", location: "", logoPNG: picture(CGSize(width: 80, height: 80)).pngData())
+        try store.savePicture(picture(CGSize(width: 400, height: 200)).jpegData(compressionQuality: 0.9), kind: .store)
+        try await store.publishOnline(draft(), api: server, token: "t")
+        let found = await server.places(matching: "elm")
+        XCTAssertNotNil(found[0].place.logoURL)
+        XCTAssertTrue(store.arePicturesBehindOnline, "Sent once the server can take it")
+        await server.setBeforeStorePhotos(false)
+        try await store.publishOnline(draft(), api: server, token: "t")
+        XCTAssertFalse(store.isBehindOnline)
+    }
+
+    func testOnlyALogoThatFillsItsSpotIsCutRound() {
+        XCTAssertFalse(picture(CGSize(width: 80, height: 80)).needsRoomInACircle)
+        XCTAssertTrue(picture(CGSize(width: 200, height: 80)).needsRoomInACircle)
+        let round = UIGraphicsImageRenderer(size: CGSize(width: 80, height: 80)).image { context in
+            UIColor.red.setFill()
+            context.cgContext.fillEllipse(in: CGRect(x: 0, y: 0, width: 80, height: 80))
+        }
+        XCTAssertTrue(round.needsRoomInACircle)
     }
 
     func testTheChosenPartOfAPhotoIsCutOut() throws {

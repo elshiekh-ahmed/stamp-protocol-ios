@@ -18,6 +18,8 @@ struct PlaceDetailView: View {
     @State private var confirmingArchive = false
     @State private var feedback: String?
     @State private var failure: String?
+    @State private var storePhoto: UIImage?
+    @State private var logo: UIImage?
 
     private var membership: Membership? { store.membership(for: place) }
     private var stamps: Int { membership?.stamps ?? 0 }
@@ -206,56 +208,16 @@ struct PlaceDetailView: View {
             .accessibilityIdentifier("detail.tapToStamp")
     }
 
-    /// The business's colour and stamp across the top, its name, and the same card as on Home.
     private var posterHero: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            HStack(alignment: .top, spacing: 14) {
-                Circle().fill(theme.deep)
-                    .overlay { StampedPunch(shape: theme.punchShape, color: theme.solid, crease: theme.deep).padding(17) }
-                    .overlay { Circle().strokeBorder(page, lineWidth: 4) }
-                    .frame(width: 72, height: 72)
-                    .padding(.top, -34)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(place.name)
-                        .font(.system(.title, design: theme.fontDesign).weight(.black)).fontDesign(theme.fontDesign)
-                        .tracking(-0.4)
-                        .accessibilityAddTraits(.isHeader)
-                        .accessibilityIdentifier("detail.cover")
-                    if !place.neighborhood.isEmpty {
-                        Text(place.printedLocation).font(.system(.subheadline, design: .rounded).weight(.bold))
-                    }
-                }
-                .foregroundStyle(theme.ink)
-                .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(.top, 40)
-            .background(alignment: .top) { banner }
+        PlaceHero(name: place.name, location: place.neighborhood.isEmpty ? "" : place.printedLocation, theme: theme,
+                  storePhoto: storePhoto, logo: logo) {
             PunchCard(place: place, stamps: stamps, showsFinishedArt: membership == nil)
-                .frame(maxWidth: 420)
-                .frame(maxWidth: .infinity)
-                .zIndex(1)
         }
+        .loads(place.storePhotoURL, into: $storePhoto)
+        .loads(place.logoURL, into: $logo)
     }
 
-    private var page: Color { colorScheme == .dark ? .paper : theme.tint }
-
-    /// Runs past the top and sides of the page, so it also fills the space behind the clock and when pulled down.
-    private var banner: some View {
-        theme.solid
-            .overlay(alignment: .bottomTrailing) {
-                StampedPunch(shape: theme.punchShape, color: theme.solid.mix(with: theme.deep, by: 0.22, in: .device), crease: theme.solid)
-                    .frame(width: 150, height: 150)
-                    .rotationEffect(.degrees(-14))
-                    .offset(x: -880, y: 24)
-            }
-            .overlay { PaperGrain() }
-            .frame(width: 2_000, height: 1_000)
-            .clipped()
-            .frame(height: 30, alignment: .bottom)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-    }
+    private var page: Color { PlaceHero<EmptyView>.page(theme, colorScheme) }
 
     private var loyaltySection: some View {
         VStack(alignment: .leading, spacing: 18) {
