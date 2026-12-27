@@ -53,10 +53,10 @@ struct HomeView: View {
 
     private var collectionName: String {
         switch filter {
-        case .all: "Your cafes"
+        case .all: "Your places"
         case .favorites: "Favorites"
         case .groups: "All groups"
-        case .group: selectedGroup?.name ?? "Your cafes"
+        case .group: selectedGroup?.name ?? "Your places"
         }
     }
 
@@ -67,7 +67,7 @@ struct HomeView: View {
                     HStack(alignment: .top, spacing: 12) {
                         collectionPicker.layoutPriority(1)
                         Spacer()
-                        Button(showingSearch ? "Close search" : "Find your cafes",
+                        Button(showingSearch ? "Close search" : "Find your places",
                                systemImage: showingSearch ? "xmark" : "magnifyingglass") {
                             withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
                                 showingSearch.toggle()
@@ -75,7 +75,7 @@ struct HomeView: View {
                             }
                         }
                         .buttonStyle(UtilityButton())
-                        .accessibilityLabel(showingSearch ? "Close search" : "Find your cafes")
+                        .accessibilityLabel(showingSearch ? "Close search" : "Find your places")
                         .accessibilityIdentifier("home.search")
                     }
                     JustUsedBanner()
@@ -95,7 +95,7 @@ struct HomeView: View {
                     }
                     if showingSearch {
                         CollectionSearchField(
-                            prompt: filter == .groups ? "Find a group" : "Find your cafes",
+                            prompt: filter == .groups ? "Find a group" : "Find your places",
                             query: $query, identifier: "home.query", autofocus: true
                         )
                         .transition(.opacity)
@@ -122,26 +122,26 @@ struct HomeView: View {
                                         identifier: "home.groups")
                     } else if let selectedGroup, places.isEmpty {
                         ContentUnavailableView {
-                            Text(query.isEmpty ? "No active cafes in this group" : "No matching cafes")
+                            Text(query.isEmpty ? "No active places in this group" : "No matching places")
                         } actions: {
                             Button("Edit group") { editingGroup = selectedGroup }
                         }
                     } else if store.activePlaces.isEmpty {
                         PlayfulEmptyState("No cards yet", systemImage: "rectangle.stack",
-                                          description: Text("Your first tap at a JOEYY cafe starts its card."))
+                                          description: Text("Your first tap at a JOEYY place starts its card."))
                         HowItWorks()
                         if Place.discovery.isEmpty {
                             Button("Get your first stamp", systemImage: "wave.3.right") { tab = .tap }
                                 .buttonStyle(PrimaryButton())
                                 .accessibilityIdentifier("home.firstStamp")
                         } else {
-                            Button("Find a JOEYY cafe", systemImage: "magnifyingglass") { tab = .search }
+                            Button("Find a JOEYY place", systemImage: "magnifyingglass") { tab = .search }
                                 .buttonStyle(PrimaryButton())
                                 .accessibilityIdentifier("home.findCafe")
                         }
                     } else if places.isEmpty {
                         ContentUnavailableView {
-                            Text(query.isEmpty && filter == .favorites ? "No favorites" : "No matching cafes")
+                            Text(query.isEmpty && filter == .favorites ? "No favorites" : "No matching places")
                         }
                     } else {
                         PlaceStack(
@@ -191,7 +191,7 @@ struct HomeView: View {
                 .accessibilityIdentifier("home.memories")
             Divider()
             Picker("Collection", selection: $filter) {
-                Text("All cafes").tag(CollectionFilter.all)
+                Text("All places").tag(CollectionFilter.all)
                 Text("Favorites").tag(CollectionFilter.favorites)
                 Text("All groups").tag(CollectionFilter.groups)
                 ForEach(quickGroups) { group in
@@ -487,7 +487,7 @@ struct GroupEditorView: View {
                             else { selected.insert(place.id) }
                         }
                     }
-                    if matches.isEmpty { Text("No matching cafes").foregroundStyle(Color.muted) }
+                    if matches.isEmpty { Text("No matching places").foregroundStyle(Color.muted) }
                     CollectionPager(page: $page, count: matches.count, size: 6, identifier: "group.places")
                 }
                 .listStyle(.plain)
@@ -542,6 +542,7 @@ struct GroupEditorView: View {
 }
 
 struct MemoriesView: View {
+    var title = "Memories"
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -553,7 +554,7 @@ struct MemoriesView: View {
                     .frame(maxWidth: .infinity)
             }
             .background { AppBackground() }
-            .appNavigationTitle("Memories")
+            .appNavigationTitle(title)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
@@ -580,13 +581,13 @@ struct SearchView: View {
                             .foregroundStyle(Color.muted)
                     }
                     CollectionSearchField(
-                        prompt: "Search cafes (or a client ID)", query: $query, identifier: "search.query"
+                        prompt: "Search places (or a client ID)", query: $query, identifier: "search.query"
                     )
                     if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         if Place.discovery.isEmpty {
                             PlayfulEmptyState(
-                                "No cafes yet", systemImage: "cup.and.saucer",
-                                description: Text("Cafes that use JOEYY will show up here.")
+                                "No places yet", systemImage: "storefront",
+                                description: Text("Places that use JOEYY will show up here.")
                             )
                         } else {
                             DiscoveryGallery(

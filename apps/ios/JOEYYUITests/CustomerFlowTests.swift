@@ -88,7 +88,7 @@ final class CustomerFlowTests: XCTestCase {
         XCTAssertTrue(heading.isHittable)
     }
 
-    /// Picks a collection from Home's title menu ("All cafes", "Favorites", a group) and shows its cards.
+    /// Picks a collection from Home's title menu ("All places", "Favorites", a group) and shows its cards.
     private func chooseCollection(_ name: String, in app: XCUIApplication) {
         showHomeTop(in: app)
         app.buttons["home.collection"].tap()
@@ -216,7 +216,7 @@ final class CustomerFlowTests: XCTestCase {
         expectBefore(cloud, monorail)
         drag(monorail, to: cloud)
         expectBefore(monorail, cloud)
-        chooseCollection("All cafes", in: app)
+        chooseCollection("All places", in: app)
         showCards(in: app)
         expectBefore(cloud, monorail)
 
@@ -243,7 +243,7 @@ final class CustomerFlowTests: XCTestCase {
         expectBefore(monorail, cloud)
         drag(monorail, to: cloud)
         expectBefore(cloud, monorail)
-        chooseCollection("All cafes", in: app)
+        chooseCollection("All places", in: app)
         showCards(in: app)
         expectBefore(cloud, monorail)
         app.buttons["home.stack.select"].tap()
@@ -328,7 +328,7 @@ final class CustomerFlowTests: XCTestCase {
 
     func testHomeSearchIsOnDemandAndClosingRestoresTheStack() {
         let app = launch()
-        XCTAssertEqual(app.buttons["home.collection"].label, "Your cafes")
+        XCTAssertEqual(app.buttons["home.collection"].label, "Your places")
         XCTAssertFalse(app.textFields["home.query"].exists)
         XCTAssertFalse(app.buttons["home.groups"].exists)
         XCTAssertFalse(app.buttons["Archived cards"].exists)
@@ -351,7 +351,7 @@ final class CustomerFlowTests: XCTestCase {
         XCTAssertTrue(app.buttons["card.cloud-city"].exists)
         showHomeTop(in: app)
         app.buttons["home.search"].tap()
-        XCTAssertEqual(app.textFields["home.query"].value as? String, "Find your cafes")
+        XCTAssertEqual(app.textFields["home.query"].value as? String, "Find your places")
         app.buttons["home.search"].tap()
     }
 
@@ -915,41 +915,52 @@ final class CustomerFlowTests: XCTestCase {
         }
     }
 
-    func testAppearanceAndAccentPersistWithoutProfileScaffolding() {
+    func testAppearancePersistsWithoutProfileScaffolding() {
         let app = launch()
         app.tabBars.buttons["You"].tap()
         XCTAssertFalse(app.staticTexts["Local profile"].exists)
-        XCTAssertFalse(app.staticTexts["No sign-in"].exists)
+        reach(app.buttons["settings.appearance"], in: app)
         app.buttons["settings.appearance"].tap()
         app.buttons["Dark"].tap()
-        app.buttons["settings.accent.Purple"].tap()
         app.terminate()
         app.launchArguments = ["-ui-testing", "-skip-welcome"]
         app.launch()
         app.tabBars.buttons["You"].tap()
+        reach(app.buttons["settings.appearance"], in: app)
         XCTAssertTrue(app.buttons["settings.appearance"].label.contains("Dark"))
-        XCTAssertTrue(app.buttons["settings.accent.Purple"].isSelected)
-        app.tabBars.buttons["Home"].tap()
-        capture("Home - dark purple", app: app)
+    }
+
+    func testYouShowsStampsByPlaceAndLinksToHistory() {
+        let app = launch()
+        app.tabBars.buttons["You"].tap()
+        XCTAssertTrue(app.staticTexts["profile.summary"].label.contains("3 places"))
+        XCTAssertTrue(app.buttons["account.button"].exists)
+        capture("You - stamps by place", app: app)
+        app.buttons["profile.place.monorail-pike"].tap()
+        expectProgress("5 of 8 stamps", in: app)
+        app.navigationBars.buttons["You"].tap()
+        reach(app.buttons["profile.pastCards"], in: app)
+        app.buttons["profile.pastCards"].tap()
+        XCTAssertTrue(app.navigationBars["Past cards"].waitForExistence(timeout: uiTimeout))
+        app.buttons["Done"].tap()
+        reach(app.buttons["profile.usedRewards"], in: app)
+        app.buttons["profile.usedRewards"].tap()
+        XCTAssertTrue(app.navigationBars["Used rewards"].waitForExistence(timeout: uiTimeout))
+        app.navigationBars.buttons["You"].tap()
+        reach(app.buttons["profile.how"], in: app)
+        app.buttons["profile.how"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["home.howItWorks"].waitForExistence(timeout: uiTimeout))
     }
 
     func testYouKeepsOnlyPreferencesAndSetup() {
         let app = launch()
         app.tabBars.buttons["You"].tap()
-        XCTAssertTrue(app.buttons["settings.appearance"].exists)
-        reach(app.switches["Reward reminders"], in: app)
-        XCTAssertTrue(app.switches["Reward reminders"].exists)
-        XCTAssertTrue(app.switches["News & offers"].exists)
-        XCTAssertTrue(app.staticTexts["Notifications aren't connected yet."].exists)
-        XCTAssertFalse(app.staticTexts["Saved on this device. Notifications aren't connected yet."].exists)
-        XCTAssertFalse(app.buttons["Data & privacy"].exists)
-        XCTAssertFalse(app.buttons["For businesses"].exists)
+        XCTAssertFalse(app.switches["Reward vibrations"].exists)
+        XCTAssertFalse(app.buttons["settings.accent.Purple"].exists)
         XCTAssertFalse(app.buttons["profile.delete"].exists)
-        XCTAssertFalse(app.buttons["profile.reset"].exists)
-        XCTAssertFalse(app.staticTexts["Prototype"].exists)
         let setup = app.buttons["settings.setup"]
         reach(setup, in: app)
-        capture("You - appearance, notifications and setup", app: app)
+        capture("You - settings and setup", app: app)
         setup.tap()
         XCTAssertTrue(app.buttons["setup.customer"].waitForExistence(timeout: uiTimeout))
         app.buttons["setup.business"].tap()
@@ -1024,20 +1035,21 @@ final class CustomerFlowTests: XCTestCase {
         openCard("monorail-pike", in: app)
         app.buttons["detail.simulateVisit"].tap()
         app.tabBars.buttons["You"].tap()
-        let reminders = app.switches["Reward reminders"]
-        reach(reminders, in: app)
-        reminders.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
-        XCTAssertEqual(reminders.value as? String, "1")
+        let vibrations = app.switches["profile.haptics"]
+        reach(vibrations, in: app)
+        vibrations.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        XCTAssertEqual(vibrations.value as? String, "0")
         let setup = app.buttons["settings.setup"]
         reach(setup, in: app)
         setup.tap()
         app.buttons["setup.customer"].tap()
         XCTAssertTrue(app.buttons["home.collection"].waitForExistence(timeout: uiTimeout))
         XCTAssertTrue(app.tabBars.buttons["Home"].isSelected)
-        XCTAssertEqual(app.buttons["home.collection"].label, "Your cafes")
+        XCTAssertEqual(app.buttons["home.collection"].label, "Your places")
         XCTAssertFalse(app.buttons["detail.simulateVisit"].exists)
         app.tabBars.buttons["You"].tap()
-        XCTAssertEqual(app.switches["Reward reminders"].value as? String, "1")
+        reach(app.switches["profile.haptics"], in: app)
+        XCTAssertEqual(app.switches["profile.haptics"].value as? String, "0")
         app.tabBars.buttons["Rewards"].tap()
         XCTAssertEqual(app.buttons.matching(NSPredicate(
             format: "identifier BEGINSWITH 'coupon.'"
@@ -1267,7 +1279,7 @@ final class CustomerFlowTests: XCTestCase {
         app.alerts.buttons["group.confirmDelete"].firstMatch.tap()
         XCTAssertFalse(app.buttons["group.edit.Saturday"].exists)
         app.buttons["Done"].tap()
-        XCTAssertEqual(app.buttons["home.collection"].label, "Your cafes")
+        XCTAssertEqual(app.buttons["home.collection"].label, "Your places")
         showCards(in: app)
         XCTAssertTrue(app.buttons["card.monorail-pike"].exists)
         XCTAssertTrue(app.buttons["card.five-stones-kirkland"].exists)
@@ -1457,7 +1469,7 @@ final class CustomerFlowTests: XCTestCase {
         capture("Named group - updated members", app: app)
         app.buttons["home.stack.select"].tap()
         app.buttons["card.monorail-pike"].tap()
-        chooseCollection("All cafes", in: app)
+        chooseCollection("All places", in: app)
         showCards(in: app)
         XCTAssertFalse(app.buttons["home.stack.groups"].exists)
         XCTAssertTrue(app.buttons["card.cloud-city"].exists)
@@ -1472,7 +1484,7 @@ final class CustomerFlowTests: XCTestCase {
         app.buttons["home.stack.edit"].tap()
         app.buttons["group.delete"].tap()
         app.alerts.buttons["group.confirmDelete"].firstMatch.tap()
-        XCTAssertEqual(app.buttons["home.collection"].label, "Your cafes")
+        XCTAssertEqual(app.buttons["home.collection"].label, "Your places")
         showCards(in: app)
         XCTAssertTrue(app.buttons["card.cloud-city"].exists)
     }
@@ -1556,7 +1568,7 @@ final class CustomerFlowTests: XCTestCase {
         app.buttons["Done"].tap()
         app.navigationBars.buttons["Back"].tap()
         chooseCollection("All groups", in: app)
-        XCTAssertTrue(app.staticTexts["No active cafes in this group"].waitForExistence(timeout: uiTimeout))
+        XCTAssertTrue(app.staticTexts["No active places in this group"].waitForExistence(timeout: uiTimeout))
     }
 
     /// Contrast first, and each check retries only itself: the clipping check tries other text sizes, which moves the

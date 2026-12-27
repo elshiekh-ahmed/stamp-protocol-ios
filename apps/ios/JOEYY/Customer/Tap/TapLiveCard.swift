@@ -8,7 +8,7 @@ struct TapLiveCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 6) {
-                Eyebrow(text: "Cafe card").foregroundStyle(Color.muted)
+                Eyebrow(text: "Your card").foregroundStyle(Color.muted)
                 Text(card.cafeName)
                     .font(.system(.title2, design: .rounded).weight(.heavy))
                     .fixedSize(horizontal: false, vertical: true)

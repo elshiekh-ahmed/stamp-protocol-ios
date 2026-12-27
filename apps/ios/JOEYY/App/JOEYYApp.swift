@@ -173,6 +173,9 @@ struct RootView: View {
                         ProfileView(onSetup: { setupEntry = .replay })
                     }
                 }
+                // JOEYY's own colour. Only the business side can still pick another.
+                .environment(\.appAccent, .orange)
+                .tint(AppAccent.orange.color)
             case .business:
                 BusinessRootView(onSetup: { setupEntry = .replay })
             }
