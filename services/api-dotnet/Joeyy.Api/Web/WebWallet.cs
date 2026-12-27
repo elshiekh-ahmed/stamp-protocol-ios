@@ -288,9 +288,9 @@ public sealed partial class WebWallet(NpgsqlDataSource pool, WebWalletConfig con
     {
         bool gone;
         try { gone = job.PushToken is null || await sendPush(job.PushToken); }
-        catch
+        catch (Exception error)
         {
-            Log.LogWarning("A website Wallet push failed; retrying later.");
+            Log.LogWarning("A website Wallet push failed; retrying later. {Reason}", error.Message);
             // 30 s, then doubling, at most an hour.
             var wait = Math.Min(3600, 30 * (1 << Math.Min(job.Attempts, 7)));
             await using var db = await pool.OpenConnectionAsync();
