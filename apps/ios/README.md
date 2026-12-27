@@ -110,7 +110,7 @@ One target makes two apps that can be installed side by side ([docs/environments
 
 | Scheme | Configurations | App | What it has |
 | --- | --- | --- | --- |
-| **JOEYY** | Debug, Release | **JOEYY Dev** (`com.joeyy.customer.dev`) | Sample cafes and cards, Norema Cafe, demo stamps, the hidden API server field, launch arguments. Talks to the dev servers |
+| **JOEYY** | Debug, Release | **JOEYY Dev** (`com.joeyy.customer.dev`) | Sample cafes and cards, Norema Cafe, demo stamps, the DEV bar and [test businesses](#test-businesses-joeyy-dev-only), the hidden API server field, launch arguments. Talks to the dev servers |
 | **JOEYY Prod** | Production | **JOEYY** (`com.joeyy.customer`) | None of those. Starts empty; stamps only come from tapping a stand. Talks to `api.thejoeyy.site` |
 
 Demo-only code goes inside `#if JOEYY_DEV … #endif` (the flag is set for Debug and Release, not Production).
@@ -130,6 +130,7 @@ Everything under `JOEYY/` is one app target; the folders only group files by the
 | --- | --- |
 | `JOEYY/App/` | The app entry point (`JOEYYApp`, root view and tab selection) and entitlements |
 | `JOEYY/Customer/` | Customer screens: Home and collections, place details, Redeemed and Memories, You |
+| `JOEYY/Dev/` | JOEYY Dev only (every file is inside `#if JOEYY_DEV`): test businesses, their server client, and the cards customers add from them |
 | `JOEYY/Business/` | Business screens, models, `PartnerStore`, sample data (Norema), and location search |
 | `JOEYY/Shared/` | Used by both sides: loyalty models (`Models.swift`), setup, bug reports, the design system and merchant theming (`Design/`), and sign-in (`SignIn/`) |
 | `JOEYYTests/` | Unit tests |
@@ -396,12 +397,32 @@ customer app, so the card designer previews exactly what customers see.
   repository with the app version, device, iOS version, and current screen.
 
 Business data is JSON in Application Support, separate from customer data. Business sign-in
-works (a separate account from a customer one, kept in the Keychain), but business data isn't
-sent to the server yet, and published business cards aren't linked to customer search (planned in
-[docs/backend-spec.md](../../docs/backend-spec.md)); location
+works (a separate account from a customer one, kept in the Keychain), but a signed-in business's data isn't
+sent to the server yet, and its card isn't linked to customer search (planned in
+[docs/backend-spec.md](../../docs/backend-spec.md)). Only the test businesses below are; location
 search text is sent to Apple Maps. Apple Wallet is unavailable for the same signing reason above.
 Switching sides preserves both data sets and remembers the chosen experience across launches.
 `-ui-testing -reset-demo` also clears business test data; add `-business-sample` to load Norema.
+
+### Test businesses (JOEYY Dev only)
+
+A **DEV bar** above both sides switches between Customer and Business at any time. On the business side it also has a
+menu of the businesses on this phone. **New business** takes just a name, makes a real business on the dev server, and
+opens the card designer. Once its card is published, Search finds it on any phone with JOEYY Dev. How testers use
+it, and why none of it can reach prod: [docs/environments.md](../../docs/environments.md#test-businesses-in-joeyy-dev).
+
+| File | Does |
+| --- | --- |
+| `Dev/TestBusinesses.swift` | The businesses made here: one `PartnerStore` file each, sessions in the Keychain. Saves to the server first, then the phone |
+| `Dev/DevCardAPI.swift` | The server client, and the in-memory server tests use. It calls the **sign-in address**, since only the ASP.NET server has test businesses |
+| `Dev/BusinessCards.swift` | Customer side: searches the server and keeps a copy of each added card, its look and its cover, so it works offline |
+| `Shared/Design/Blocks/` | The bar and the status row, as reusable blocks |
+
+A card with stamps keeps the rules it started with. One without stamps picks up the newest version when the app opens,
+in search, or when the card is opened. The Norema Cafe sample, and any business set up before, stay on the phone.
+
+A Debug build looks for the server at `localhost:8080`. To use the hosted dev server instead, set the hidden **API
+server** field to its address, or launch with `-signInBaseURL <address>`.
 
 ## Appearance and storage
 
@@ -543,6 +564,8 @@ and skipped everywhere except nightly. Logs and JSON results are uploaded for ev
 `-many-rewards` similarly creates 12 additional completed Cloud City cards to
 exercise repeated-card browsing and independent reward use.
 `-business-sample` (with `-ui-testing -reset-demo`) loads the Norema business sample.
+`-dev-tools` (with `-ui-testing`) adds the DEV bar and test businesses, with an in-memory server. Without it UI
+tests see neither.
 `-apiBaseURL <url>` points the app (and sign-in, unless `-signInBaseURL <url>` is also set) at another API.
 Without overrides, the app uses the `JOEYY_API_BASE_URL` and `JOEYY_SIGN_IN_BASE_URL` build settings in
 `project.yml`: `http://localhost:8080` for Debug (where `JOEYY_SIGN_IN_BASE_URL` is empty and falls back to

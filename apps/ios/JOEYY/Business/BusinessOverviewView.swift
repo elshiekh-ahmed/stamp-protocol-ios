@@ -2,9 +2,21 @@ import SwiftUI
 
 struct OverviewView: View {
     @Environment(PartnerStore.self) private var store
+    #if JOEYY_DEV
+    @Environment(TestBusinesses.self) private var testBusinesses: TestBusinesses?
+    #endif
     @Environment(\.appAccent) private var accent
     @Binding var tab: BusinessTab
     @State private var period = ReportPeriod.month
+
+    private var activityNote: String {
+        #if JOEYY_DEV
+        if testBusinesses?.isOpen == true {
+            return "Demo stamps stay on each customer's phone, so this test business has no activity to count."
+        }
+        #endif
+        return "Stamps and rewards are recorded when customers collect at checkout. These figures come from sample data stored on this device."
+    }
 
     var body: some View {
         NavigationStack {
@@ -99,7 +111,7 @@ struct OverviewView: View {
                                 caption: period.title, identifier: "redeemed"
                             )
                         }
-                        Text("Stamps and rewards are recorded when customers collect at checkout. These figures come from sample data stored on this device.")
+                        Text(activityNote)
                             .font(.footnote)
                             .foregroundStyle(Color.muted)
                             .fixedSize(horizontal: false, vertical: true)

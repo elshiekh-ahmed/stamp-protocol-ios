@@ -8,6 +8,11 @@ struct JOEYYApp: App {
     @State private var accounts: AccountStore
     @State private var screens = ScreenTracker()
     @State private var tapLinks = TapLinkInbox()
+    #if JOEYY_DEV
+    /// Nil in UI tests that don't ask for them with -dev-tools, so those see the app as prod shows it.
+    @State private var testBusinesses: TestBusinesses?
+    @State private var businessCards: BusinessCards?
+    #endif
     private let defaults: UserDefaults
     @AppStorage("appearance") private var appearance = "System"
     @AppStorage("accent") private var accent = AppAccent.orange.rawValue
@@ -33,7 +38,25 @@ struct JOEYYApp: App {
         self.defaults = defaults
         _appearance = AppStorage(wrappedValue: "System", "appearance", store: defaults)
         _accent = AppStorage(wrappedValue: AppAccent.orange.rawValue, "accent", store: defaults)
-        let store = LoyaltyStore(defaults: defaults, reset: arguments.contains("-reset-demo"))
+        #if JOEYY_DEV
+        let testing = arguments.contains("-ui-testing")
+        let resetting = testing && arguments.contains("-reset-demo")
+        let devFolder = URL.applicationSupportDirectory.appendingPathComponent(testing ? "TestDevTools" : "DevTools")
+        // The ASP.NET dev server has the test businesses, and it's where the app signs in.
+        let devAPI: any DevCardAPI = testing ? InMemoryDevCardAPI() : HTTPDevCardAPI(baseURL: AppConfiguration.signInBaseURL)
+        let businessCards = !testing || arguments.contains("-dev-tools")
+            ? BusinessCards(api: devAPI, directory: devFolder.appendingPathComponent("BusinessCards"), reset: resetting)
+            : nil
+        _businessCards = State(initialValue: businessCards)
+        let addedPlaces: @MainActor () -> [Place] = { businessCards?.places ?? [] }
+        let publishedTheme: @MainActor (String) -> MerchantTheme? = { businessCards?.theme(for: $0) }
+        #else
+        let addedPlaces: @MainActor () -> [Place] = { [] }
+        let publishedTheme: @MainActor (String) -> MerchantTheme? = { _ in nil }
+        #endif
+        let store = LoyaltyStore(
+            defaults: defaults, reset: arguments.contains("-reset-demo"), addedPlaces: addedPlaces
+        )
         if arguments.contains("-ui-testing") && arguments.contains("-reset-demo") &&
             arguments.contains("-many-groups") {
             do {
@@ -58,7 +81,7 @@ struct JOEYYApp: App {
         let directory = URL.applicationSupportDirectory.appendingPathComponent(
             arguments.contains("-ui-testing") ? "TestBrandingPreviews" : "BrandingPreviews"
         )
-        let branding = MerchantBrandingStore(defaults: defaults, directory: directory)
+        let branding = MerchantBrandingStore(defaults: defaults, directory: directory, publishedTheme: publishedTheme)
         if arguments.contains("-ui-testing") && arguments.contains("-reset-demo") {
             do { try branding.clear() }
             catch { assertionFailure("Could not reset test artwork: \(error.localizedDescription)") }
@@ -72,10 +95,19 @@ struct JOEYYApp: App {
         if arguments.contains("-ui-testing") && arguments.contains("-business-sample") {
             business.loadNoremaSample()
         }
+        if businessCards != nil {
+            _testBusinesses = State(initialValue: TestBusinesses(
+                store: business, api: devAPI,
+                sessions: testing ? MemorySecureStore() : KeychainStore(service: "com.joeyy.dev.test-businesses"),
+                directory: devFolder.appendingPathComponent("TestBusinesses"), reset: resetting
+            ))
+        }
         #endif
         _business = State(initialValue: business)
         // UI tests never touch the Keychain or the network: nothing is signed in, and nothing is kept.
-        let testing = arguments.contains("-ui-testing")
+        #if !JOEYY_DEV
+        let testing = false
+        #endif
         if testing {
             // Transitions finish instantly, so UI tests don't wait on them.
             UIView.setAnimationsEnabled(false)
@@ -95,6 +127,10 @@ struct JOEYYApp: App {
                 .environment(accounts)
                 .environment(screens)
                 .environment(tapLinks)
+                #if JOEYY_DEV
+                .environment(testBusinesses)
+                .environment(businessCards)
+                #endif
                 .defaultAppStorage(defaults)
                 .environment(\.appAccent, AppAccent(rawValue: accent) ?? .orange)
                 .tint((AppAccent(rawValue: accent) ?? .orange).color)
@@ -122,6 +158,11 @@ struct RootView: View {
     @Environment(MerchantBrandingStore.self) private var branding
     @Environment(PartnerStore.self) private var business
     @Environment(TapLinkInbox.self) private var tapLinks
+    #if JOEYY_DEV
+    @Environment(TestBusinesses.self) private var testBusinesses: TestBusinesses?
+    @Environment(BusinessCards.self) private var businessCards: BusinessCards?
+    @Environment(\.scenePhase) private var scenePhase
+    #endif
     @AppStorage("hasSeenWelcome") private var hasCompletedSetup = false
     @State private var tab = AppTab.home
     /// The side chosen on the setup landing; reopened on the next launch.
@@ -130,6 +171,38 @@ struct RootView: View {
     @State private var homeEntry = UUID()
 
     var body: some View {
+        #if JOEYY_DEV
+        VStack(spacing: 0) {
+            if testBusinesses != nil {
+                SideSwitchBar(
+                    badge: "DEV", title: "Side",
+                    options: [(.customer, "Customer"), (.business, "Business")], selection: side
+                ) {
+                    if experience == .business { TestBusinessMenu() }
+                }
+            }
+            sides
+        }
+        // Customers' cards follow what businesses publish, whenever the app comes back.
+        .task(id: scenePhase) {
+            if scenePhase == .active { await businessCards?.refresh(for: store) }
+        }
+        #else
+        sides
+        #endif
+    }
+
+    #if JOEYY_DEV
+    private var side: Binding<Experience> {
+        Binding(get: { experience }, set: {
+            // Switching here answers the first-launch question too.
+            hasCompletedSetup = true
+            experience = $0
+        })
+    }
+    #endif
+
+    private var sides: some View {
         Group {
             switch experience {
             case .customer:

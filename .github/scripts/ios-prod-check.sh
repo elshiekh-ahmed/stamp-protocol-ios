@@ -36,6 +36,12 @@ Load Norema Cafe sample
 Replace with sample
 Norema Cafe, with fictional activity
 Local demo. Rewards are not valid in store.
+v1/dev/businesses
+Searching test businesses
+Just a name. No sign-in
+Customers in JOEYY Dev can search for this business
+Your photo is uploaded when you publish.
+com.joeyy.dev.test-businesses
 EOF
 
 grep -aqF "Tap your phone on the JOEYY stand at the counter to collect a stamp." "$BINARY" ||

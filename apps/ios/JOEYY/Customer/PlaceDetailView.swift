@@ -2,8 +2,11 @@ import SwiftUI
 import UIKit
 
 struct PlaceDetailView: View {
-    let place: Place
+    private let opened: Place
     @Environment(LoyaltyStore.self) private var store
+    #if JOEYY_DEV
+    @Environment(BusinessCards.self) private var businessCards: BusinessCards?
+    #endif
     @Environment(\.dismiss) private var dismiss
     @Environment(\.reduceCardMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -15,6 +18,18 @@ struct PlaceDetailView: View {
     @State private var feedback: String?
     @State private var failure: String?
 
+    init(place: Place) { opened = place }
+
+    /// The place as it is now: a business can publish a new card while this screen is open.
+    private var place: Place { store.catalog.first { $0.id == opened.id } ?? opened }
+    /// The branding preview is only for the cafes built into the app.
+    private var canPreviewBranding: Bool {
+        #if JOEYY_DEV
+        return businessCards?.contains(place) != true
+        #else
+        return true
+        #endif
+    }
     private var membership: Membership? { store.membership(for: place) }
     private var stamps: Int { membership?.stamps ?? 0 }
     private var active: Bool { membership?.archived == false }
@@ -96,6 +111,9 @@ struct PlaceDetailView: View {
         .background { AppBackground() }
         .appNavigationTitle("Card")
         .sensoryFeedback(.impact(weight: .medium), trigger: stampFeedback)
+        #if JOEYY_DEV
+        .task { await businessCards?.refresh(opened.id, for: store) }
+        #endif
         .toolbarVisibility(.visible, for: .navigationBar)
         .toolbar {
             if active {
@@ -106,7 +124,9 @@ struct PlaceDetailView: View {
                             catch { failure = error.localizedDescription }
                         }
                         Button("Groups", systemImage: "folder") { sheet = .groups }
-                        Button("Preview branding", systemImage: "photo") { sheet = .branding }
+                        if canPreviewBranding {
+                            Button("Preview branding", systemImage: "photo") { sheet = .branding }
+                        }
                         #if JOEYY_DEV
                         Button("Queue demo stamp", systemImage: "clock.badge.plus") {
                             do {
@@ -186,6 +206,17 @@ struct PlaceDetailView: View {
         }
     }
 
+    private func addCard() {
+        #if JOEYY_DEV
+        do { try businessCards?.add(place) }
+        catch {
+            failure = error.localizedDescription
+            return
+        }
+        #endif
+        store.join(place)
+    }
+
     private var establishmentHeader: some View {
         VStack(alignment: .leading, spacing: 16) {
             MerchantCover(place: place)
@@ -246,7 +277,7 @@ struct PlaceDetailView: View {
                     #endif
                 }
             } else {
-                Button(membership == nil ? "Add card" : "Restore card") { store.join(place) }
+                Button(membership == nil ? "Add card" : "Restore card") { addCard() }
                     .buttonStyle(PrimaryButton())
                     .accessibilityIdentifier("detail.join")
             }

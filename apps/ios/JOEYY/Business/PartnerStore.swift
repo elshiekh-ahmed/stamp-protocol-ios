@@ -12,7 +12,7 @@ final class PartnerStore {
 
     private(set) var state: PartnerData
     private(set) var storageError: String?
-    @ObservationIgnored private let fileURL: URL
+    @ObservationIgnored private(set) var fileURL: URL
     @ObservationIgnored private let now: () -> Date
 
     init(fileURL: URL, reset: Bool = false, now: @escaping () -> Date = { .now }) {
@@ -20,22 +20,28 @@ final class PartnerStore {
         self.now = now
         if reset {
             try? FileManager.default.removeItem(at: fileURL)
-            state = .empty
-            return
         }
-        guard FileManager.default.fileExists(atPath: fileURL.path) else {
-            state = .empty
-            return
-        }
+        (state, storageError) = Self.load(fileURL)
+    }
+
+    private static func load(_ fileURL: URL) -> (PartnerData, String?) {
+        guard FileManager.default.fileExists(atPath: fileURL.path) else { return (.empty, nil) }
         do {
-            state = try JSONDecoder().decode(PartnerData.self, from: Data(contentsOf: fileURL))
+            return (try JSONDecoder().decode(PartnerData.self, from: Data(contentsOf: fileURL)), nil)
         } catch {
-            state = .empty
-            storageError = AppConfiguration.isDevBuild
+            return (.empty, AppConfiguration.isDevBuild
                 ? "Saved data couldn't be read (\(error.localizedDescription)). Load the sample or set up your business to start again."
-                : "Saved data couldn't be read (\(error.localizedDescription)). Set up your business to start again."
+                : "Saved data couldn't be read (\(error.localizedDescription)). Set up your business to start again.")
         }
     }
+
+    #if JOEYY_DEV
+    /// Shows another business. Each one has its own file.
+    func open(_ fileURL: URL) {
+        self.fileURL = fileURL
+        (state, storageError) = Self.load(fileURL)
+    }
+    #endif
 
     static func fileURL(testing: Bool) -> URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -46,13 +52,20 @@ final class PartnerStore {
 
     var business: Business? { state.business }
 
-    @discardableResult
-    func saveBusiness(name: String, location: String, logoPNG: Data?) throws -> Business {
+    /// Trims a business's details, or throws the first problem with them.
+    static func validated(name: String, location: String) throws -> (name: String, location: String) {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let location = location.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { throw PartnerError.missingName }
         guard name.count <= Business.nameLimit else { throw PartnerError.nameTooLong }
         guard location.count <= Business.locationLimit else { throw PartnerError.locationTooLong }
+        return (name, location)
+    }
+
+    /// - Parameter id: A new business's ID, when a server chose it.
+    @discardableResult
+    func saveBusiness(name: String, location: String, logoPNG: Data?, id: UUID = UUID()) throws -> Business {
+        let (name, location) = try Self.validated(name: name, location: location)
 
         let business: Business
         if var existing = state.business {
@@ -62,7 +75,7 @@ final class PartnerStore {
             business = existing
         } else {
             business = Business(
-                id: UUID(), ownerSubject: Self.localOwnerSubject, name: name,
+                id: id, ownerSubject: Self.localOwnerSubject, name: name,
                 location: location, logoPNG: logoPNG, currentProgramVersionID: nil
             )
         }
@@ -120,16 +133,19 @@ final class PartnerStore {
 
     /// Publishes a new immutable version. Cards with punches keep their version until complete;
     /// cards with no punches yet switch to the new version, since no progress is lost.
+    /// The version's ID, number and date are given when a server published it first.
     @discardableResult
-    func publish(_ draft: ProgramDraft) throws -> ProgramVersion {
+    func publish(
+        _ draft: ProgramDraft, id: UUID = UUID(), version number: Int? = nil, publishedAt: Date? = nil
+    ) throws -> ProgramVersion {
         guard var business = state.business else { throw PartnerError.missingBusiness }
         let settings = try draft.validated()
         if let currentProgram, settings.matches(currentProgram) { throw PartnerError.unchangedProgram }
 
         let version = ProgramVersion(
-            id: UUID(), businessID: business.id, version: nextVersionNumber,
+            id: id, businessID: business.id, version: number ?? nextVersionNumber,
             requiredPunches: settings.requiredPunches, rewardDescription: settings.rewardDescription,
-            design: settings.design, publishedAt: now()
+            design: settings.design, publishedAt: publishedAt ?? now()
         )
         business.currentProgramVersionID = version.id
         var next = state

@@ -15,6 +15,9 @@ struct BusinessEditor: View {
 
     let mode: Mode
     @Environment(PartnerStore.self) private var store
+    #if JOEYY_DEV
+    @Environment(TestBusinesses.self) private var testBusinesses: TestBusinesses?
+    #endif
     @Environment(\.appAccent) private var accent
     @State private var name = ""
     @State private var location = ""
@@ -22,6 +25,7 @@ struct BusinessEditor: View {
     @State private var pickerItem: PhotosPickerItem?
     @State private var hasLoaded = false
     @State private var loadingLogo = false
+    @State private var saving = false
     @State private var feedback: String?
     @State private var errorMessage: String?
 
@@ -33,7 +37,28 @@ struct BusinessEditor: View {
     }
 
     private var canSave: Bool {
-        !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && hasChanges && !loadingLogo
+        !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && hasChanges && !loadingLogo && !saving
+    }
+
+    private var logoFooter: String {
+        #if JOEYY_DEV
+        if testBusinesses?.isOpen == true { return "Square images work best. Logos are resized before they're saved." }
+        #endif
+        return "Square images work best. Logos are resized and stored on this device."
+    }
+
+    private var clientIDFooter: String {
+        #if JOEYY_DEV
+        if testBusinesses?.isOpen == true {
+            return "Customers in JOEYY Dev can search for this business by name or this ID once its card is published."
+        }
+        #endif
+        return "Customers search for a business by name or this ID. Your business isn't listed in customer search yet."
+    }
+
+    private var saveTitle: String {
+        if saving { return "Saving\u{2026}" }
+        return mode == .setup ? "Continue" : "Save changes"
     }
 
     var body: some View {
@@ -81,7 +106,7 @@ struct BusinessEditor: View {
             } header: {
                 Text("Logo").foregroundStyle(.tint)
             } footer: {
-                Text("Square images work best. Logos are resized and stored on this device.")
+                Text(logoFooter)
                     .foregroundStyle(Color.muted)
             }
 
@@ -104,7 +129,7 @@ struct BusinessEditor: View {
 
             if mode == .setup || hasChanges {
                 Section {
-                    Button(mode == .setup ? "Continue" : "Save changes") { save() }
+                    Button(saveTitle) { save() }
                         .buttonStyle(PrimaryButton())
                         .disabled(!canSave)
                         .accessibilityIdentifier("business.save")
@@ -127,11 +152,12 @@ struct BusinessEditor: View {
                 } header: {
                     Text("Client ID").foregroundStyle(.tint)
                 } footer: {
-                    Text("Customers search for a business by name or this ID. Your business isn't listed in customer search yet.")
+                    Text(clientIDFooter)
                         .foregroundStyle(Color.muted)
                 }
             }
         }
+        .disabled(saving)
         .scrollContentBackground(.hidden)
         .scrollDismissesKeyboard(.interactively)
         .background(Color.paper.ignoresSafeArea())
@@ -185,12 +211,29 @@ struct BusinessEditor: View {
     }
 
     private func save() {
+        #if JOEYY_DEV
+        if let testBusinesses, testBusinesses.isOpen {
+            saving = true
+            Task {
+                defer { saving = false }
+                do {
+                    try await testBusinesses.save(name: name, location: location, logoPNG: logoPNG)
+                    showSaved()
+                } catch { errorMessage = error.localizedDescription }
+            }
+            return
+        }
+        #endif
         do {
             try store.saveBusiness(name: name, location: location, logoPNG: logoPNG)
-            load()
-            if mode == .edit { feedback = "Business saved." }
+            showSaved()
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+
+    private func showSaved() {
+        load()
+        if mode == .edit { feedback = "Business saved." }
     }
 }

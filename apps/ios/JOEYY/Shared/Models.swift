@@ -268,9 +268,16 @@ final class LoyaltyStore {
     private(set) var cardOrders: [String: [String]] = [:]
     private var canSaveOrders = true
     private var canSaveMemberships = true
+    @ObservationIgnored private let addedPlaces: @MainActor () -> [Place]
 
-    init(defaults: UserDefaults = .standard, reset: Bool = false) {
+    /// - Parameter addedPlaces: Places the customer added that aren't built into the app. Read again each time, so
+    ///   they can change.
+    init(
+        defaults: UserDefaults = .standard, reset: Bool = false,
+        addedPlaces: @escaping @MainActor () -> [Place] = { [] }
+    ) {
         self.defaults = defaults
+        self.addedPlaces = addedPlaces
         if reset {
             resetDemo()
         } else if let data = defaults.data(forKey: key) {
@@ -290,7 +297,7 @@ final class LoyaltyStore {
                       Set(savedIDs).isDisjoint(with: eventIDs + updateIDs),
                       Set(updateIDs).isDisjoint(with: eventIDs),
                       saved.allSatisfy({ member in
-                          Place.catalog.contains {
+                          catalog.contains {
                               $0.id == member.id && (0...$0.requiredPunches).contains(member.stamps)
                           } &&
                           Set(member.coupons.map(\.id)).count == member.coupons.count &&
@@ -331,7 +338,7 @@ final class LoyaltyStore {
         if canSaveMemberships {
             for index in memberships.indices {
                 if memberships[index].archived, memberships[index].savedCards.isEmpty,
-                   let place = Place.catalog.first(where: { $0.id == memberships[index].id }) {
+                   let place = catalog.first(where: { $0.id == memberships[index].id }) {
                     // Legacy records did not record when a card was put away.
                     memberships[index].savedCards.append(SavedCard(
                         stamps: memberships[index].stamps, target: place.requiredPunches,
@@ -363,7 +370,7 @@ final class LoyaltyStore {
                 guard let data = defaults.data(forKey: ordersKey) else { throw DemoError.invalidCardOrder }
                 let saved = try JSONDecoder().decode([String: [String]].self, from: data)
                 guard saved.values.allSatisfy({ ids in
-                    Set(ids).count == ids.count && ids.allSatisfy { id in Place.catalog.contains { $0.id == id } }
+                    Set(ids).count == ids.count && ids.allSatisfy { id in catalog.contains { $0.id == id } }
                 }) else { throw DemoError.invalidCardOrder }
                 cardOrders = saved
             } catch {
@@ -373,15 +380,18 @@ final class LoyaltyStore {
         }
     }
 
+    /// Every place a card can be for.
+    var catalog: [Place] { Place.catalog + addedPlaces() }
+
     var activePlaces: [Place] {
         memberships.filter { !$0.archived }.compactMap { member in
-            Place.catalog.first { $0.id == member.id }
+            catalog.first { $0.id == member.id }
         }
     }
 
     var redemptions: [Redemption] {
         memberships.flatMap { member -> [Redemption] in
-            guard let place = Place.catalog.first(where: { $0.id == member.id }) else { return [] }
+            guard let place = catalog.first(where: { $0.id == member.id }) else { return [] }
             return member.events.filter { $0.kind == .reward }.map { event in
                 Redemption(place: place, event: event, coupon: member.coupons.first { $0.id == event.id })
             }
@@ -391,7 +401,7 @@ final class LoyaltyStore {
 
     var memories: [CardMemory] {
         let saved = memberships.flatMap { member -> [CardMemory] in
-            guard let place = Place.catalog.first(where: { $0.id == member.id }) else { return [] }
+            guard let place = catalog.first(where: { $0.id == member.id }) else { return [] }
             return member.savedCards.map {
                 CardMemory(
                     place: place, id: $0.id, stamps: $0.stamps, target: $0.target,
@@ -448,11 +458,11 @@ final class LoyaltyStore {
         let places: [Place]
         switch collection {
         case .home:
-            places = memberships.compactMap { member in Place.catalog.first { $0.id == member.id } }
+            places = memberships.compactMap { member in catalog.first { $0.id == member.id } }
         case .group(let groupID):
             guard let group = groups.first(where: { $0.id == groupID }) else { throw DemoError.invalidGroup }
             places = memberships.compactMap { member in
-                Place.catalog.first { $0.id == member.id && group.placeIDs.contains($0.id) }
+                catalog.first { $0.id == member.id && group.placeIDs.contains($0.id) }
             }
         case .redeemed:
             places = rewardPlaces
@@ -500,7 +510,7 @@ final class LoyaltyStore {
 
     func join(_ place: Place) {
         guard canSaveMemberships else { return }
-        guard Place.catalog.contains(place) else {
+        guard catalog.contains(place) else {
             storageError = DemoError.unknownProgram.localizedDescription
             return
         }
@@ -519,7 +529,7 @@ final class LoyaltyStore {
     }
 
     func addStamp(to place: Place) throws {
-        guard Place.catalog.contains(place) else { throw DemoError.unknownProgram }
+        guard catalog.contains(place) else { throw DemoError.unknownProgram }
         guard let index = memberships.firstIndex(where: { $0.id == place.id }) else {
             throw DemoError.notJoined
         }
@@ -531,7 +541,7 @@ final class LoyaltyStore {
     @discardableResult
     func enqueueStamp(to place: Place, id: UUID, receivedAt: Date = .now) throws -> Bool {
         guard canSaveMemberships else { throw DemoError.unreadableStorage }
-        guard Place.catalog.contains(place) else { throw DemoError.unknownProgram }
+        guard catalog.contains(place) else { throw DemoError.unknownProgram }
         guard let index = memberships.firstIndex(where: { $0.id == place.id }) else {
             throw DemoError.notJoined
         }
@@ -558,7 +568,7 @@ final class LoyaltyStore {
 
     private func applyPendingStamps(at index: Int) {
         guard !memberships[index].archived,
-              let place = Place.catalog.first(where: { $0.id == memberships[index].id }) else { return }
+              let place = catalog.first(where: { $0.id == memberships[index].id }) else { return }
         while memberships[index].stamps < place.requiredPunches,
               !memberships[index].pendingStamps.isEmpty {
             let update = memberships[index].pendingStamps.removeFirst()
@@ -571,7 +581,7 @@ final class LoyaltyStore {
 
     @discardableResult
     func claimReward(at place: Place) throws -> Coupon {
-        guard Place.catalog.contains(place) else { throw DemoError.unknownProgram }
+        guard catalog.contains(place) else { throw DemoError.unknownProgram }
         guard let index = memberships.firstIndex(where: { $0.id == place.id }) else {
             throw DemoError.notJoined
         }
@@ -604,7 +614,7 @@ final class LoyaltyStore {
     }
 
     func setArchived(_ archived: Bool, for place: Place) {
-        guard Place.catalog.contains(place) else {
+        guard catalog.contains(place) else {
             storageError = DemoError.unknownProgram.localizedDescription
             return
         }

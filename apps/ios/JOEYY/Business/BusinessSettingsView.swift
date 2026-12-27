@@ -4,6 +4,9 @@ import SwiftUI
 struct BusinessSettingsView: View {
     let onSetup: () -> Void
     @Environment(PartnerStore.self) private var store
+    #if JOEYY_DEV
+    @Environment(TestBusinesses.self) private var testBusinesses: TestBusinesses?
+    #endif
     @Environment(ScreenTracker.self) private var tracker
     @AppStorage("appearance") private var appearance = "System"
     @AppStorage("accent") private var accent = AppAccent.orange.rawValue
@@ -16,6 +19,38 @@ struct BusinessSettingsView: View {
         let version = info?["CFBundleShortVersionString"] as? String ?? "?"
         let build = info?["CFBundleVersion"] as? String ?? "?"
         return "\(version) (\(build))"
+    }
+
+    #if JOEYY_DEV
+    private var testBusinessOpen: Bool { testBusinesses?.isOpen == true }
+
+    private var devDataFooter: String {
+        testBusinessOpen
+            ? "Business preview \(versionLabel). This is a test business on the dev server. Demo stamps stay on each customer's phone, so they aren't counted here."
+            : "Business preview \(versionLabel). Business data stays on this device. Live customer activity and Wallet passes aren't connected yet. Norema Cafe activity is fictional."
+    }
+    #endif
+
+    private var startOverMessage: String {
+        #if JOEYY_DEV
+        if testBusinessOpen {
+            return "Deletes this business and its card from the dev server and this phone. Customers who already added the card keep it."
+        }
+        #endif
+        return "Removes the business, card versions, and activity from this device. Customer cards and appearance settings stay."
+    }
+
+    private func startOver() {
+        #if JOEYY_DEV
+        if let testBusinesses, testBusinesses.isOpen {
+            Task {
+                do { try await testBusinesses.deleteOpen() }
+                catch { testBusinesses.notice = "Nothing was deleted. \(error.localizedDescription)" }
+            }
+            return
+        }
+        #endif
+        store.startOver()
     }
 
     var body: some View {
@@ -123,7 +158,7 @@ struct BusinessSettingsView: View {
                     Text(AppConfiguration.isDevBuild ? "Sample data" : "Business data").foregroundStyle(.tint)
                 } footer: {
                     #if JOEYY_DEV
-                    Text("Business preview \(versionLabel). Business data stays on this device. Live customer activity and Wallet passes aren't connected yet. Norema Cafe activity is fictional.")
+                    Text(devDataFooter)
                         .foregroundStyle(Color.muted)
                     #else
                     Text("Business preview \(versionLabel). Business data stays on this device. Live customer activity and Wallet passes aren't connected yet.")
@@ -140,15 +175,19 @@ struct BusinessSettingsView: View {
             }
             #if JOEYY_DEV
             .confirmationDialog("Load the Norema Cafe sample?", isPresented: $confirmingSample, titleVisibility: .visible) {
-                Button("Replace with sample", role: .destructive) { store.loadNoremaSample() }
+                Button("Replace with sample", role: .destructive) {
+                    if let testBusinesses { testBusinesses.loadSample() } else { store.loadNoremaSample() }
+                }
             } message: {
-                Text("Replaces this device's business, card versions, and activity with fictional Norema Cafe data.")
+                Text(testBusinessOpen
+                    ? "Opens fictional Norema Cafe data, kept only on this phone. Your test businesses stay in the business menu."
+                    : "Replaces this device's business, card versions, and activity with fictional Norema Cafe data.")
             }
             #endif
             .confirmationDialog("Start over?", isPresented: $confirmingStartOver, titleVisibility: .visible) {
-                Button("Delete business and activity", role: .destructive) { store.startOver() }
+                Button("Delete business and activity", role: .destructive) { startOver() }
             } message: {
-                Text("Removes the business, card versions, and activity from this device. Customer cards and appearance settings stay.")
+                Text(startOverMessage)
             }
         }
     }

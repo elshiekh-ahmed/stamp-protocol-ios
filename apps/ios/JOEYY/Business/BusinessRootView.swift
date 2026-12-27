@@ -8,7 +8,19 @@ enum BusinessTab: Hashable {
 struct BusinessRootView: View {
     let onSetup: () -> Void
     @Environment(PartnerStore.self) private var store
+    #if JOEYY_DEV
+    @Environment(TestBusinesses.self) private var testBusinesses: TestBusinesses?
+    #endif
     @State private var tab = BusinessTab.overview
+
+    /// A test business starts in the card designer, since a name is all it needed.
+    private var needsCard: Bool {
+        #if JOEYY_DEV
+        return testBusinesses?.isOpen == true && store.currentProgram == nil
+        #else
+        return false
+        #endif
+    }
 
     var body: some View {
         Group {
@@ -29,9 +41,13 @@ struct BusinessRootView: View {
                         BusinessSettingsView(onSetup: onSetup)
                     }
                 }
+                // Another business starts with fresh screens, so nothing typed for one is saved to the other.
+                .id(store.business?.id)
             }
         }
-        .onChange(of: store.business == nil) { tab = .overview }
+        .onChange(of: store.business?.id) { old, new in
+            if needsCard { tab = .card } else if old == nil || new == nil { tab = .overview }
+        }
     }
 }
 
@@ -40,6 +56,10 @@ struct BusinessWelcomeView: View {
     let onSetup: () -> Void
     @Environment(PartnerStore.self) private var store
     @Environment(AccountStore.self) private var accounts
+    #if JOEYY_DEV
+    @Environment(TestBusinesses.self) private var testBusinesses: TestBusinesses?
+    @State private var creating = false
+    #endif
     @State private var settingUp = false
     @State private var signingIn = false
 
@@ -64,18 +84,13 @@ struct BusinessWelcomeView: View {
                     )
                     .accessibilityHidden(true)
                     VStack(spacing: 16) {
-                        BusinessDestination(
-                            title: "Set up a business", subtitle: "Name, location, and logo",
-                            symbol: "storefront", identifier: "business.setup"
-                        ) {
-                            settingUp = true
-                        }
+                        startDestination
                         #if JOEYY_DEV
                         BusinessDestination(
                             title: "Explore a sample", subtitle: "Norema Cafe, with fictional activity",
                             symbol: "cup.and.saucer", identifier: "business.sample"
                         ) {
-                            store.loadNoremaSample()
+                            if let testBusinesses { testBusinesses.loadSample() } else { store.loadNoremaSample() }
                         }
                         #endif
                         if accounts.account(for: .partner) == nil {
@@ -87,11 +102,7 @@ struct BusinessWelcomeView: View {
                             }
                         }
                     }
-                    Notice(
-                        symbol: "iphone",
-                        title: "Stays on this device",
-                        message: "Set the stamps a reward takes, design the card customers collect, and see how often they come back. Live customer activity isn't connected yet."
-                    )
+                    storageNotice
                 }
                 .padding(24)
                 .frame(maxWidth: 820)
@@ -100,6 +111,9 @@ struct BusinessWelcomeView: View {
             .background { AppBackground() }
             .toolbar(.hidden, for: .navigationBar)
             .trackScreen("Business welcome")
+            #if JOEYY_DEV
+            .sheet(isPresented: $creating) { NewBusinessView() }
+            #endif
             .sheet(isPresented: $signingIn) {
                 SignInView(role: .partner) { signingIn = false }
             }
@@ -114,5 +128,57 @@ struct BusinessWelcomeView: View {
                 }
             }
         }
+    }
+
+    @ViewBuilder
+    private var startDestination: some View {
+        #if JOEYY_DEV
+        if testBusinesses != nil {
+            BusinessDestination(
+                title: "New business", subtitle: "Just a name. No sign-in",
+                symbol: "storefront", identifier: "business.new"
+            ) {
+                creating = true
+            }
+        } else {
+            setupDestination
+        }
+        #else
+        setupDestination
+        #endif
+    }
+
+    private var setupDestination: some View {
+        BusinessDestination(
+            title: "Set up a business", subtitle: "Name, location, and logo",
+            symbol: "storefront", identifier: "business.setup"
+        ) {
+            settingUp = true
+        }
+    }
+
+    @ViewBuilder
+    private var storageNotice: some View {
+        #if JOEYY_DEV
+        if testBusinesses != nil {
+            Notice(
+                symbol: "magnifyingglass",
+                title: "Customers can find it",
+                message: "Publish a card and anyone with JOEYY Dev can search for it and add it. It never reaches the real JOEYY app. The sample stays on this phone."
+            )
+        } else {
+            onDeviceNotice
+        }
+        #else
+        onDeviceNotice
+        #endif
+    }
+
+    private var onDeviceNotice: some View {
+        Notice(
+            symbol: "iphone",
+            title: "Stays on this device",
+            message: "Set the stamps a reward takes, design the card customers collect, and see how often they come back. Live customer activity isn't connected yet."
+        )
     }
 }

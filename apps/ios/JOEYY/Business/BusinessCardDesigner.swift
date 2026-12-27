@@ -3,11 +3,15 @@ import SwiftUI
 
 struct CardDesignerView: View {
     @Environment(PartnerStore.self) private var store
+    #if JOEYY_DEV
+    @Environment(TestBusinesses.self) private var testBusinesses: TestBusinesses?
+    #endif
     @Environment(\.appAccent) private var accent
     @State private var draft = ProgramDraft.starter
     @State private var hasLoaded = false
     @State private var previewStamps = 4
     @State private var confirmingPublish = false
+    @State private var publishing = false
     @State private var coverItem: PhotosPickerItem?
     @State private var loadingCover = false
     @State private var feedback: String?
@@ -29,7 +33,7 @@ struct CardDesignerView: View {
         }
     }
 
-    private var canPublish: Bool { hasChanges && validationMessage == nil && !loadingCover }
+    private var canPublish: Bool { hasChanges && validationMessage == nil && !loadingCover && !publishing }
 
     private var reward: String { draft.rewardDescription.trimmingCharacters(in: .whitespacesAndNewlines) }
 
@@ -46,6 +50,14 @@ struct CardDesignerView: View {
             return "Publishing makes this card available to new customers."
         }
         let next = store.nextVersionNumber
+        #if JOEYY_DEV
+        if testBusinesses?.isOpen == true {
+            return """
+                Publishing creates version \(next). Customers with stamps keep the rules and look they started \
+                with until their card is complete. Everyone else gets version \(next).
+                """
+        }
+        #endif
         let impact = store.publishImpact()
         func cards(_ count: Int) -> String { count == 1 ? "1 card" : "\(count) cards" }
         return """
@@ -54,6 +66,19 @@ struct CardDesignerView: View {
             \(cards(impact.switchToNew)) with no stamps yet, new customers, and customers starting their \
             next card get version \(next).
             """
+    }
+
+    private var coverFooter: String {
+        let artwork = "Without a photo, customers see artwork generated from your colors and card stock."
+        #if JOEYY_DEV
+        if testBusinesses?.isOpen == true { return artwork + " Your photo is uploaded when you publish." }
+        #endif
+        return artwork + " Photos stay on this device."
+    }
+
+    private var publishTitle: String {
+        if publishing { return "Publishing\u{2026}" }
+        return current == nil ? "Publish card" : "Publish version \(store.nextVersionNumber)"
     }
 
     var body: some View {
@@ -154,7 +179,7 @@ struct CardDesignerView: View {
                 } header: {
                     Text("Cover").foregroundStyle(.tint)
                 } footer: {
-                    Text("Without a photo, customers see artwork generated from your colors and card stock. Photos stay on this device.")
+                    Text(coverFooter)
                         .foregroundStyle(Color.muted)
                 }
 
@@ -172,7 +197,7 @@ struct CardDesignerView: View {
                             .foregroundStyle(Color.muted)
                     }
                     if hasChanges {
-                        Button(current == nil ? "Publish card" : "Publish version \(store.nextVersionNumber)") {
+                        Button(publishTitle) {
                             if current == nil { publish() } else { confirmingPublish = true }
                         }
                         .buttonStyle(PrimaryButton())
@@ -226,6 +251,8 @@ struct CardDesignerView: View {
                     }
                 }
             }
+            // What's being published can't change until the answer is back.
+            .disabled(publishing)
             .scrollContentBackground(.hidden)
             .scrollDismissesKeyboard(.interactively)
             .background(Color.paper.ignoresSafeArea())
@@ -280,13 +307,24 @@ struct CardDesignerView: View {
     }
 
     private func publish() {
-        do {
-            let version = try store.publish(draft)
-            loadDraft()
-            feedback = version.version == 1 ? "Card published." : "Version \(version.version) published."
-        } catch {
-            failure = error.localizedDescription
+        #if JOEYY_DEV
+        if let testBusinesses, testBusinesses.isOpen {
+            publishing = true
+            Task {
+                defer { publishing = false }
+                do { show(try await testBusinesses.publish(draft)) }
+                catch { failure = error.localizedDescription }
+            }
+            return
         }
+        #endif
+        do { show(try store.publish(draft)) }
+        catch { failure = error.localizedDescription }
+    }
+
+    private func show(_ version: ProgramVersion) {
+        loadDraft()
+        feedback = version.version == 1 ? "Card published." : "Version \(version.version) published."
     }
 }
 

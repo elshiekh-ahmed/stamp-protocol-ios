@@ -121,10 +121,16 @@ final class MerchantBrandingStore {
     private let defaults: UserDefaults
     private let directory: URL
     private let key = "joeyy.merchant-themes.v1"
+    @ObservationIgnored private let publishedTheme: @MainActor (String) -> MerchantTheme?
 
-    init(defaults: UserDefaults = .standard, directory: URL) {
+    /// - Parameter publishedTheme: The look of a place that isn't built into the app, by place ID.
+    init(
+        defaults: UserDefaults = .standard, directory: URL,
+        publishedTheme: @escaping @MainActor (String) -> MerchantTheme? = { _ in nil }
+    ) {
         self.defaults = defaults
         self.directory = directory
+        self.publishedTheme = publishedTheme
         if let data = defaults.data(forKey: key) {
             do {
                 let saved = try JSONDecoder().decode([String: MerchantTheme].self, from: data)
@@ -140,7 +146,7 @@ final class MerchantBrandingStore {
     }
 
     func theme(for place: Place) -> MerchantTheme {
-        themes[place.id] ?? .sample(for: place)
+        themes[place.id] ?? publishedTheme(place.id) ?? .sample(for: place)
     }
 
     func coverURL(for place: Place) -> URL? {

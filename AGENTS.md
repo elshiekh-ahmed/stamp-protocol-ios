@@ -14,8 +14,9 @@ The owner (Yesake, GitHub `Yesaket`) is not deeply technical. Explain things in 
 ## Repo layout (monorepo: github.com/elshiekh-ahmed/stamp-protocol-ios)
 
 - `apps/ios/`: SwiftUI iOS app. `project.yml` is the XcodeGen source; **`JOEYY.xcodeproj` must equal `xcodegen generate`** (CI checks), and the build number lives in `project.yml` (`CURRENT_PROJECT_VERSION`) for builds made by hand; the TestFlight workflow overrides it.
-  - Source folders: `JOEYY/{App,Customer,Business,Shared}`. The **Tap tab** (NFC + Wallet) is in `JOEYY/Customer/Tap/`.
+  - Source folders: `JOEYY/{App,Customer,Business,Shared,Dev}`. The **Tap tab** (NFC + Wallet) is in `JOEYY/Customer/Tap/`.
   - **Two apps from one target** (`docs/environments.md`): scheme `JOEYY` (Debug, Release) builds **JOEYY Dev** (`com.joeyy.customer.dev`) with the `JOEYY_DEV` flag and demo tools; scheme `JOEYY Prod` (Production configuration) builds **JOEYY** (`com.joeyy.customer`) without them, with prod addresses set in `project.yml`. Put demo-only code in `#if JOEYY_DEV`; `.github/scripts/ios-prod-check.sh` (ios.yml "Prod app build") fails if demo text reaches the prod app.
+  - **JOEYY Dev has a DEV bar** that switches between Customer and Business, and **test businesses** (`JOEYY/Dev/`, all `#if JOEYY_DEV`): type a name, publish a card, and any JOEYY Dev phone finds it in Search. They live on the .NET dev server (the app's *sign-in* address), one card per business, owner subject `test:<uuid>`. Search asks with `?includeTest=1`; the website and prod never see them. UI tests get these tools only with `-dev-tools` (and an in-memory server).
   - The app talks to **two services**: `JOEYY_API_BASE_URL` → the shared Node API (`joeyy-api-node`: sign-in, places, partner); `LOYALTY_API_BASE_URL` (in `Config/App.xcconfig`, overridden by the git-ignored `Config/Local.xcconfig`) → the NFC/Wallet api (`joeyy-api`).
   - Release tooling: `Tools/archive-live-tap.mjs` (+ `check-native-service.mjs`) and `Config/`. Run them from `apps/ios`.
   - Every UI test must be listed in exactly one shard in `JOEYYUITests/shards.txt` (`node .github/scripts/ui-tests.mjs check`).
@@ -25,6 +26,7 @@ The owner (Yesake, GitHub `Yesaket`) is not deeply technical. Explain things in 
   - `db/migrations/` is the **single source of SQL** for every service. Add new numbered files (next is `0009_…`); never edit or rename an applied one.
 - `services/api-dotnet/`: the **ASP.NET Core (.NET 10) NFC/Wallet api**. This is what `infra/deploy.sh` deploys as `joeyy-api` (image `joeyy-api-dotnet`).
   - Same routes, responses, env vars and SQL as the Node `src/native`; 31 xUnit tests; it was checked against Node with a 47-request side-by-side comparison.
+  - .NET only: `POST /v1/dev/businesses` and `DELETE /v1/dev/businesses/current` (test businesses for JOEYY Dev, no sign-in). They exist only with `AUTH_MODE=dev` or prototype mode, both refused in production.
   - Also ported, always on: the business owner's routes (`/v1/partner/*`: business, images with the hourly cleanup, card versions, dashboard, notifications, stands, activity) and `/v1/places`. Not ported (Node only): phone codes. See `services/api-dotnet/README.md`.
   - `Web/` has the website's taps, cards, redeem windows, Wallet passes and email sign-in (`SignIn/` sends and checks the codes), off unless `WEB_ROUTES=1` (needs migrations 0007 and 0008). Phone codes and Apple/Google on the website are not ported. `SIGN_IN_HASH_PEPPER` must be the same on both backends, or people land in new, empty accounts. The website still runs on the Node API. Only one backend may run the website's Wallet against a database (`WALLET_*` set on one only), and it must be the one serving all `/v1/web` traffic.
   - Build context is the repo root (`-f services/api-dotnet/Dockerfile .`).
@@ -56,7 +58,7 @@ The owner (Yesake, GitHub `Yesaket`) is not deeply technical. Explain things in 
 - **Prod is half built** (`docs/environments.md` lists who does what). Done 2026-12-15/16, from Azure Cloud Shell: `joeyy-prod-rg` (elshiekh-ahmed is Owner and prod's sole admin, since guests can't create the `joeyy-prod-admins` group), `infra/owner-setup.sh`, `infra/prod-database-setup.sh`, `infra/prod-migrate.sh --apply` (migrations 0001–0008), `infra/prod-secrets.sh` (Wallet pass `pass.com.joeyy.customer`, team S23DT2V34P, expires 2028-01-15), and the GitHub `production` environment. Still needed:
   - (done 2026-12-16) prod is live at https://joeyy-prod-api.happycliff-ae4137c0.westus.azurecontainerapps.io (`prototypeMode:false`, `factoryKeyTest:false`, email sign-in); dev auto-deploys on merge to `main`. Deploy prod from the `verified` tag (Actions → Deploy backend → prod).
   - the Apple app IDs and TestFlight setup, DNS for `thejoeyy.site`, a prod Google client,
-  - real per-cafe chip keys, and server-backed customer cards and business data (today both live only on the phone).
+  - real per-cafe chip keys, and server-backed customer cards and business data (today both live only on the phone; JOEYY Dev's test businesses are the exception).
 - Sign-in (Apple, Google, email codes) now runs in the ASP.NET api too (#48, #49). Prod uses `AUTH_MODE=live` with its own issuer and keys; the code refuses prototype mode and dev sign-in when `NODE_ENV=production`.
 
 ## Azure (subscription dbaa0ed1-cf1e-4e64-aa37-b20d3d74198c, tenant 939f4731-d4d0-4cc5-b75e-decd2df66d0a)

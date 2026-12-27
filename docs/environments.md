@@ -10,6 +10,8 @@ Nothing a tester does in dev can touch a customer's card in prod.
 | How the app reaches phones | TestFlight, internal testers (or the sideload IPA) | TestFlight external testers, then the App Store |
 | Sample cafes, sample cards, Norema Cafe | Yes | **No.** The app starts empty |
 | "Add demo stamp" / "Queue demo stamp" | Yes | **No.** A stamp only comes from tapping the cafe's stand |
+| DEV bar that switches between Customer and Business | Yes | **No.** The side is chosen on the welcome screen and in You |
+| Test businesses: made from just a name, card found by any tester | Yes, on the dev server | **No.** Not in the app, and the prod server has no such route |
 | Hidden "API server" field, test launch arguments | Yes | **No.** Prod always talks to prod |
 | Anonymous guest cards (prototype mode) | On | **Off.** The server refuses to start in prod with it on |
 | NFC chips | Factory test keys | Real, per-cafe keys |
@@ -51,6 +53,28 @@ from the `verified` tag (and after the `testflight-prod` environment's approval,
 Prod deploy approvers: **none for now** (set 2026-12-16). Anyone on the team with write access can deploy to prod
 without an approval. Planned: require a review from a "JOEYY Developer" team (Settings → Environments → production
 → Required reviewers).
+
+## Test businesses in JOEYY Dev
+
+The quickest way to try both sides of the app. Nobody signs in.
+
+1. Open **JOEYY Dev** and pick **Business** (first launch, or the DEV bar at the top any time).
+2. Tap **New business**, type a name, then design the card and tap **Publish**.
+3. On any phone with JOEYY Dev, switch to **Customer**, search the name, and tap **Add card**.
+
+Good to know:
+- A business has one card. Publishing again makes a new version of it. A customer with stamps keeps the old rules
+  until that card is finished, as in the real product.
+- One phone can hold several businesses. The menu at the right of the DEV bar switches between them.
+- A business belongs to the phone that made it. Delete the app and its card can still be found, but not edited.
+  **You → Start over** deletes the open one from the server too.
+- Demo stamps stay on the customer's phone, so the business's Overview doesn't count them.
+- Anyone who knows the dev server's address can make one, up to the sign-in limit per hour. Don't put real people's
+  details in them.
+
+**Why they can't reach prod:** prod has its own server and database; the prod app is built without this code (CI
+checks); and the server only has the route in guest mode or `AUTH_MODE=dev`, which it refuses to start with in
+production. The test website shares the dev database, so its search leaves them out.
 
 ## What is done and what is left
 

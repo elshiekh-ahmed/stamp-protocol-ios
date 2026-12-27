@@ -435,7 +435,7 @@ struct GroupEditorView: View {
                 )
                 .padding(.horizontal, 24)
                 List {
-                    let matches = Place.catalog.filter {
+                    let matches = store.catalog.filter {
                         store.membership(for: $0) != nil && $0.matchesCollectionSearch(query)
                     }
                     let window = CollectionWindow(count: matches.count, page: page, size: 6)
@@ -528,8 +528,31 @@ struct MemoriesView: View {
 
 struct SearchView: View {
     @State private var query = ""
+    #if JOEYY_DEV
+    @Environment(BusinessCards.self) private var businessCards: BusinessCards?
+    @Environment(LoyaltyStore.self) private var store
+    @State private var found: [Place] = []
+    @State private var searching = false
+    @State private var searchFailure: String?
+    @State private var attempt = 0
+    #endif
 
-    private var matches: [Place] { Place.search(query) }
+    private var matches: [Place] {
+        #if JOEYY_DEV
+        return Place.search(query) + found
+        #else
+        return Place.search(query)
+        #endif
+    }
+
+    /// Whether an empty result is final, rather than still on its way or missing because of a problem.
+    private var isSettled: Bool {
+        #if JOEYY_DEV
+        return !searching && searchFailure == nil
+        #else
+        return true
+        #endif
+    }
 
     var body: some View {
         NavigationStack {
@@ -556,14 +579,24 @@ struct SearchView: View {
                                 identifier: "discovery.gallery", cardPrefix: "discover"
                             )
                         }
-                    } else if matches.isEmpty {
-                        ContentUnavailableView("No matching business", systemImage: "magnifyingglass")
-                    } else {
+                    } else if !matches.isEmpty {
                         DiscoveryGallery(
                             title: "Matching places", places: matches,
                             identifier: "search.gallery", cardPrefix: "search"
                         )
+                    } else if isSettled {
+                        ContentUnavailableView("No matching business", systemImage: "magnifyingglass")
                     }
+                    #if JOEYY_DEV
+                    if searching {
+                        StatusRow(message: "Searching test businesses\u{2026}", isLoading: true, identifier: "search.loading")
+                    } else if let searchFailure {
+                        StatusRow(
+                            message: searchFailure, actionTitle: "Try again", action: { attempt += 1 },
+                            identifier: "search.failure"
+                        )
+                    }
+                    #endif
                 }
                 .padding(24)
                 .frame(maxWidth: 720)
@@ -573,6 +606,41 @@ struct SearchView: View {
             .background { AppBackground() }
             .toolbarVisibility(.hidden, for: .navigationBar)
             .navigationDestination(for: Place.self) { PlaceDetailView(place: $0) }
+            #if JOEYY_DEV
+            .task(id: SearchRequest(query: query, attempt: attempt)) { await searchBusinessCards() }
+            #endif
         }
     }
+
+    #if JOEYY_DEV
+    private struct SearchRequest: Equatable {
+        let query: String
+        let attempt: Int
+    }
+
+    /// Adds the cards businesses published to the dev server, once typing pauses.
+    private func searchBusinessCards() async {
+        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        found = found.filter { $0.name.localizedCaseInsensitiveContains(text) }
+        searchFailure = nil
+        // The server takes nothing longer than a business name.
+        guard let businessCards, !text.isEmpty, text.count <= Business.nameLimit else {
+            found = []
+            searching = false
+            return
+        }
+        searching = true
+        do {
+            try await Task.sleep(for: .milliseconds(350))
+            let places = try await businessCards.search(text, for: store)
+            try Task.checkCancellation()
+            found = places
+        } catch {
+            // A newer search has taken over.
+            guard !Task.isCancelled else { return }
+            searchFailure = error.localizedDescription
+        }
+        searching = false
+    }
+    #endif
 }
