@@ -61,7 +61,9 @@ struct TapView: View {
                     if let message = store.walletMessage {
                         TapStatusMessage(message: message, identifier: "tap.walletDownloadStatus")
                     }
+                    #if JOEYY_DEV
                     TapTestInformation(prototype: store.mode == .prototype)
+                    #endif
                 }
                 .padding(24)
                 .frame(maxWidth: 560)

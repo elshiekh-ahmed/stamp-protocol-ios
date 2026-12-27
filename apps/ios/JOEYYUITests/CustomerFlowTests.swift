@@ -742,8 +742,8 @@ final class CustomerFlowTests: XCTestCase {
             try app.performAccessibilityAudit(for: [.textClipped])
             app.buttons["Done"].tap()
             expectProgress("0 of 6 stamps", in: app)
-            XCTAssertEqual(app.staticTexts["detail.availableRewards"].label,
-                           "\(mode == "Light" ? 2 : 3) rewards ready in Rewards")
+            XCTAssertTrue(app.buttons["detail.availableRewards"].label
+                .hasPrefix("\(mode == "Light" ? 2 : 3) rewards ready"))
             for _ in 0..<6 { app.buttons["detail.simulateVisit"].tap() }
             app.navigationBars.buttons["Back"].tap()
         }
@@ -752,7 +752,40 @@ final class CustomerFlowTests: XCTestCase {
         app.launch()
         openCard("cloud-city", in: app)
         expectProgress("6 of 6 stamps", in: app)
-        XCTAssertEqual(app.staticTexts["detail.availableRewards"].label, "3 rewards ready in Rewards")
+        XCTAssertTrue(app.buttons["detail.availableRewards"].label.hasPrefix("3 earlier rewards ready"))
+    }
+
+    func testARewardOnACafePageOpensItsTicket() {
+        let app = launch()
+        openCard("cloud-city", in: app)
+        let reward = app.buttons["detail.availableRewards"]
+        reach(reward, in: app)
+        capture("Cafe page - earlier reward and claim", app: app)
+        reward.tap()
+        XCTAssertTrue(app.staticTexts["coupon.title"].waitForExistence(timeout: uiTimeout))
+        app.buttons["Done"].tap()
+        XCTAssertTrue(reward.waitForExistence(timeout: uiTimeout), "Looking at the ticket doesn't use it up")
+        XCTAssertTrue(reward.label.hasPrefix("1 earlier reward ready"))
+        // Claiming the full card adds a second one, and there is nothing left to claim.
+        reach(app.buttons["detail.claim"], in: app)
+        app.buttons["detail.claim"].tap()
+        app.alerts.buttons["Claim reward"].tap()
+        let celebration = app.buttons["celebration.continue"]
+        XCTAssertTrue(celebration.waitForExistence(timeout: uiTimeout))
+        celebration.tap()
+        XCTAssertTrue(app.staticTexts["coupon.title"].waitForExistence(timeout: uiTimeout))
+        app.buttons["Done"].tap()
+        XCTAssertTrue(reward.waitForExistence(timeout: uiTimeout))
+        XCTAssertTrue(reward.label.hasPrefix("2 rewards ready"))
+        XCTAssertFalse(app.buttons["detail.claim"].exists)
+    }
+
+    func testWithNoCafesToFindThereIsNoSearchAndHomeLeadsToAStamp() {
+        let app = launch(extra: ["-no-cafes"])
+        XCTAssertTrue(app.tabBars.buttons["Home"].waitForExistence(timeout: uiTimeout))
+        XCTAssertFalse(app.tabBars.buttons["Search"].exists)
+        XCTAssertEqual(app.tabBars.buttons.count, 4)
+        capture("Tabs without Search", app: app)
     }
 
     func testFreshInstallChoosesCustomerAndRemembersCompletion() {

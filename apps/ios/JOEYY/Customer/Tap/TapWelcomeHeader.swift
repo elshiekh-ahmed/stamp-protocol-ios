@@ -8,11 +8,15 @@ struct TapWelcomeHeader: View {
 
     var body: some View {
         VStack(spacing: 18) {
+            #if JOEYY_DEV
             // Side by side, or stacked when large text can't fit both on one line.
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 8) { context; testMode }
                 VStack(spacing: 8) { context; testMode }
             }
+            #else
+            context
+            #endif
             // Before you start, the illustration explains the tap; once you're collecting, the scan button is the hero.
             if !signedIn && !typeSize.isAccessibilitySize {
                 TapIllustration()
@@ -42,6 +46,7 @@ struct TapWelcomeHeader: View {
             .background(accent.surfaceColor, in: Capsule())
     }
 
+    #if JOEYY_DEV
     private var testMode: some View {
         Label("Test mode", systemImage: "flask.fill")
             .font(.system(.caption, design: .rounded).weight(.heavy))
@@ -52,6 +57,7 @@ struct TapWelcomeHeader: View {
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityIdentifier("tap.testMode")
     }
+    #endif
 }
 
 #Preview {

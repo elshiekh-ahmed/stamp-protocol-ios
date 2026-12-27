@@ -245,15 +245,16 @@ struct PlaceDetailView: View {
                         .font(.subheadline)
                         .accessibilityIdentifier("detail.pendingStamps")
                     }
-                    let available = membership.coupons.filter { $0.usedAt == nil }.count
-                    if available > 0 {
-                        Label("\(available) \(available == 1 ? "reward" : "rewards") ready in Rewards", systemImage: "gift.fill")
-                            .font(.system(.subheadline, design: .rounded).weight(.heavy))
-                            .foregroundStyle(.white)
-                            .padding(16)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(Color(hex: 0x0B5F56), in: .rect(cornerRadius: Chunky.radius))
-                            .accessibilityIdentifier("detail.availableRewards")
+                    // Newest first, so the last one has waited longest: that's the ticket to use next.
+                    let available = membership.coupons.filter { $0.usedAt == nil }
+                    if let next = available.last {
+                        RewardBanner(
+                            symbol: "gift.fill",
+                            // On a full card, tell these apart from the new reward still to claim below.
+                            title: "\(available.count) \(complete ? "earlier " : "")\(available.count == 1 ? "reward" : "rewards") ready",
+                            detail: "Show ticket",
+                            identifier: "detail.availableRewards"
+                        ) { sheet = .coupon(next.id) }
                     }
                 }
                 if complete {

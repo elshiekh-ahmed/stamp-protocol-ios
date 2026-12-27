@@ -129,8 +129,15 @@ struct HomeView: View {
                         PlayfulEmptyState("No cards yet", systemImage: "rectangle.stack",
                                           description: Text("Your first tap at a JOEYY cafe starts its card."))
                         HowItWorks()
-                        Button("Find a JOEYY cafe", systemImage: "magnifyingglass") { tab = .search }
-                            .buttonStyle(PrimaryButton())
+                        if Place.discovery.isEmpty {
+                            Button("Get your first stamp", systemImage: "wave.3.right") { tab = .tap }
+                                .buttonStyle(PrimaryButton())
+                                .accessibilityIdentifier("home.firstStamp")
+                        } else {
+                            Button("Find a JOEYY cafe", systemImage: "magnifyingglass") { tab = .search }
+                                .buttonStyle(PrimaryButton())
+                                .accessibilityIdentifier("home.findCafe")
+                        }
                     } else if places.isEmpty {
                         ContentUnavailableView {
                             Text(query.isEmpty && filter == .favorites ? "No favorites" : "No matching cafes")
