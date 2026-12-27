@@ -11,6 +11,9 @@ struct PaperCard: View {
     var style: Style = .row
     /// Off while a list is being selected, where the tick sits.
     var showsCount = true
+    /// An unpublished design, such as the one in the business's card maker.
+    var themeOverride: MerchantTheme? = nil
+    var coverOverride: UIImage? = nil
     @Environment(MerchantBrandingStore.self) private var branding
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -20,7 +23,8 @@ struct PaperCard: View {
     static let ink = Color(hex: 0x26170F)
 
     private var large: Bool { typeSize.isAccessibilitySize }
-    private var theme: MerchantTheme { branding.theme(for: place) }
+    private var theme: MerchantTheme { themeOverride ?? branding.theme(for: place) }
+    private var hasPhoto: Bool { coverOverride != nil || (themeOverride == nil && branding.coverURL(for: place) != nil) }
 
     var body: some View {
         Group {
@@ -34,25 +38,32 @@ struct PaperCard: View {
 
     private var poster: some View {
         VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(place.name)
-                    .font(.system(size: 34, weight: .black, design: .rounded))
-                    .tracking(-0.5)
-                if !place.neighborhood.isEmpty {
-                    Text(place.printedLocation).font(.system(.subheadline, design: .rounded).weight(.bold))
+            if theme.drawnLook != nil && !hasPhoto {
+                CardNameplate(name: place.name, detail: place.printedLocation, theme: theme, size: 29)
+                    .padding(16)
+                    .frame(maxWidth: .infinity, minHeight: 230, maxHeight: .infinity, alignment: .topLeading)
+                    .background { CafeArt(place: place, stamps: stamps, theme: themeOverride) }
+            } else {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(place.name)
+                        .font(.system(size: 34, weight: .black, design: theme.fontDesign)).fontDesign(theme.fontDesign)
+                        .tracking(-0.5)
+                    if !place.neighborhood.isEmpty {
+                        Text(place.printedLocation).font(.system(.subheadline, design: .rounded).weight(.bold))
+                    }
                 }
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 22)
+                .padding(.top, 24)
+                Spacer(minLength: 14)
+                CafeArt(place: place, stamps: stamps, theme: themeOverride, cover: coverOverride).frame(height: 132)
             }
-            .multilineTextAlignment(.leading)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, 22)
-            .padding(.top, 24)
-            Spacer(minLength: 14)
-            CafeArt(place: place, stamps: stamps).frame(height: 132)
             VStack(alignment: .leading, spacing: 12) {
                 BeanRow(stamps: stamps, target: place.requiredPunches, theme: theme)
                 Text(place.cardStatus(stamps: stamps))
                     .font(.system(.headline, design: .rounded).weight(.heavy))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(theme.panelInk)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -60,7 +71,7 @@ struct PaperCard: View {
             .padding(.top, 16)
             .padding(.bottom, 19)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background { theme.deep.overlay { PaperGrain() }.shadow(color: .black.opacity(0.4), radius: 1.5, y: -1) }
+            .background { theme.panel.overlay { PaperGrain() }.shadow(color: .black.opacity(0.4), radius: 1.5, y: -1) }
         }
         .frame(maxWidth: .infinity, minHeight: 366, alignment: .topLeading)
         .background { theme.tint.overlay { PaperGrain() } }
@@ -72,7 +83,7 @@ struct PaperCard: View {
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
         return layout {
             VStack(alignment: .leading, spacing: 3) {
-                Text(place.name).font(.system(.title3, design: .rounded).weight(.black))
+                Text(place.name).font(.system(.title3, design: theme.fontDesign).weight(.black)).fontDesign(theme.fontDesign)
                 Text(place.cardStatus(stamps: stamps)).font(.system(.subheadline, design: .rounded).weight(.bold))
             }
             .multilineTextAlignment(.leading)
@@ -126,7 +137,7 @@ extension MerchantTheme {
         UIColor(solid).getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: nil)
         // Greys and creams stay quiet; anything with a colour of its own gets a rich one.
         let rich = saturation < 0.08 ? saturation : min(0.88, 0.55 + saturation * 0.5)
-        return Color(hue: hue, saturation: rich, brightness: 0.36)
+        return Color(hue: hue, saturation: rich, brightness: saturation < 0.08 ? 0.17 : 0.36)
     }
 
     /// One layer of cut paper: the first stamps are the deepest, the last the lightest.
@@ -166,14 +177,19 @@ enum CafePattern {
 struct CafeArt: View {
     let place: Place
     let stamps: Int
+    /// An unpublished design and photo, in place of the ones customers have.
+    var theme: MerchantTheme? = nil
+    var cover: UIImage? = nil
     @Environment(MerchantBrandingStore.self) private var branding
     @Environment(\.reduceCardMotion) private var reduceMotion
 
     var body: some View {
-        if branding.coverURL(for: place) != nil {
+        if let cover {
+            Color.clear.overlay { Image(uiImage: cover).resizable().scaledToFill() }.clipped().accessibilityHidden(true)
+        } else if theme == nil, branding.coverURL(for: place) != nil {
             MerchantCover(place: place)
         } else {
-            let theme = branding.theme(for: place)
+            let theme = theme ?? branding.theme(for: place)
             CutPaper(pattern: CafePattern(placeID: place.id, artwork: theme.artwork), theme: theme,
                      level: Double(stamps), count: place.requiredPunches)
                 // A new stamp slides its own piece of paper up into place.
@@ -195,6 +211,10 @@ struct CutPaper: View, @MainActor Animatable {
     }
 
     var body: some View {
+        if let look = theme.drawnLook { LookArt(look: look, theme: theme) } else { layers }
+    }
+
+    private var layers: some View {
         Canvas { context, size in
             context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(theme.tint))
             let pieces = Int(level.rounded(.up))
@@ -321,6 +341,8 @@ struct StampSpot: View {
 
     /// The light teal of the reward on a cafe's deep colour. Teal always means something you've earned.
     static let free = Color(hex: 0x8FE8D6)
+    /// The same teal on a light or bright card.
+    static let deepFree = Color(hex: 0x0B5F56)
 
     var body: some View {
         GeometryReader { geometry in
@@ -328,15 +350,16 @@ struct StampSpot: View {
             ZStack {
                 if index == target - 1 {
                     let ready = stamps >= target
-                    if ready { Circle().fill(Self.free) } else { pressed(Self.free, side: side) }
+                    let dark = theme.cardMood == .dark
+                    if ready { Circle().fill(dark ? Self.free : Self.deepFree) } else { pressed(theme.rewardInk, side: side) }
                     Image(systemName: theme.punchShape.rewardSymbol)
                         .font(.system(size: side * 0.4, weight: .bold))
-                        .foregroundStyle(ready ? theme.deep : Self.free)
+                        .foregroundStyle(ready ? (dark ? theme.deep : .white) : theme.rewardInk)
                 } else if index < stamps {
-                    StampedPunch(shape: theme.punchShape, color: theme.solid, crease: theme.deep)
+                    StampedPunch(shape: theme.punchShape, color: theme.stampInk, crease: theme.panel)
                         .rotationEffect(theme.punchShape.tilt(index))
                 } else {
-                    pressed(.white.opacity(0.42), side: side)
+                    pressed(theme.stampRim, side: side)
                 }
             }
             .frame(width: side, height: side)
@@ -348,7 +371,7 @@ struct StampSpot: View {
 
     private func pressed(_ rim: Color, side: CGFloat) -> some View {
         Circle()
-            .fill(theme.deep.shadow(.inner(color: .black.opacity(0.5), radius: side * 0.05, y: side * 0.04)))
+            .fill(theme.panel.shadow(.inner(color: .black.opacity(theme.cardMood == .dark ? 0.5 : 0.2), radius: side * 0.05, y: side * 0.04)))
             .overlay { Circle().strokeBorder(rim, lineWidth: max(1.3, side * 0.035)) }
     }
 }

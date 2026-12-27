@@ -544,6 +544,7 @@ struct PunchCard: View {
     var reward: String? = nil
     /// Renders an unpublished theme, such as the business side's card preview.
     var themeOverride: MerchantTheme? = nil
+    var coverOverride: UIImage? = nil
     var target: Int? = nil
     var rewardIdentifier = ""
     /// When each stamp was added (Membership.currentStampDates), shown under the beans.
@@ -571,7 +572,7 @@ struct PunchCard: View {
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 18) }
     private var slotSize: CGFloat { compact ? 26 : min(diameter, columns > 4 ? 52 : 60) }
     /// Small print on the card (slot numbers, dates).
-    private var smallInk: Color { .white.opacity(0.88) }
+    private var smallInk: Color { theme.cardMood == .dark ? .white.opacity(0.88) : theme.panelInk }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -595,10 +596,10 @@ struct PunchCard: View {
             .padding(.top, compact ? 16 : 16)
             .padding(.bottom, compact ? 16 : 18)
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(theme.panelInk)
         .environment(\.colorScheme, .light)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background { theme.deep.overlay { PaperGrain() } }
+        .background { theme.panel.overlay { PaperGrain() } }
         .cutCard(cornerRadius: 18)
         .shadow(color: .black.opacity(0.22), radius: 5, y: 4)
         .overlay(alignment: .topTrailing) {
@@ -664,15 +665,15 @@ struct PunchCard: View {
     // MARK: Parts
 
     private var artworkBand: some View {
-        Group {
-            if themeOverride == nil {
-                CafeArt(place: place, stamps: stamps)
-            } else {
-                CutPaper(pattern: CafePattern(artwork: theme.artwork), theme: theme, level: Double(stamps), count: requiredPunches)
-            }
-        }
+        CafeArt(place: place, stamps: stamps, theme: themeOverride, cover: coverOverride)
         .frame(height: 118)
         .frame(maxWidth: .infinity)
+        .overlay(alignment: .topLeading) {
+            // Customers see the name above the card; the card maker shows it here, on the picture it has to work with.
+            if themeOverride != nil {
+                CardNameplate(name: place.name, theme: theme, onPhoto: coverOverride != nil).padding(14)
+            }
+        }
         .overlay(alignment: .topTrailing) {
             if let cardNumber {
                 Text(String(format: "No.%02d", cardNumber))
@@ -728,7 +729,6 @@ struct PunchCard: View {
 
     private func slot(_ index: Int) -> some View {
         let animatePunch = allowsMotion && !compact && index == punched
-        let isReward = index == requiredPunches - 1
         return VStack(spacing: 4) {
             StampSpot(index: index, stamps: stamps, target: requiredPunches, theme: theme)
             .frame(width: slotSize, height: slotSize)
@@ -764,7 +764,7 @@ struct PunchCard: View {
             if !compact && !typeSize.isAccessibilitySize {
                 Text(dateLabel(index))
                     .font(.system(size: 13, weight: .bold, design: .rounded)).fontDesign(.rounded)
-                    .foregroundStyle(index == requiredPunches - 1 ? StampSpot.free : smallInk)
+                    .foregroundStyle(index == requiredPunches - 1 ? theme.rewardInk : smallInk)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
             }

@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 
 // Business-side building blocks. They reuse the customer app's tokens (PageTitle, Color.surface,
-// Color.rule, CardPressStyle) and its card views (MerchantArtwork, PunchCard) so a business sees
+// Color.rule, CardPressStyle) and its card views (PaperCard, PunchCard) so a business sees
 // its card exactly as customers will.
 
 /// Page title row used at the top of every business tab, with the bug-report button on the trailing edge.
@@ -69,62 +69,24 @@ struct LogoView: View {
     }
 }
 
-/// The card's cover: the business's photo, or the customer app's generated artwork for the theme.
-struct BusinessCover: View {
-    let theme: MerchantTheme
-    let coverJPEG: Data?
-
-    var body: some View {
-        GeometryReader { geometry in
-            Group {
-                if let coverJPEG, let image = UIImage(data: coverJPEG) {
-                    Image(uiImage: image).resizable().scaledToFill()
-                } else {
-                    MerchantArtwork(theme: theme)
-                }
-            }
-            .frame(width: geometry.size.width, height: geometry.size.height)
-            .clipped()
-        }
-        .accessibilityHidden(true)
-    }
-}
-
-/// The business's card as it appears in a customer's Home collection (mirrors PlaceGalleryTile).
+/// The business's card exactly as it appears on a customer's Home.
 struct BusinessCardTile: View {
     let name: String
     let location: String
     let reward: String
     let requiredPunches: Int
     let design: CardDesign
+    var stamps = 4
     var detail: String? = nil
 
     var body: some View {
-        let theme = design.theme
-        VStack(alignment: .leading, spacing: 0) {
-            BusinessCover(theme: theme, coverJPEG: design.coverJPEG)
-                .frame(height: theme.stackCoverHeight)
-            VStack(alignment: .leading, spacing: 10) {
-                Text(name)
-                    .font(.system(.title2, design: theme.fontDesign).weight(.medium)).fontDesign(theme.fontDesign)
-                if !location.isEmpty {
-                    Text(location).font(.caption).fixedSize(horizontal: false, vertical: true)
-                }
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(reward.isEmpty ? "Describe the reward" : reward).font(.subheadline)
-                    Text(detail ?? "\(requiredPunches) stamps")
-                        .font(.caption.monospacedDigit())
-                }
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(20)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .foregroundStyle(theme.ink)
-            .background(theme.paper)
-        }
-        .clipShape(RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(theme.ink.opacity(0.18)))
-        .contentShape(RoundedRectangle(cornerRadius: 14))
+        PaperCard(
+            place: .businessPreview(name: name, location: location, requiredPunches: requiredPunches, reward: reward),
+            stamps: min(stamps, requiredPunches), style: .poster,
+            themeOverride: design.theme, coverOverride: design.coverJPEG.flatMap(UIImage.init(data:))
+        )
+        .cardShadow()
+        .contentShape(RoundedRectangle(cornerRadius: PaperCard.cornerRadius))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(name), \(reward.isEmpty ? "no reward yet" : reward)")
         .accessibilityValue(detail ?? "\(requiredPunches) stamps")

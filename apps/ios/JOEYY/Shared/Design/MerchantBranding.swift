@@ -22,6 +22,9 @@ struct MerchantTheme: Codable, Hashable, Sendable {
     var allowsMotion: Bool
     /// The shape this business punches. Left out of cards saved before businesses could choose, which stay beans.
     var punch: PunchShape? = nil
+    /// Set through `cardLook` and `cardMood`. Left out of cards that keep the original cut paper on a dark card.
+    var look: CardLook? = nil
+    var mood: CardMood? = nil
 
     /// What to draw, and what the shape picker changes. A bean is saved as "no choice", so picking it again on an
     /// older card isn't a change to publish.
@@ -61,13 +64,13 @@ struct MerchantTheme: Codable, Hashable, Sendable {
         switch style {
         case .rail:
             Self(lightPaper: 0xFF8A4C, lightInk: 0x2A1006, darkPaper: 0x7A2E14,
-                 darkInk: 0xFFE3D1, typeface: .monospaced, artwork: .rail, allowsMotion: true)
+                 darkInk: 0xFFE3D1, typeface: .rounded, artwork: .rail, allowsMotion: true)
         case .cloud:
             Self(lightPaper: 0x8CCBF7, lightInk: 0x0C2740, darkPaper: 0x1C4A6E,
                  darkInk: 0xDDF0FF, typeface: .rounded, artwork: .cloud, allowsMotion: true)
         case .stone:
             Self(lightPaper: 0xDDB094, lightInk: 0x2B1B08, darkPaper: 0x5A4126,
-                 darkInk: 0xFBEBD0, typeface: .serif, artwork: .stone, allowsMotion: true)
+                 darkInk: 0xFBEBD0, typeface: .rounded, artwork: .stone, allowsMotion: true)
         }
     }
 
@@ -80,21 +83,18 @@ struct MerchantTheme: Codable, Hashable, Sendable {
             theme.lightInk = 0x3B0F1C
             theme.darkPaper = 0x5A1429
             theme.darkInk = 0xFFDCE2
-            theme.typeface = .standard
             theme.punch = .bread
         case "book-larder":
             theme.lightPaper = 0x9CD69A
             theme.lightInk = 0x163018
             theme.darkPaper = 0x2D5A2E
             theme.darkInk = 0xE2F6D8
-            theme.typeface = .standard
             theme.punch = .book
         case "gloom-coffee":
             theme.lightPaper = 0xBDA2F7
             theme.lightInk = 0x271646
             theme.darkPaper = 0x4A2F7A
             theme.darkInk = 0xEFE5FF
-            theme.typeface = .standard
         default:
             break
         }
