@@ -25,6 +25,7 @@
 		4438339A27D4F492E83B3647 /* CardRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 731887D6EFF0FC8663969146 /* CardRouter.swift */; };
 		459A56A882119FA61ACE6F94 /* ProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66464BC659B79D108A19FFE3 /* ProfileView.swift */; };
 		4692AA2ED13599A48FFF6524 /* PaperCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6AE114ADC08E155D2DF0FA32 /* PaperCard.swift */; };
+		4692AA2ED13599A48FFF65B1 /* CardLook.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6AE114ADC08E155D2DF0FAB1 /* CardLook.swift */; };
 		4692AA2ED13599A48FFF65A1 /* PunchShape.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6AE114ADC08E155D2DF0FAA1 /* PunchShape.swift */; };
 		484CF0DAB04DCCDC3A1242EB /* AccountStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24C32556FC97F3DFA3F3B649 /* AccountStoreTests.swift */; };
 		48F89E677AC71B4669AB040B /* Storefront.swift in Sources */ = {isa = PBXBuildFile; fileRef = 640DFAB36D055EB36D7FCA03 /* Storefront.swift */; };
@@ -131,6 +132,7 @@
 		642A666CAC43517397D4A1DC /* BusinessModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BusinessModels.swift; sourceTree = "<group>"; };
 		66464BC659B79D108A19FFE3 /* ProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileView.swift; sourceTree = "<group>"; };
 		6AE114ADC08E155D2DF0FA32 /* PaperCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaperCard.swift; sourceTree = "<group>"; };
+		6AE114ADC08E155D2DF0FAB1 /* CardLook.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardLook.swift; sourceTree = "<group>"; };
 		6AE114ADC08E155D2DF0FAA1 /* PunchShape.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PunchShape.swift; sourceTree = "<group>"; };
 		731887D6EFF0FC8663969146 /* CardRouter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardRouter.swift; sourceTree = "<group>"; };
 		7BDFE789690983B8723CDCF9 /* UtilityButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UtilityButton.swift; sourceTree = "<group>"; };
@@ -272,6 +274,7 @@
 				12880CD427FAB7881B0D736A /* MerchantViews.swift */,
 				42047F4D109F36FEAA6C5B98 /* Paper.swift */,
 				6AE114ADC08E155D2DF0FA32 /* PaperCard.swift */,
+				6AE114ADC08E155D2DF0FAB1 /* CardLook.swift */,
 				6AE114ADC08E155D2DF0FAA1 /* PunchShape.swift */,
 				A13B840E8DCA9E86D5892DCC /* PunchMotion.swift */,
 				B34F3D2C7B891AC39A989523 /* RewardCelebration.swift */,
@@ -480,6 +483,7 @@
 				76D9D7700E670C13BAC3D890 /* NFCTagScanner.swift in Sources */,
 				A11A584456A721F9C9A998E1 /* Paper.swift in Sources */,
 				4692AA2ED13599A48FFF6524 /* PaperCard.swift in Sources */,
+				4692AA2ED13599A48FFF65B1 /* CardLook.swift in Sources */,
 				4692AA2ED13599A48FFF65A1 /* PunchShape.swift in Sources */,
 				85D50578787DD8C5627A08AA /* PartnerStore.swift in Sources */,
 				4407D0994DAF4F90DC6182D3 /* PlaceDetailView.swift in Sources */,

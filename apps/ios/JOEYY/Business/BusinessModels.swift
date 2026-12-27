@@ -29,13 +29,14 @@ struct CardPalette: Identifiable, Hashable, Sendable {
     var id: String { name }
 
     static let all: [CardPalette] = [
-        CardPalette(name: "Cream", lightPaper: 0xF7EFD9, lightInk: 0x2F241E, darkPaper: 0x2F241E, darkInk: 0xF7EFD9),
-        CardPalette(name: "Apricot", lightPaper: 0xFF8A4C, lightInk: 0x2A1006, darkPaper: 0x7A2E14, darkInk: 0xFFE3D1),
-        CardPalette(name: "Sky", lightPaper: 0x8CCBF7, lightInk: 0x0C2740, darkPaper: 0x1C4A6E, darkInk: 0xDDF0FF),
-        CardPalette(name: "Sand", lightPaper: 0xDDB173, lightInk: 0x2B1B08, darkPaper: 0x5A4126, darkInk: 0xFBEBD0),
-        CardPalette(name: "Honey", lightPaper: 0xFFCB3D, lightInk: 0x3A2805, darkPaper: 0x5E4710, darkInk: 0xFFEBB0),
-        CardPalette(name: "Sage", lightPaper: 0xA6DC8E, lightInk: 0x163018, darkPaper: 0x2D5A2E, darkInk: 0xE2F6D8),
-        CardPalette(name: "Lilac", lightPaper: 0xBDA2F7, lightInk: 0x271646, darkPaper: 0x4A2F7A, darkInk: 0xEFE5FF),
+        CardPalette(name: "Orange", lightPaper: 0xFF8A4C, lightInk: 0x2A1006, darkPaper: 0x7A2E14, darkInk: 0xFFE3D1),
+        CardPalette(name: "Red", lightPaper: 0xDE5A47, lightInk: 0x2A0906, darkPaper: 0x4F140D, darkInk: 0xF8CFC6),
+        CardPalette(name: "Rose", lightPaper: 0xEC8795, lightInk: 0x451420, darkPaper: 0x561A26, darkInk: 0xF9D3D7),
+        CardPalette(name: "Plum", lightPaper: 0xB484C4, lightInk: 0x2A1334, darkPaper: 0x3E2049, darkInk: 0xE9D8ED),
+        CardPalette(name: "Blue", lightPaper: 0x5FA8D8, lightInk: 0x0C2740, darkPaper: 0x14324A, darkInk: 0xCFE6F6),
+        CardPalette(name: "Green", lightPaper: 0x6DB58A, lightInk: 0x0F2E20, darkPaper: 0x163C2B, darkInk: 0xD2E8D9),
+        CardPalette(name: "Tan", lightPaper: 0xC98B6B, lightInk: 0x331A0E, darkPaper: 0x4A2A1B, darkInk: 0xEFD8CB),
+        CardPalette(name: "Ink", lightPaper: 0xA39C99, lightInk: 0x26211F, darkPaper: 0x26211F, darkInk: 0xE4E1E0),
     ]
 
     func matches(_ theme: MerchantTheme) -> Bool {
@@ -51,34 +52,13 @@ struct CardPalette: Identifiable, Hashable, Sendable {
     }
 }
 
-extension MerchantTheme.Artwork: CaseIterable {
-    static var allCases: [Self] { [.rail, .cloud, .stone] }
-
-    /// The card stock each artwork style uses on the customer's punch card.
-    var stockName: String {
-        switch self {
-        case .rail: "Clipped"
-        case .cloud: "Rounded"
-        case .stone: "Square"
-        }
-    }
-
-    var cardStyle: CardStyle {
-        switch self {
-        case .rail: .rail
-        case .cloud: .cloud
-        case .stone: .stone
-        }
-    }
-}
-
 extension MerchantTheme.Typeface {
     var title: String {
         switch self {
-        case .standard: "Standard"
-        case .rounded: "Rounded"
-        case .serif: "Serif"
-        case .monospaced: "Mono"
+        case .standard: "Clean"
+        case .rounded: "Round"
+        case .serif: "Classic"
+        case .monospaced: "Typed"
         }
     }
 }
@@ -93,11 +73,40 @@ struct CardDesign: Codable, Equatable, Sendable {
 
     static let starter = CardDesign(
         theme: MerchantTheme(
-            lightPaper: 0xF7EFD9, lightInk: 0x2F241E, darkPaper: 0x2F241E, darkInk: 0xF7EFD9,
-            typeface: .serif, artwork: .cloud, allowsMotion: true
+            lightPaper: 0xFF8A4C, lightInk: 0x2A1006, darkPaper: 0x7A2E14, darkInk: 0xFFE3D1,
+            typeface: .rounded, artwork: .rail, allowsMotion: true
         ),
         coverJPEG: nil
     )
+}
+
+/// A finished card to start from, so a new business never faces an empty one.
+struct BusinessKind: Identifiable, Hashable, Sendable {
+    let name: String
+    let punch: PunchShape
+    let palette: String
+    let look: CardLook
+    let reward: String
+
+    var id: String { name }
+
+    static let all = [
+        BusinessKind(name: "Cafe", punch: .bean, palette: "Orange", look: .slopes, reward: "Espresso"),
+        BusinessKind(name: "Bookshop", punch: .book, palette: "Blue", look: .cutOut, reward: "Paperback"),
+        BusinessKind(name: "Bakery", punch: .bread, palette: "Tan", look: .checks, reward: "Loaf"),
+        BusinessKind(name: "Barber", punch: .scissors, palette: "Red", look: .stripes, reward: "Haircut"),
+        BusinessKind(name: "Florist", punch: .flower, palette: "Rose", look: .print, reward: "Bouquet"),
+        BusinessKind(name: "Pet shop", punch: .paw, palette: "Green", look: .bigStamp, reward: "Treat bag"),
+        BusinessKind(name: "Spa", punch: .leaf, palette: "Green", look: .waves, reward: "Massage"),
+        BusinessKind(name: "Other", punch: .star, palette: "Plum", look: .bigName, reward: ""),
+    ]
+
+    func apply(to draft: inout ProgramDraft) {
+        CardPalette.all.first { $0.name == palette }?.apply(to: &draft.design.theme)
+        draft.design.theme.punchShape = punch
+        draft.design.theme.cardLook = look
+        draft.rewardDescription = reward
+    }
 }
 
 /// A published, immutable set of loyalty rules and card appearance.
@@ -280,16 +289,12 @@ enum PartnerError: LocalizedError, Equatable {
 
 extension Place {
     /// A stand-in Place so the business preview renders with the customer app's own card views.
-    static func businessPreview(
-        business: Business?, requiredPunches: Int, reward: String, artwork: MerchantTheme.Artwork
-    ) -> Place {
+    static func businessPreview(name: String, location: String, requiredPunches: Int, reward: String) -> Place {
         Place(
-            id: "business-preview", clientID: business?.id.uuidString ?? "",
-            name: business?.name ?? "Your business", neighborhood: business?.location ?? "",
-            address: business?.location ?? "",
+            id: "business-preview", clientID: "", name: name, neighborhood: location, address: location,
             requiredPunches: min(max(requiredPunches, Place.punchRange.lowerBound), Place.punchRange.upperBound),
-            rewardDescription: reward.isEmpty ? "Your reward" : reward,
-            website: "", cardStyle: artwork.cardStyle
+            rewardDescription: reward.isEmpty ? "Reward" : reward,
+            website: "", cardStyle: .rail
         )
     }
 }

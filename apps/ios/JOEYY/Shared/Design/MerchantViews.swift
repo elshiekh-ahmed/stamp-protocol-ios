@@ -4,20 +4,16 @@ import SwiftUI
 extension MerchantTheme {
     var paper: Color { .adaptive(light: lightPaper, dark: darkPaper) }
     var ink: Color { .adaptive(light: lightInk, dark: darkInk) }
+    var fontDesign: Font.Design { typeface.fontDesign }
+}
+
+extension MerchantTheme.Typeface {
     var fontDesign: Font.Design {
-        switch typeface {
+        switch self {
         case .standard: .default
         case .rounded: .rounded
         case .serif: .serif
         case .monospaced: .monospaced
-        }
-    }
-
-    var stackCoverHeight: CGFloat {
-        switch artwork {
-        case .rail: 180
-        case .cloud: 210
-        case .stone: 190
         }
     }
 }
@@ -96,15 +92,6 @@ struct MerchantCover: View {
             }
         }
         .accessibilityElement(children: .contain)
-    }
-}
-
-/// A card's art before the cafe has a photo, such as in the business side's designer.
-struct MerchantArtwork: View {
-    let theme: MerchantTheme
-
-    var body: some View {
-        CutPaper(pattern: CafePattern(artwork: theme.artwork), theme: theme, level: 5, count: 8)
     }
 }
 
@@ -419,12 +406,12 @@ private struct DiscoveryTile: View {
                         .frame(height: 140)
                     Text("Collect \(place.requiredPunches) stamps for \(place.rewardDescription.asFreeReward.lowercasedFirst)")
                         .font(.system(.headline, design: .rounded).weight(.heavy))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(theme.panelInk)
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(20)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background { theme.deep.overlay { PaperGrain() } }
+                        .background { theme.panel.overlay { PaperGrain() } }
                 }
                 .foregroundStyle(PaperCard.ink)
                 .fontDesign(.rounded)

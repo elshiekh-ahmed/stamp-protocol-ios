@@ -79,21 +79,20 @@ final class MerchantFlowTests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["card.preview"].waitForExistence(timeout: 10))
         capture("Business - Card designer", app: app)
 
+        app.buttons["card.tab.stamp"].tap()
         let book = app.buttons["card.punch.book"]
-        scrollTo(book, in: app)
         XCTAssertTrue(app.buttons["card.punch.bean"].isSelected)
         book.tap()
         XCTAssertTrue(book.isSelected)
         capture("Business - Book punch", app: app)
 
+        app.buttons["card.tab.reward"].tap()
         let stepper = app.steppers["card.punches"]
-        scrollTo(stepper, in: app)
         let decrement = stepper.buttons.element(boundBy: 0)
         decrement.tap()
         decrement.tap()
 
         let publish = app.buttons["card.publish"]
-        scrollTo(publish, in: app)
         XCTAssertEqual(publish.label, "Publish version 2")
         publish.tap()
         let confirm = app.buttons.matching(
@@ -167,9 +166,52 @@ final class MerchantFlowTests: XCTestCase {
         XCTAssertTrue(app.tabBars.buttons["Card"].waitForExistence(timeout: 10))
         app.buttons["overview.design"].tap()
         let publish = app.buttons["card.publish"]
-        scrollTo(publish, in: app)
-        XCTAssertTrue(publish.exists)
+        XCTAssertTrue(publish.waitForExistence(timeout: 10))
         XCTAssertFalse(publish.isEnabled, "A reward is required before publishing")
+        capture("Maker - kinds", app: app)
+
+        // Picking what the business is gives a finished card, and every choice fits under it without scrolling.
+        app.buttons["card.kind.Bookshop"].tap()
+        XCTAssertTrue(publish.isEnabled)
+        XCTAssertTrue(app.buttons["card.look.cutOut"].isSelected)
+        let card = app.descendants(matching: .any)["card.preview"].firstMatch
+        for look in ["slopes", "waves", "cutOut", "bigStamp", "print", "stripes", "checks", "bigName"] {
+            app.buttons["card.look.\(look)"].tap()
+            XCTAssertTrue(app.buttons["card.look.\(look)"].isSelected)
+            capture("Maker - look \(look)", app: app)
+        }
+        app.buttons["card.look.cutOut"].tap()
+        for (tab, lowest) in [("look", "card.cover"), ("color", "card.palette.Ink"), ("stamp", "card.punch.leaf"),
+                              ("lettering", "card.typeface.monospaced")] {
+            app.buttons["card.tab.\(tab)"].tap()
+            let last = app.buttons[lowest]
+            XCTAssertTrue(last.isHittable, "\(tab) fits without scrolling")
+            XCTAssertLessThan(last.frame.maxY, app.tabBars.firstMatch.frame.minY + 1)
+            XCTAssertLessThan(card.frame.maxY, app.buttons["card.tab.look"].frame.minY + 1, "The card stays above the choices")
+            capture("Maker - tab \(tab)", app: app)
+        }
+        app.buttons["card.tab.color"].tap()
+        app.buttons["card.palette.Red"].tap()
+        for mood in ["Light", "Bright"] {
+            app.buttons[mood].tap()
+            capture("Maker - \(mood)", app: app)
+        }
+        app.buttons["On Home"].tap()
+        for look in ["bigName", "checks", "slopes"] {
+            app.buttons["card.tab.look"].tap()
+            app.buttons["card.look.\(look)"].tap()
+            capture("Maker - home \(look)", app: app)
+        }
+        app.buttons["card.addStamp"].tap()
+        app.buttons["card.tab.reward"].tap()
+        app.textFields["card.reward"].tap()
+        capture("Maker - typing", app: app)
+        app.textFields["card.reward"].typeText("\n")
+        publish.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["card.feedback"].firstMatch.waitForExistence(timeout: 10))
+        app.tabBars.buttons["Overview"].tap()
+        XCTAssertTrue(app.buttons["overview.program"].waitForExistence(timeout: 10))
+        capture("Maker - overview", app: app)
     }
 
     func testBugButtonOpensPrefilledReport() {
