@@ -1,0 +1,277 @@
+name: TestFlight
+
+# Builds the iPhone app on GitHub's Mac and uploads it to TestFlight, so anyone with write access can ship a test
+# build without anyone's Mac or Apple login. Actions → TestFlight → Run workflow, then pick:
+#   - app: dev = "JOEYY Dev" (com.joeyy.customer.dev, scheme JOEYY), from any branch, no approval
+#               (environment testflight-dev).
+#          prod = "JOEYY" (com.joeyy.customer, scheme "JOEYY Prod"), only from a commit that passed post-merge
+#               validation (pick the `verified` tag under "Use workflow from"), after the testflight-prod
+#               environment's approval (if the admin set one).
+#   - dry run: build and archive without signing or uploading. Works before the API key exists.
+# Nobody edits the build number: it is TESTFLIGHT_BUILD_BASE (repository variable, default 100) + this workflow's
+# run number, so it always goes up.
+# Optional: with the repository variable TESTFLIGHT_AUTO_DEV=true, every merge to main that passes post-merge
+# validation (gets the `verified` tag) uploads a Dev build by itself.
+# Pull requests that change this workflow or the archive script run a dry run of both apps.
+# One-time setup (secrets ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8): docs/how-to-update.md, "TestFlight from GitHub".
+on:
+  workflow_dispatch:
+    inputs:
+      app:
+        description: Which app
+        type: choice
+        options: [dev, prod]
+        default: dev
+      dry_run:
+        description: "Dry run: build only, don't sign or upload"
+        type: boolean
+        default: false
+  workflow_run:
+    workflows: ["Post-merge validation"]
+    types: [completed]
+    branches: [main]
+  pull_request:
+    paths:
+      - .github/workflows/testflight.yml
+      - apps/ios/Tools/archive-live-tap.mjs
+
+permissions:
+  contents: read
+  statuses: read
+
+env:
+  # The dev app's NFC/Wallet service. Checked before every dev build (it must be healthy and in prototype mode).
+  DEV_SERVICE_URL: ${{ vars.TESTFLIGHT_DEV_SERVICE_URL || 'https://joeyy-api.happycoast-32e2d60b.westus.azurecontainerapps.io' }}
+
+jobs:
+  plan:
+    name: Plan
+    # Automatic dev uploads only after a merge's (not the nightly) post-merge run, and only when switched on.
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (vars.TESTFLIGHT_AUTO_DEV == 'true' && github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      apps: ${{ steps.plan.outputs.apps }}
+      dry_run: ${{ steps.plan.outputs.dry_run }}
+      sha: ${{ steps.plan.outputs.sha }}
+    steps:
+      - name: Decide what to build
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          APP_INPUT: ${{ inputs.app }}
+          DRY_RUN_INPUT: ${{ inputs.dry_run }}
+          SHA: ${{ github.event.workflow_run.head_sha || github.event.pull_request.head.sha || github.sha }}
+        run: |
+          case "$EVENT" in
+            pull_request) APPS='["dev","prod"]'; DRY_RUN=true ;;
+            workflow_run) APPS='["dev"]'; DRY_RUN=false ;;
+            *) APPS="[\"${APP_INPUT:-dev}\"]"; DRY_RUN=${DRY_RUN_INPUT:-false} ;;
+          esac
+          # "success" means the commit passed post-merge validation, so the `verified` tag moved to it.
+          STATE=$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/status" \
+            --jq '[.statuses[] | select(.context == "Post-merge validation")][0].state // "missing"')
+          echo "Post-merge validation of $SHA: $STATE"
+          if [ "$EVENT" = workflow_run ] && [ "$STATE" != success ]; then
+            echo "::notice::$SHA did not pass post-merge validation ($STATE), so no automatic Dev upload."
+            APPS='[]'
+          fi
+          if [ "$DRY_RUN" != true ] && [[ "$APPS" == *prod* ]] && [ "$STATE" != success ]; then
+            echo "::error::The prod app only ships from a commit that passed post-merge validation, and $SHA has not ($STATE). Run the workflow from the 'verified' tag (Use workflow from → Tags → verified), or choose a dry run."
+            exit 1
+          fi
+          { echo "apps=$APPS"; echo "dry_run=$DRY_RUN"; echo "sha=$SHA"; } | tee -a "$GITHUB_OUTPUT"
+
+  testflight:
+    name: ${{ needs.plan.outputs.dry_run == 'true' && 'Dry run' || 'TestFlight' }} (${{ matrix.app }})
+    needs: plan
+    if: needs.plan.outputs.apps != '[]'
+    runs-on: macos-26
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        app: ${{ fromJSON(needs.plan.outputs.apps) }}
+    # Real uploads run in testflight-dev or testflight-prod (Settings → Environments; give testflight-prod required
+    # reviewers to approve every prod upload). Dry runs use no environment, so they never wait for approval.
+    environment: ${{ needs.plan.outputs.dry_run != 'true' && format('testflight-{0}', matrix.app) || '' }}
+    concurrency:
+      group: testflight-${{ matrix.app }}-${{ needs.plan.outputs.dry_run == 'true' && github.run_id || 'upload' }}
+      cancel-in-progress: false
+    defaults:
+      run:
+        working-directory: apps/ios
+    env:
+      APP: ${{ matrix.app }}
+      DRY_RUN: ${{ needs.plan.outputs.dry_run }}
+      SHA: ${{ needs.plan.outputs.sha }}
+      TEAM_ID: ${{ vars.APPLE_TEAM_ID || 'S23DT2V34P' }}
+      BUILD_BASE: ${{ vars.TESTFLIGHT_BUILD_BASE || '100' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+      - name: Check the App Store Connect API key is set up
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          missing=()
+          [ -n "$ASC_KEY_ID" ] || missing+=(ASC_KEY_ID)
+          [ -n "$ASC_ISSUER_ID" ] || missing+=(ASC_ISSUER_ID)
+          [ -n "$ASC_KEY_P8" ] || missing+=(ASC_KEY_P8)
+          if [ ${#missing[@]} -gt 0 ]; then
+            MSG="TestFlight uploads aren't set up yet: the repository secret(s) ${missing[*]} are missing. A repo admin adds the App Store Connect API key in Settings → Secrets and variables → Actions; see docs/how-to-update.md, \"TestFlight from GitHub\". A dry run works without them."
+          elif [[ "$ASC_KEY_P8" != *"BEGIN PRIVATE KEY"*"END PRIVATE KEY"* ]]; then
+            MSG="The secret ASC_KEY_P8 must hold the whole text of the AuthKey_….p8 file, including the -----BEGIN PRIVATE KEY----- and -----END PRIVATE KEY----- lines."
+          else
+            echo "App Store Connect API key: set."
+            exit 0
+          fi
+          if [ "$DRY_RUN" = true ]; then
+            echo "::warning::$MSG"
+            exit 0
+          fi
+          echo "::error::$MSG"
+          echo "### :x: $MSG" >> "$GITHUB_STEP_SUMMARY"
+          exit 1
+      - name: Choose the build number
+        run: |
+          if ! [[ "$BUILD_BASE" =~ ^[0-9]+$ ]]; then
+            echo "::error::The repository variable TESTFLIGHT_BUILD_BASE must be a whole number (it is '$BUILD_BASE')."
+            exit 1
+          fi
+          BUILD=$((BUILD_BASE + GITHUB_RUN_NUMBER))
+          # A re-run keeps the run number, and TestFlight refuses a build number it has already seen.
+          if [ "$GITHUB_RUN_ATTEMPT" -gt 1 ]; then BUILD="$BUILD.$GITHUB_RUN_ATTEMPT"; fi
+          echo "Build number: $BUILD"
+          echo "BUILD_NUMBER=$BUILD" >> "$GITHUB_ENV"
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+      - name: Write the API key to a private file
+        if: env.DRY_RUN != 'true'
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          KEY_PATH="$RUNNER_TEMP/asc/AuthKey_$ASC_KEY_ID.p8"
+          mkdir -p "$(dirname "$KEY_PATH")"
+          (umask 077; printf '%s\n' "$ASC_KEY_P8" > "$KEY_PATH")
+          echo "KEY_PATH=$KEY_PATH" >> "$GITHUB_ENV"
+      - name: Archive
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          set +e
+          ARGS=(DEVELOPMENT_TEAM="$TEAM_ID" CURRENT_PROJECT_VERSION="$BUILD_NUMBER")
+          if [ "$DRY_RUN" = true ]; then
+            ARGS+=(CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="")
+          else
+            # Cloud-managed signing: Xcode fetches the certificate and profiles with the API key.
+            ARGS+=(-authenticationKeyPath "$KEY_PATH" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
+          fi
+          if [ "$APP" = dev ]; then
+            ARCHIVE=.build/native-release/JOEYY.xcarchive
+            EXPECTED_ID=com.joeyy.customer.dev
+            # Checks the NFC/Wallet service is healthy and in prototype mode, and pins its address into the app.
+            node Tools/archive-live-tap.mjs "$DEV_SERVICE_URL" --prototype -- "${ARGS[@]}" > archive.log 2>&1
+          else
+            ARCHIVE=.build/prod/JOEYY.xcarchive
+            EXPECTED_ID=com.joeyy.customer
+            # The prod app's addresses are fixed in project.yml (Production configuration).
+            xcodebuild -project JOEYY.xcodeproj -scheme "JOEYY Prod" -configuration Production \
+              -destination generic/platform=iOS -archivePath "$ARCHIVE" -derivedDataPath .build/prod/DerivedData \
+              -allowProvisioningUpdates archive COMPILER_INDEX_STORE_ENABLE=NO "${ARGS[@]}" > archive.log 2>&1
+          fi
+          status=$?
+          grep -E "error:|\*\* ARCHIVE" archive.log | tail -80
+          tail -4 archive.log
+          [ $status -eq 0 ] || exit $status
+
+          APP_PATH=$(ls -d "$ARCHIVE"/Products/Applications/*.app | head -1)
+          plist() { /usr/libexec/PlistBuddy -c "Print :$1" "$APP_PATH/Info.plist" 2>/dev/null; }
+          BUNDLE_ID=$(plist CFBundleIdentifier)
+          {
+            echo "ARCHIVE=$ARCHIVE"
+            echo "BUNDLE_ID=$BUNDLE_ID"
+            echo "APP_NAME=$(plist CFBundleDisplayName)"
+            echo "APP_VERSION=$(plist CFBundleShortVersionString)"
+            echo "SERVICE_URL=$(plist LoyaltyAPIBaseURL)"
+            echo "API_URL=$(plist JOEYY_API_BASE_URL)"
+          } >> "$GITHUB_ENV"
+          if [ "$BUNDLE_ID" != "$EXPECTED_ID" ]; then
+            echo "::error::The archive's bundle ID is $BUNDLE_ID, not $EXPECTED_ID."
+            exit 1
+          fi
+          if [ "$(plist CFBundleVersion)" != "$BUILD_NUMBER" ]; then
+            echo "::error::The archive's build number is $(plist CFBundleVersion), not $BUILD_NUMBER."
+            exit 1
+          fi
+      - name: Check the prod NFC/Wallet service (warning only)
+        if: matrix.app == 'prod'
+        run: |
+          node Tools/check-native-service.mjs "$SERVICE_URL" ||
+            echo "::warning::The prod app talks to $SERVICE_URL, which isn't answering as a ready NFC/Wallet service yet. The build still uploads, but taps won't work until it does."
+      - name: Prepare the upload settings
+        run: |
+          OPTIONS="$RUNNER_TEMP/ExportOptions.plist"
+          cp Config/TestFlightExportOptions.plist "$OPTIONS"
+          plutil -replace destination -string upload "$OPTIONS"
+          plutil -replace teamID -string "$TEAM_ID" "$OPTIONS"
+          plutil -lint "$OPTIONS"
+          echo "EXPORT_OPTIONS=$OPTIONS" >> "$GITHUB_ENV"
+      - name: Upload to TestFlight
+        if: env.DRY_RUN != 'true'
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          set +e
+          xcodebuild -exportArchive -archivePath "$ARCHIVE" -exportOptionsPlist "$EXPORT_OPTIONS" \
+            -exportPath "$RUNNER_TEMP/export" -allowProvisioningUpdates \
+            -authenticationKeyPath "$KEY_PATH" -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" > upload.log 2>&1
+          status=$?
+          grep -iE "error|upload|\*\* EXPORT" upload.log | tail -60
+          [ $status -eq 0 ] || exit $status
+          echo "UPLOADED=true" >> "$GITHUB_ENV"
+      - name: Summary
+        if: always()
+        run: |
+          if [ "$DRY_RUN" = true ]; then
+            RESULT="Dry run: archived without signing; nothing was uploaded."
+          elif [ "$UPLOADED" = true ]; then
+            RESULT="Uploaded to TestFlight. Apple takes about 5-30 minutes to process it; then it appears in the TestFlight app."
+          else
+            RESULT="Not uploaded (see the failed step)."
+          fi
+          {
+            echo "## ${APP_NAME:-JOEYY} ($APP app)"
+            echo
+            echo "| | |"
+            echo "|---|---|"
+            echo "| Result | $RESULT |"
+            echo "| Bundle ID | \`${BUNDLE_ID:-?}\` |"
+            echo "| Version | ${APP_VERSION:-?} (build **${BUILD_NUMBER:-?}**) |"
+            echo "| Commit | [\`${SHA:0:12}\`]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$SHA) |"
+            echo "| NFC/Wallet service | ${SERVICE_URL:-?} |"
+            echo "| API | ${API_URL:-?} |"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Delete the API key
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/asc"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: testflight-logs-${{ matrix.app }}
+          path: |
+            apps/ios/archive.log
+            apps/ios/upload.log
+          if-no-files-found: ignore

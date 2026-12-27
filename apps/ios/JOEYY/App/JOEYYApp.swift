@@ -101,7 +101,7 @@ struct JOEYYApp: App {
         businessAPI = testing ? UITestBusinessAPI() : HTTPBusinessAPI(baseURL: AppConfiguration.apiBaseURL)
         PublishedPhoto.api = businessAPI
         _accounts = State(initialValue: AccountStore(
-            api: testing ? UITestAuthAPI(signedIn: signedIn) : HTTPAuthAPI(baseURL: AppConfiguration.apiBaseURL, signInBaseURL: AppConfiguration.signInBaseURL),
+            api: testing ? UITestAuthAPI(signedIn: signedIn) : HTTPAuthAPI(baseURL: AppConfiguration.apiBaseURL),
             store: testing ? keys : KeychainStore()
         ))
     }
@@ -183,7 +183,9 @@ struct RootView: View {
                     }
                     .badge(store.redemptions.filter(\.isAvailable).count)
                     Tab("Tap", systemImage: "wave.3.right", value: .tap) {
-                        TapView()
+                        // The anonymous NFC prototype keeps its own screen and test cards; otherwise the Tap tab
+                        // shows the signed-in account's cards.
+                        if TapMode.configured == .prototype { TapView() } else { AccountTapView() }
                     }
                     Tab("You", systemImage: "person.crop.circle", value: .you) {
                         ProfileView(onSetup: { setupEntry = .replay })

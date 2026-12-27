@@ -1,5 +1,7 @@
 import SwiftUI
 
+/// The Tap tab of the anonymous NFC prototype: a test card per phone, kept by the older /api/v1 service.
+/// Builds for the real account use `AccountTapView`.
 struct TapView: View {
     private struct UsedTicket: Identifiable { let id: UUID }
 
@@ -18,9 +20,6 @@ struct TapView: View {
     @State private var usedTicket: UsedTicket?
     @State private var scanner = NFCTagScanner()
     @State private var wallet = TapWallet()
-    @State private var username = ""
-    @State private var password = ""
-    @State private var createAccount = true
     @State private var isScanning = false
     @State private var discardConfirmation = false
     @State private var endPrototypeConfirmation = false
@@ -42,19 +41,8 @@ struct TapView: View {
                                 .accessibilityIdentifier("tap.verification")
                         }
                         realCards
-                    } else if store.mode == .prototype {
-                        prototypeControls
                     } else {
-                        TapSignInForm(username: $username, password: $password,
-                                      createAccount: $createAccount, busy: busy,
-                                      authenticate: authenticate)
-                        if store.session != nil {
-                            Button("Sign out on this device", role: .destructive) {
-                                Task { await store.logout() }
-                            }
-                            .frame(minHeight: 44)
-                            .disabled(busy)
-                        }
+                        prototypeControls
                     }
                     if store.isBusy && store.pending != nil && cardsBeforeScan == nil {
                         VerifyingTap()
@@ -77,7 +65,6 @@ struct TapView: View {
                 .frame(maxWidth: .infinity)
             }
             .background { AppBackground() }
-            .scrollDismissesKeyboard(.interactively)
             .toolbarVisibility(.hidden, for: .navigationBar)
             .task {
                 if opensScanner {
@@ -256,17 +243,9 @@ struct TapView: View {
         }
     }
 
-    private func authenticate() {
-        Task {
-            await store.authenticate(username: username, password: password, create: createAccount)
-            password = ""
-        }
-    }
-
     private func signOut() async {
         await store.logout()
         wallet.message = nil
-        password = ""
     }
 
     /// Choosing Tap is asking to scan, so the scanner opens by itself. Not when a chip's link brought the person here
@@ -419,7 +398,7 @@ private struct VerifyingTap: View {
 
 /// The Tap tab's main action: one big pulsing circle. Rings ripple out while it waits, the waves animate while
 /// scanning, and it presses down onto a darker lip with a thud.
-private struct ScanButton: View {
+struct ScanButton: View {
     let scanning: Bool
     /// The stand was read and its cafe's card is about to open.
     var checking = false

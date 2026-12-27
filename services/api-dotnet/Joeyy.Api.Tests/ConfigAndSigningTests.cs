@@ -162,6 +162,21 @@ public sealed class ConfigAndSigningTests : IDisposable
     }
 
     [Fact]
+    public void EveryPunchShapeHasItsOwnPicture()
+    {
+        var folder = Environment.GetEnvironmentVariable("WALLET_ART_DIR");
+        var pictures = PunchShapes.All.Select(shape =>
+        {
+            var card = GoldenCard with { Stamps = 5, Target = 8, Punch = shape };
+            if (folder is not null) File.WriteAllBytes(Path.Combine(folder, $"punch-{shape}.png"), WalletCardArt.Artwork(card, 2));
+            return Convert.ToBase64String(WalletCardArt.Icon(card, 3));
+        }).ToList();
+        Assert.Equal(PunchShapes.All.Length, pictures.Distinct().Count());
+        // A shape from a newer server still draws.
+        Assert.Equal(pictures[0], Convert.ToBase64String(WalletCardArt.Icon(GoldenCard with { Punch = "surfboard" }, 3)));
+    }
+
+    [Fact]
     public void NamesTheFontCannotDrawFallBackToWalletsOwnText()
     {
         Assert.True(WalletCardArt.CanDrawName("Café 5 Stones & Co"));

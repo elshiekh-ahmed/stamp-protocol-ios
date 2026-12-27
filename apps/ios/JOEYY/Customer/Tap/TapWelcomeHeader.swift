@@ -11,8 +11,8 @@ struct TapWelcomeHeader: View {
             #if JOEYY_DEV
             // Side by side, or stacked when large text can't fit both on one line.
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: 8) { context; testMode }
-                VStack(spacing: 8) { context; testMode }
+                HStack(spacing: 8) { context; if prototype { testMode } }
+                VStack(spacing: 8) { context; if prototype { testMode } }
             }
             #else
             context

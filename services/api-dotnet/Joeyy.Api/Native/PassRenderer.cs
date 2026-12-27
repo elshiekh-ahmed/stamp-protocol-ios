@@ -1,3 +1,4 @@
+using Joeyy.Api.Infrastructure;
 using System.Text.Json;
 using Joeyy.Api.Passes;
 using SkiaSharp;
@@ -37,7 +38,8 @@ public sealed class PassRenderer(NativeConfig config)
         var left = Math.Max(0, card.Target - card.Stamps);
         var count = $"{card.Stamps} of {card.Target}";
         var ready = card.RewardsAvailable;
-        var free = ready == 1 ? "1 free drink" : $"{ready} free drinks";
+        var prize = PunchShapes.IsDrink(card.Punch) ? "drink" : "reward";
+        var free = ready == 1 ? $"1 free {prize}" : $"{ready} free {prize}s";
         var terms = "Cafe Wallet Prototype test pass. Not redeemable for real purchases.";
         return JsonSerializer.SerializeToUtf8Bytes(new
         {
@@ -62,7 +64,7 @@ public sealed class PassRenderer(NativeConfig config)
             {
                 headerFields = new[] { new Field("poster-stamps", "STAMPS", count) },
                 // Without a label, Wallet shows the first one as the title.
-                primaryFields = new[] { new Field("poster-progress", "", left == 0 ? "Your free drink is ready" : $"{left} more to a free drink") },
+                primaryFields = new[] { new Field("poster-progress", "", left == 0 ? $"Your free {prize} is ready" : $"{left} more to a free {prize}") },
                 footerFields = new[]
                 {
                     // Wallet doesn't show this label, so the value has to make sense alone.
@@ -75,7 +77,7 @@ public sealed class PassRenderer(NativeConfig config)
                 headerFields = new[] { new Field("stamps", "STAMPS", count) },
                 secondaryFields = new[]
                 {
-                    ready > 0 ? new Field("rewards", "READY TO USE", free) : new Field("rewards", "NEXT REWARD", "Free drink"),
+                    ready > 0 ? new Field("rewards", "READY TO USE", free) : new Field("rewards", "NEXT REWARD", $"Free {prize}"),
                     new Field("left", "TO GO", $"{left}", "PKTextAlignmentRight"),
                 },
                 backFields = new[] { new Field("terms", "Prototype", terms) },

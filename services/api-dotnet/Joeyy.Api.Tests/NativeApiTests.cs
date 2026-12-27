@@ -1,3 +1,4 @@
+using Npgsql;
 using System.Collections.Concurrent;
 using System.Net;
 using System.Security.Cryptography;
@@ -159,7 +160,7 @@ public sealed class NativeApiTests(NativeFixture f) : IClassFixture<NativeFixtur
         Assert.True(accepted.Code == 200, accepted.Body);
         var earned = accepted.Json;
         Assert.Equal(["card", "duplicate", "eventId"], JsonAssert.Keys(earned));
-        Assert.Equal(["cafeId", "cafeName", "id", "rewardsAvailable", "stamps", "target", "updatedAt"], JsonAssert.Keys(earned.GetProperty("card")));
+        Assert.Equal(["cafeId", "cafeName", "id", "punch", "rewardsAvailable", "stamps", "target", "updatedAt"], JsonAssert.Keys(earned.GetProperty("card")));
         Assert.Equal(1, earned.GetProperty("card").GetProperty("stamps").GetInt32());
         Assert.Matches(@"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$", earned.GetProperty("card").GetProperty("updatedAt").GetString());
         var cardId = earned.GetProperty("card").GetProperty("id").GetString()!;
@@ -207,6 +208,20 @@ public sealed class NativeApiTests(NativeFixture f) : IClassFixture<NativeFixtur
 
     private Task<Reply> Use(string token, string cardId, (string Url, string RequestId) tap) =>
         f.App.Post("/api/v1/redemptions", token, new { url = tap.Url, requestId = tap.RequestId, cardId });
+
+    [Fact]
+    public async Task ACardCarriesItsPlacesPunchShape()
+    {
+        var (books, uid) = (Guid.NewGuid(), RandomNumberGenerator.GetHexString(14));
+        await f.Db.Execute("INSERT INTO native_cafes(id,name,target) VALUES($1,'Elm Street Books',3)", books);
+        await f.Db.Execute("INSERT INTO native_tags(uid,cafe_id) VALUES($1,$2)", uid, books);
+        var token = await f.Account("punch-shape");
+        // No choice yet is a bean, as it always was.
+        Assert.Equal("bean", (await f.PostTap(token, NativeFixture.Tap(1, uid))).Json.GetProperty("card").GetProperty("punch").GetString());
+        await f.Db.Execute("UPDATE native_cafes SET punch='book' WHERE id=$1", books);
+        Assert.Equal("book", (await f.PostTap(token, NativeFixture.Tap(2, uid))).Json.GetProperty("card").GetProperty("punch").GetString());
+        await Assert.ThrowsAsync<PostgresException>(() => f.Db.Execute("UPDATE native_cafes SET punch='surfboard' WHERE id=$1", books));
+    }
 
     [Fact]
     public async Task ScanningTheStandUsesARewardOnceWithoutAddingAStamp()
