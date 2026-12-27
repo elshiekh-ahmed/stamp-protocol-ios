@@ -7,7 +7,7 @@
   display: block;
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.6;
+  stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
@@ -367,10 +367,6 @@
   display: grid;
   gap: var(--space-4);
   margin-top: var(--space-5);
-}
-
-.try-card {
-  margin-top: 0;
 }
 
 .try-row {

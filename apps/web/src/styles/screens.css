@@ -535,8 +535,6 @@ body:has(.page-staff) .demo-bar {
   font-size: var(--step-1);
 }
 
-/* ---------- Business header ---------- */
-
 /* Small pills keep their look but take a 44px tap. */
 .demo-bar-button::after,
 .signin-go::after {
@@ -1411,10 +1409,6 @@ body:has(.page-staff) .demo-bar {
   from { opacity: 0; transform: translateY(10px); }
 }
 
-@keyframes stamp-land {
-  from { opacity: 0; scale: 1.18; }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .page-empty > *,
   .page-profile > * {
@@ -1436,7 +1430,6 @@ body:has(.page-staff) .demo-bar {
   }
 
   .dock-tile:hover {
-    border-color: color-mix(in srgb, var(--solid) 34%, var(--rule));
     background: color-mix(in srgb, var(--solid) 10%, var(--surface));
   }
 
