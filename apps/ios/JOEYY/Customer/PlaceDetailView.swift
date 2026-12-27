@@ -6,7 +6,7 @@ struct PlaceDetailView: View {
     @Environment(LoyaltyStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @Environment(\.reduceCardMotion) private var reduceMotion
-    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(MerchantBrandingStore.self) private var branding
     @Environment(HapticsService.self) private var haptics: HapticsService?
     @State private var celebrating: ClaimedReward?
@@ -94,8 +94,8 @@ struct PlaceDetailView: View {
             .frame(maxWidth: 600)
             .frame(maxWidth: .infinity)
         }
-        // The whole page in the cafe's colour, on the same card stock as its card.
-        .background { theme.paper.overlay { PaperGrain(ink: theme.ink) }.ignoresSafeArea() }
+        // The whole page on a pale sheet of the cafe's colour; plain dark paper at night.
+        .background { (colorScheme == .dark ? Color.paper : theme.tint).overlay { PaperGrain(strength: 0.6) }.ignoresSafeArea() }
         .appNavigationTitle("")
         .tint(theme.ink)
         .toolbarBackground(.hidden, for: .navigationBar)
@@ -209,38 +209,28 @@ struct PlaceDetailView: View {
             .accessibilityIdentifier("detail.tapToStamp")
     }
 
-    /// The cafe's name as a poster, split above and below its card. The card never covers the words.
+    /// The cafe's name, its cut paper growing with every stamp, and the card itself.
     private var posterHero: some View {
-        let words = place.name.split(separator: " ").map(String.init)
-        let cut = max(1, words.count / 2)
-        let top = words.prefix(cut).joined(separator: " ")
-        let bottom = words.dropFirst(cut).joined(separator: " ")
-        return VStack(spacing: 0) {
-            posterWord(top)
-                .padding(.bottom, 6)
-                .accessibilityLabel(place.name)
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityIdentifier("detail.cover")
-            PunchCard(place: place, stamps: stamps, stampDates: membership?.currentStampDates ?? [])
-                .padding(.horizontal, 6)
-                .zIndex(1)
-            if !bottom.isEmpty {
-                posterWord(bottom)
-                    .padding(.top, 10)
-                    .accessibilityHidden(true)
+        VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(place.name)
+                    .font(.system(.largeTitle, design: .rounded).weight(.black))
+                    .tracking(-0.5)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("detail.cover")
+                if !place.neighborhood.isEmpty {
+                    Text(place.printedLocation).font(.system(.subheadline, design: .rounded).weight(.bold))
+                }
             }
+            .foregroundStyle(theme.ink)
+            .fixedSize(horizontal: false, vertical: true)
+            CafeArt(place: place, stamps: stamps)
+                .frame(height: 170)
+                .cutCard(cornerRadius: PaperCard.cornerRadius)
+                .cardShadow()
+            PunchCard(place: place, stamps: stamps, stampDates: membership?.currentStampDates ?? [], showsArt: false)
+                .zIndex(1)
         }
-        .padding(.top, 8)
-    }
-
-    private func posterWord(_ text: String) -> some View {
-        Text(text.uppercased())
-            .font(.system(size: 78, weight: .black, design: .rounded)).fontDesign(.rounded)
-            .tracking(-1)
-            .lineLimit(1)
-            .minimumScaleFactor(0.3)
-            .foregroundStyle(theme.ink.opacity(0.88))
-            .frame(maxWidth: .infinity)
     }
 
     private var loyaltySection: some View {
@@ -259,11 +249,10 @@ struct PlaceDetailView: View {
                     if available > 0 {
                         Label("\(available) \(available == 1 ? "reward" : "rewards") ready in Rewards", systemImage: "gift.fill")
                             .font(.system(.subheadline, design: .rounded).weight(.heavy))
-                            .foregroundStyle(Color.onReward)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 8)
-                            .background(Color.reward, in: Capsule())
-                            .frame(maxWidth: .infinity)
+                            .foregroundStyle(.white)
+                            .padding(16)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(Color(hex: 0x0B5F56), in: .rect(cornerRadius: Chunky.radius))
                             .accessibilityIdentifier("detail.availableRewards")
                     }
                 }

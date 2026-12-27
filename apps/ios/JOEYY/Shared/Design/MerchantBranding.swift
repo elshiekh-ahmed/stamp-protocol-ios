@@ -57,7 +57,7 @@ struct MerchantTheme: Codable, Hashable, Sendable {
             Self(lightPaper: 0x8CCBF7, lightInk: 0x0C2740, darkPaper: 0x1C4A6E,
                  darkInk: 0xDDF0FF, typeface: .rounded, artwork: .cloud, allowsMotion: true)
         case .stone:
-            Self(lightPaper: 0xDDB173, lightInk: 0x2B1B08, darkPaper: 0x5A4126,
+            Self(lightPaper: 0xDDB094, lightInk: 0x2B1B08, darkPaper: 0x5A4126,
                  darkInk: 0xFBEBD0, typeface: .serif, artwork: .stone, allowsMotion: true)
         }
     }
@@ -66,13 +66,13 @@ struct MerchantTheme: Codable, Hashable, Sendable {
         var theme = sample(for: place.cardStyle)
         switch place.id {
         case "saint-bread":
-            theme.lightPaper = 0xFFCB3D
-            theme.lightInk = 0x3A2805
-            theme.darkPaper = 0x5E4710
-            theme.darkInk = 0xFFEBB0
+            theme.lightPaper = 0xFF9FB0
+            theme.lightInk = 0x3B0F1C
+            theme.darkPaper = 0x5A1429
+            theme.darkInk = 0xFFDCE2
             theme.typeface = .standard
         case "book-larder":
-            theme.lightPaper = 0xA6DC8E
+            theme.lightPaper = 0x9CD69A
             theme.lightInk = 0x163018
             theme.darkPaper = 0x2D5A2E
             theme.darkInk = 0xE2F6D8
