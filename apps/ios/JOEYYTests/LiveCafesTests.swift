@@ -75,4 +75,11 @@ final class LiveCafesTests: XCTestCase {
         try store.moveCard(samples[1].id, to: store.ordered(store.activePlaces, in: .home)[0].id, in: .home)
         XCTAssertEqual(store.ordered(store.activePlaces, in: .home).first?.id, samples[1].id)
     }
+
+    func testRewardNamesReadAsOffers() {
+        XCTAssertEqual("Espresso".asFreeReward, "Free espresso")
+        XCTAssertEqual("Brewed coffee".asFreeReward, "Free brewed coffee")
+        XCTAssertEqual("10% off one book".asFreeReward, "10% off one book")
+        XCTAssertEqual("Free pastry".asFreeReward, "Free pastry")
+    }
 }

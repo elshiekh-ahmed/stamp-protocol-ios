@@ -237,6 +237,17 @@ struct Coupon: Identifiable, Codable, Hashable {
     var usedAt: Date?
 }
 
+extension String {
+    var lowercasedFirst: String { prefix(1).lowercased() + dropFirst() }
+
+    /// "Espresso" is given as "Free espresso", but "10% off one book" is already an offer and stays as it is.
+    var asFreeReward: String {
+        let lowered = lowercased()
+        let isOffer = contains("%") || contains("$") || lowered.contains(" off") || lowered.contains("free")
+        return isOffer ? self : "Free \(lowercasedFirst)"
+    }
+}
+
 struct Redemption: Identifiable, Hashable {
     let place: Place
     let event: VisitEvent
