@@ -88,7 +88,7 @@ final class CustomerFlowTests: XCTestCase {
         XCTAssertTrue(heading.isHittable)
     }
 
-    /// Picks a collection from Home's title menu ("All places", "Favorites", a group) and shows its cards.
+    /// Picks a collection from Home's title menu ("All cafes", "Favorites", a group) and shows its cards.
     private func chooseCollection(_ name: String, in app: XCUIApplication) {
         showHomeTop(in: app)
         app.buttons["home.collection"].tap()
@@ -216,7 +216,7 @@ final class CustomerFlowTests: XCTestCase {
         expectBefore(cloud, monorail)
         drag(monorail, to: cloud)
         expectBefore(monorail, cloud)
-        chooseCollection("All places", in: app)
+        chooseCollection("All cafes", in: app)
         showCards(in: app)
         expectBefore(cloud, monorail)
 
@@ -243,7 +243,7 @@ final class CustomerFlowTests: XCTestCase {
         expectBefore(monorail, cloud)
         drag(monorail, to: cloud)
         expectBefore(cloud, monorail)
-        chooseCollection("All places", in: app)
+        chooseCollection("All cafes", in: app)
         showCards(in: app)
         expectBefore(cloud, monorail)
         app.buttons["home.stack.select"].tap()
@@ -319,7 +319,7 @@ final class CustomerFlowTests: XCTestCase {
             reach(card, in: app)
             expectCleanCard(id, card: card, in: app)
             XCTAssertGreaterThan(card.frame.width, min(app.frame.width * 0.8, 650))
-            XCTAssertGreaterThan(card.frame.height, 140) // Its name, its shop and its beans
+            XCTAssertGreaterThan(card.frame.height, 80) // Its name, what's left and its count
             heights.append(card.frame.height)
         }
         // No card looks bigger than the others because of where it sits (tilts differ by a point or two).
@@ -328,7 +328,7 @@ final class CustomerFlowTests: XCTestCase {
 
     func testHomeSearchIsOnDemandAndClosingRestoresTheStack() {
         let app = launch()
-        XCTAssertEqual(app.buttons["home.collection"].label, "Your places")
+        XCTAssertEqual(app.buttons["home.collection"].label, "Your cafes")
         XCTAssertFalse(app.textFields["home.query"].exists)
         XCTAssertFalse(app.buttons["home.groups"].exists)
         XCTAssertFalse(app.buttons["Archived cards"].exists)
@@ -351,7 +351,7 @@ final class CustomerFlowTests: XCTestCase {
         XCTAssertTrue(app.buttons["card.cloud-city"].exists)
         showHomeTop(in: app)
         app.buttons["home.search"].tap()
-        XCTAssertEqual(app.textFields["home.query"].value as? String, "Find your places")
+        XCTAssertEqual(app.textFields["home.query"].value as? String, "Find your cafes")
         app.buttons["home.search"].tap()
     }
 
@@ -806,7 +806,7 @@ final class CustomerFlowTests: XCTestCase {
         switchSide.tap()
         let customer = app.buttons["setup.customer"]
         XCTAssertTrue(customer.waitForExistence(timeout: uiTimeout))
-        for _ in 0..<6 where !customer.isHittable { app.swipeDown() }
+        for _ in 0..<6 where !customer.isHittable { app.swipeUp() }
         XCTAssertTrue(customer.isHittable)
         customer.tap()
         XCTAssertTrue(app.buttons["home.collection"].waitForExistence(timeout: uiTimeout))
@@ -961,7 +961,7 @@ final class CustomerFlowTests: XCTestCase {
         app.buttons["setup.customer"].tap()
         XCTAssertTrue(app.buttons["home.collection"].waitForExistence(timeout: uiTimeout))
         XCTAssertTrue(app.tabBars.buttons["Home"].isSelected)
-        XCTAssertEqual(app.buttons["home.collection"].label, "Your places")
+        XCTAssertEqual(app.buttons["home.collection"].label, "Your cafes")
         XCTAssertFalse(app.buttons["detail.simulateVisit"].exists)
         app.tabBars.buttons["You"].tap()
         XCTAssertEqual(app.switches["Reward reminders"].value as? String, "1")
@@ -1194,7 +1194,7 @@ final class CustomerFlowTests: XCTestCase {
         app.alerts.buttons["group.confirmDelete"].firstMatch.tap()
         XCTAssertFalse(app.buttons["group.edit.Saturday"].exists)
         app.buttons["Done"].tap()
-        XCTAssertEqual(app.buttons["home.collection"].label, "Your places")
+        XCTAssertEqual(app.buttons["home.collection"].label, "Your cafes")
         showCards(in: app)
         XCTAssertTrue(app.buttons["card.monorail-pike"].exists)
         XCTAssertTrue(app.buttons["card.five-stones-kirkland"].exists)
@@ -1384,7 +1384,7 @@ final class CustomerFlowTests: XCTestCase {
         capture("Named group - updated members", app: app)
         app.buttons["home.stack.select"].tap()
         app.buttons["card.monorail-pike"].tap()
-        chooseCollection("All places", in: app)
+        chooseCollection("All cafes", in: app)
         showCards(in: app)
         XCTAssertFalse(app.buttons["home.stack.groups"].exists)
         XCTAssertTrue(app.buttons["card.cloud-city"].exists)
@@ -1399,7 +1399,7 @@ final class CustomerFlowTests: XCTestCase {
         app.buttons["home.stack.edit"].tap()
         app.buttons["group.delete"].tap()
         app.alerts.buttons["group.confirmDelete"].firstMatch.tap()
-        XCTAssertEqual(app.buttons["home.collection"].label, "Your places")
+        XCTAssertEqual(app.buttons["home.collection"].label, "Your cafes")
         showCards(in: app)
         XCTAssertTrue(app.buttons["card.cloud-city"].exists)
     }
@@ -1483,7 +1483,7 @@ final class CustomerFlowTests: XCTestCase {
         app.buttons["Done"].tap()
         app.navigationBars.buttons["Back"].tap()
         chooseCollection("All groups", in: app)
-        XCTAssertTrue(app.staticTexts["No active places in this group"].waitForExistence(timeout: uiTimeout))
+        XCTAssertTrue(app.staticTexts["No active cafes in this group"].waitForExistence(timeout: uiTimeout))
     }
 
     /// Contrast first, and each check retries only itself: the clipping check tries other text sizes, which moves the
