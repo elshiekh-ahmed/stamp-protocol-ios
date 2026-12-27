@@ -95,6 +95,16 @@ final class AccountStoreTests: XCTestCase {
         XCTAssertEqual(token, "partner-access-2")
     }
 
+    func testAFreshTokenIsAskedForEvenWhileTheLastOneLooksValid() async throws {
+        let api = FakeAuthAPI()
+        let accounts = makeStore(api: api)
+        try await accounts.signIn(.customer, with: .apple(identityToken: "t", nonce: "n"))
+        let cached = try await accounts.accessToken(for: .customer)
+        let fresh = try await accounts.accessToken(for: .customer, fresh: true)
+        XCTAssertEqual(cached, "customer-access-1")
+        XCTAssertEqual(fresh, "customer-access-2")
+    }
+
     func testRevokedSessionSignsOutThatSideOnly() async throws {
         let api = FakeAuthAPI()
         let keychain = MemorySecureStore()

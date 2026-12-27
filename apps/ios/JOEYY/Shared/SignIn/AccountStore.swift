@@ -342,9 +342,10 @@ final class AccountStore {
         try save(role, tokens: tokens, method: proof.method)
     }
 
-    /// A valid access token for this side, refreshed when it has less than a minute left.
-    func accessToken(for role: AccountRole) async throws -> String {
-        if let cached = accessTokens[role], cached.expiresAt.timeIntervalSince(now()) > 60 { return cached.token }
+    /// A valid access token for this side, refreshed when it has less than a minute left, or when the caller asks
+    /// for a `fresh` one because the server refused the last.
+    func accessToken(for role: AccountRole, fresh: Bool = false) async throws -> String {
+        if !fresh, let cached = accessTokens[role], cached.expiresAt.timeIntervalSince(now()) > 60 { return cached.token }
         if let pending = refreshes[role] { return try await pending.value }
         guard let account = accounts[role] else { throw AuthError.signedOut }
         let task = Task<String, any Error> {

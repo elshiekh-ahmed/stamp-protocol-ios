@@ -26,7 +26,8 @@ struct AccountTapView: View {
                     } else {
                         signInPrompt
                     }
-                    if let message = store?.message {
+                    // Signed out, the only message left up is the one that says the sign-in ended.
+                    if let store, let message = store.message, signedIn || store.sessionEnded {
                         TapStatusMessage(message: message, identifier: "tap.status")
                     }
                     if let message = wallet.message {
@@ -43,9 +44,10 @@ struct AccountTapView: View {
                 if signedIn && store == nil { store = newStore() }
                 await load()
             }
-            // Each sign-in gets its own store: an answer still on its way for the last account lands in the old one.
+            // Each sign-in gets its own store: an answer still on its way for the last account lands in the old one,
+            // which stays only to say why the sign-in ended.
             .onChange(of: signedIn) {
-                store = signedIn ? newStore() : nil
+                if signedIn { store = newStore() }
                 Task { await load() }
             }
             // A chip link that opened the app waits in the inbox until someone is signed in and the screen is free.
@@ -138,8 +140,10 @@ struct AccountTapView: View {
     }
 
     private func newStore() -> AccountTapStore {
-        AccountTapStore(api: HTTPAccountCardsAPI()) { [accounts] in
-            try await accounts.accessToken(for: .customer)
+        AccountTapStore(api: HTTPAccountCardsAPI()) { [accounts] fresh in
+            try await accounts.accessToken(for: .customer, fresh: fresh)
+        } signOut: { [accounts] in
+            await accounts.signOut(.customer)
         }
     }
 
