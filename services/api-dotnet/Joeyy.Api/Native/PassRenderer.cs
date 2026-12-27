@@ -20,8 +20,8 @@ public sealed class PassRenderer(NativeConfig config)
         foreach (var (suffix, scale) in new[] { ("", 1), ("@2x", 2), ("@3x", 3) })
         {
             files.Add(($"icon{suffix}.png", WalletCardArt.Icon(card, scale)));
-            files.Add(($"logo{suffix}.png", WalletCardArt.Logo(card, 50, scale)));
-            files.Add(($"primaryLogo{suffix}.png", WalletCardArt.Logo(card, 30, scale)));
+            files.Add(($"logo{suffix}.png", WalletCardArt.Logo(card, 160, 50, scale)));
+            files.Add(($"primaryLogo{suffix}.png", WalletCardArt.Logo(card, 126, 30, scale)));
             files.Add(($"strip{suffix}.png", WalletCardArt.Strip(card, scale)));
             // Every iPhone with iOS 27 is @2x or @3x.
             if (scale > 1) files.Add(($"artwork{suffix}.png", WalletCardArt.Artwork(card, scale)));
@@ -47,11 +47,12 @@ public sealed class PassRenderer(NativeConfig config)
             serialNumber = card.Id,
             organizationName = "JOEYY",
             description = $"{card.CafeName} stamp card",
-            logoText = card.CafeName,
+            // The logo picture has the name; iOS 27 would cut this off ("Monorai…").
+            logoText = WalletCardArt.CanDrawName(card.CafeName) ? null : card.CafeName,
             backgroundColor = Rgb(look.Deep),
             foregroundColor = Rgb(SKColors.White),
             labelColor = Rgb(look.Label),
-            footerBackgroundColor = Rgb(look.Footer),
+            footerBackgroundColor = Rgb(look.Deep),
             // The top of the picture is already dark.
             suppressHeaderDarkening = true,
             webServiceURL = config.BaseUrl + "/wallet",
@@ -64,7 +65,8 @@ public sealed class PassRenderer(NativeConfig config)
                 primaryFields = new[] { new Field("poster-progress", "", left == 0 ? "Your free drink is ready" : $"{left} more to a free drink") },
                 footerFields = new[]
                 {
-                    ready > 0 ? new Field("poster-rewards", "READY TO USE", free) : new Field("poster-rewards", "TO GET A STAMP", "Scan the JOEYY stand"),
+                    // Wallet doesn't show this label, so the value has to make sense alone.
+                    new Field("poster-rewards", ready > 0 ? "READY TO USE" : "TO GET A STAMP", ready > 0 ? $"{free} ready to use" : "Scan the stand for a stamp"),
                 },
                 backFields = new[] { new Field("poster-terms", "Prototype", terms) },
             },

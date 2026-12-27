@@ -5,7 +5,8 @@ namespace Joeyy.Api.Native;
 /// <summary>
 /// The pictures on a Wallet pass: the app's cut-paper card (apps/ios/JOEYY/Shared/Design/PaperCard.swift). One piece of
 /// coloured card per stamp in the cafe's shape, over a deep strip with the stamped beans. Keep the shapes, colours and
-/// the way a cafe's look is picked in step with the app. No text here: words on a pass are fields, so VoiceOver reads them.
+/// the way a cafe's look is picked in step with the app. The only words are the cafe's name in the logo corner, because
+/// iOS 27 cuts logoText off after about seven letters. Everything else is a field, so VoiceOver reads it.
 /// </summary>
 public static class WalletCardArt
 {
@@ -20,8 +21,6 @@ public static class WalletCardArt
         public SKColor Tint => Mix(Solid, SKColors.White, 0.55f);
         /// <summary>Small labels on the deep colour.</summary>
         public SKColor Label => Mix(Solid, SKColors.White, 0.35f);
-        /// <summary>The band across the bottom of the full-picture pass.</summary>
-        public SKColor Footer => Mix(Deep, SKColors.White, 0.12f);
 
         /// <summary>The same pick as LiveCafes.place in the app, so a cafe has one look everywhere.</summary>
         public static Look For(Guid cafeId) => (cafeId.ToByteArray().Sum(part => part) % 3) switch
@@ -52,17 +51,20 @@ public static class WalletCardArt
         return new(Channel(from.Red, to.Red), Channel(from.Green, to.Green), Channel(from.Blue, to.Blue));
     }
 
-    /// <summary>artwork.png, 358×448 points: fills the whole pass on iOS 27. Wallet writes over the top, and the bottom 110 or so.</summary>
+    /// <summary>
+    /// artwork.png, 358×448 points: fills the whole pass on iOS 27. Seen on a phone: Wallet enlarges it by about 9%, trims
+    /// 14 points off each side, writes over the top 45, and covers everything below 338 with the title and footer.
+    /// </summary>
     public static byte[] Artwork(NativeCard card, int scale) => Png(358, 448, scale, canvas =>
     {
         var look = Look.For(card.CafeId);
         canvas.Clear(look.Deep);
-        var art = new SKRect(0, 66, 358, 256);
+        var art = new SKRect(0, 58, 358, 238);
         Paper(canvas, look, card, art);
         Grain(canvas, art, scale);
         var perRow = card.Target <= 6 ? card.Target : (card.Target + 1) / 2;
         var rows = (card.Target + perRow - 1) / perRow;
-        Beans(canvas, look, card, new SKRect(18, art.Bottom + 5, 340, art.Bottom + 83), perRow, rows == 1 ? 21 : 16.5f);
+        Beans(canvas, look, card, new SKRect(26, art.Bottom + 6, 332, art.Bottom + 92), perRow, rows == 1 ? 21 : 17);
     });
 
     /// <summary>strip.png, 375×144 points: the picture on iPhones before iOS 27.</summary>
@@ -77,11 +79,40 @@ public static class WalletCardArt
         Beans(canvas, look, card, new SKRect(16, art.Bottom, 359, 144), card.Target, card.Target > 8 ? 13.5f : 17);
     });
 
-    /// <summary>A bean in the cafe's colour, for the logo corner.</summary>
-    public static byte[] Logo(NativeCard card, int size, int scale) => Png(size, size, scale, canvas =>
+    private static readonly Lazy<SKTypeface?> NameFont = new(() =>
+        SKTypeface.FromStream(typeof(WalletCardArt).Assembly.GetManifestResourceStream("Oswald_600SemiBold")));
+
+    /// <summary>False for a name in letters the font doesn't have (Japanese, say): the pass then uses logoText instead.</summary>
+    public static bool CanDrawName(string name) => NameFont.Value is { } font && name.Trim().Length > 0 && font.ContainsGlyphs(name.Trim());
+
+    /// <summary>The logo corner: a bean in the cafe's colour and the cafe's name, on two lines when that lets it be bigger.</summary>
+    public static byte[] Logo(NativeCard card, int width, int height, int scale) => Png(width, height, scale, canvas =>
     {
         var look = Look.For(card.CafeId);
-        Bean(canvas, size / 2f, size / 2f, size * 0.44f, 20, look.Solid, look.Deep);
+        var radius = Math.Min(13, height * 0.4f);
+        Bean(canvas, radius * 0.95f, height / 2f, radius, 20, look.Solid, look.Deep);
+        if (!CanDrawName(card.CafeName)) return;
+        var left = radius * 1.9f + 7;
+        var room = width - left - 1;
+        using var font = new SKFont(NameFont.Value, 100) { Subpixel = true, Hinting = SKFontHinting.None };
+        float Size(string[] lines) => Math.Min(lines.Length == 1 ? 20 : Math.Min(17, height * 0.47f), 100 * room / lines.Max(line => font.MeasureText(line)));
+        var words = card.CafeName.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        var lines = Enumerable.Range(1, words.Length)
+            .Select(cut => new[] { string.Join(' ', words[..cut]), string.Join(' ', words[cut..]) }.Where(line => line.Length > 0).ToArray())
+            // The biggest lettering; between equals, the most even split.
+            .OrderByDescending(Size).ThenBy(split => split.Max(line => font.MeasureText(line))).First();
+        // A very long name gets an ellipsis rather than tiny letters.
+        font.Size = Math.Max(9, Size(lines));
+        using var paint = new SKPaint { Color = SKColors.White, IsAntialias = true };
+        var step = font.Size * 1.1f;
+        var baseline = height / 2f + font.Size * 0.36f - step * (lines.Length - 1) / 2;
+        foreach (var line in lines)
+        {
+            var text = line;
+            while (text.Length > 1 && font.MeasureText(text) > room + 0.5f) text = text.TrimEnd('…')[..^1].TrimEnd() + "…";
+            canvas.DrawText(text, left, baseline, SKTextAlign.Left, font, paint);
+            baseline += step;
+        }
     });
 
     /// <summary>The same bean on the cafe's dark colour. Wallet rounds the corners.</summary>
