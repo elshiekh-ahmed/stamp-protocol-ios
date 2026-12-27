@@ -23,6 +23,8 @@ function allCards(api: StampApi, cards: CardState[]) {
   const list = el('ul', { class: 'card-bars' });
   const edit = el('button', { class: 'link-button', type: 'button', 'aria-pressed': 'false' }, 'Edit order');
   let editing = false;
+  // One save at a time, so the last move is the one the server keeps.
+  let saving = Promise.resolve();
 
   const move = (from: number, by: number) => {
     const [state] = order.splice(from, 1);
@@ -32,7 +34,8 @@ function allCards(api: StampApi, cards: CardState[]) {
     const row = list.children[from + by];
     const same = row.querySelector<HTMLButtonElement>(by < 0 ? '.is-up' : '.is-down');
     (same?.disabled ? row.querySelector<HTMLButtonElement>('button:not(:disabled)') : same)?.focus();
-    void api.reorderCards(order.map(({ business }) => business.id)).catch(() => toast('Couldn’t save the new order. Try again.'));
+    const ids = order.map(({ business }) => business.id);
+    saving = saving.then(() => api.reorderCards(ids)).catch(() => toast('Couldn’t save the new order. Try again.'));
   };
   const mover = (index: number, by: number, name: string) =>
     el('button', {
