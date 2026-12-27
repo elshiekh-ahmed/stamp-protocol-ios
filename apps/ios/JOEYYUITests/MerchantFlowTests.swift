@@ -204,7 +204,7 @@ final class MerchantFlowTests: XCTestCase {
         celebration.tap()
         XCTAssertTrue(app.staticTexts["coupon.title"].waitForExistence(timeout: 10))
         app.buttons["coupon.use"].tap()
-        app.alerts.buttons["Mark as used"].tap()
+        app.alerts.buttons["Pretend to scan"].tap()
         XCTAssertTrue(app.staticTexts["coupon.status"].label.hasPrefix("Used "))
         app.buttons["Done"].tap()
         XCTAssertEqual(progress.label, "1 of 6 stamps")

@@ -81,6 +81,7 @@ Resource group `joeyy-dev-rg` (westus). The Entra group `joeyy-devs` is Owner on
 ## How things flow
 
 1. **Scan:** the app calls `POST /api/v1/taps` with the chip URL. The api calls the verifier (local HTTP) to decrypt and check the signature. The api checks that the counter is greater than the last counter (replay → 409; tamper → 422). One database transaction then adds the stamp, and the api replies to the app.
+   - **Use a free drink:** with a ticket open, any scan goes to `POST /api/v1/redemptions` (`url`, `requestId`, `cardId`) instead. It takes one reward off, adds no stamp, and only works at the cafe that gave it. The same `requestId` always gets the same answer, so the app keeps an unanswered scan and sends it again. **Needs migration `0010_native_redeem`: run it before deploying, or `/api/v1/healthz` answers 503.** Not deployed yet (Dec 2026).
 2. **Wallet update:** a 15-second worker rebuilds and signs the `.pkpass` and queues `native_wallet_jobs`. It sends an empty APNs push. Wallet then calls `/wallet/v1/devices/...` and `/wallet/v1/passes/...` to fetch the new pass.
 3. **Deploy:** `infra/deploy.sh` (by hand, or via `deploy-backend.yml` once enabled) signs in to Azure, runs `az acr build`, then updates the Container App.
 

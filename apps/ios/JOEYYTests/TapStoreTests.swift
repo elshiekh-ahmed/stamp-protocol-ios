@@ -38,6 +38,45 @@ final class TapStoreTests: XCTestCase {
         XCTAssertEqual(restored.cards.first?.place.id, "live-\(api.card.cafeId)")
     }
 
+    func testALostReplyWhenUsingARewardSendsTheSameScanAgain() async throws {
+        let api = MockTapAPI()
+        let storage = MemoryTapStorage()
+        let store = TapStore(api: api, storage: storage)
+        api.redeemFailures = [TapError.message("Service temporarily unavailable.")]
+        guard case .offline = await store.useReward(cardID: api.card.id, url: "https://cafe.test/t?counter=1") else {
+            return XCTFail("The answer is not known yet")
+        }
+        let pending = try XCTUnwrap(storage.value?.pending)
+        XCTAssertEqual(pending.cardId, api.card.id)
+
+        // Even after the app was closed, and even if the stand is scanned again.
+        let restored = TapStore(api: api, storage: storage)
+        guard case .used(let card, _) = await restored.useReward(cardID: api.card.id, url: "https://cafe.test/t?counter=2") else {
+            return XCTFail("The first scan counted")
+        }
+        XCTAssertEqual(card, api.card)
+        XCTAssertEqual(api.redemptions, [pending, pending])
+        XCTAssertTrue(api.requests.isEmpty, "Never sent as a stamp")
+        XCTAssertNil(storage.value?.pending)
+    }
+
+    func testRefusedScansExplainWhyAndLeaveNothingWaiting() async {
+        let api = MockTapAPI()
+        let storage = MemoryTapStorage()
+        let store = TapStore(api: api, storage: storage)
+        api.redeemFailures = [
+            TapError.rejected("You scanned the stand at Cloud City Coffee.", code: "wrongCafe", usedAt: nil),
+            TapError.rejected("This reward was already used.", code: "alreadyUsed", usedAt: "2026-12-26T10:00:00.123Z"),
+            TapError.rejected("Ask staff.", code: "unsupported", usedAt: nil),
+        ]
+        guard case .wrongCafe = await store.useReward(cardID: api.card.id, url: "https://cafe.test/t?counter=1") else { return XCTFail("wrong cafe") }
+        XCTAssertNil(storage.value?.pending)
+        guard case .alreadyUsed(let date) = await store.useReward(cardID: api.card.id, url: "https://cafe.test/t?counter=2") else { return XCTFail("already used") }
+        XCTAssertNotNil(date)
+        guard case .failed = await store.useReward(cardID: api.card.id, url: "https://cafe.test/t?counter=3") else { return XCTFail("refused") }
+        XCTAssertNil(storage.value?.pending)
+    }
+
     func testPendingTapPreventsFreshScanAndDoesNotMutateBalancesLocally() async {
         let api = MockTapAPI()
         let storage = MemoryTapStorage()
@@ -387,6 +426,8 @@ private final class MockTapAPI: TapAPI {
     var existingCards: [LiveCard]?
     var requests: [TapRequest] = []
     var tapFailures = 0
+    var redemptions: [TapRequest] = []
+    var redeemFailures: [TapError] = []
     var unauthorized = false
     var logoutFailure = false
     var cardLoadFailure = false
@@ -419,6 +460,11 @@ private final class MockTapAPI: TapAPI {
         }
         return TapResponse(eventId: UUID(), card: card, duplicate: requests.count > 1, verification: verification)
     }
+    func redeem(_ request: TapRequest, token: String) async throws -> RedeemResponse {
+        redemptions.append(request)
+        if !redeemFailures.isEmpty { throw redeemFailures.removeFirst() }
+        return RedeemResponse(card: card, redeemedAt: "2026-12-26T10:00:00.123Z", duplicate: redemptions.count > 1)
+    }
     func pass(cardID: UUID, token: String) async throws -> Data {
         passRequests += 1
         if unauthorized { throw TapError.unauthorized }
@@ -442,6 +488,19 @@ final class TapLinkTests: XCTestCase {
         let storage = MemoryTapStorage()
         storage.value = signedIn ? TapSession(token: "prototype-existing", username: "nfc-fixture", prototype: true) : nil
         return TapStore(api: api, storage: storage, mode: .prototype)
+    }
+
+    func testAnOpenTicketTakesTheScan() throws {
+        let inbox = TapLinkInbox(host: host)
+        let ticket = UUID()
+        inbox.send(to: ticket)
+        XCTAssertTrue(inbox.receive(try XCTUnwrap(URL(string: chipLink))))
+        XCTAssertEqual(inbox.ticket, ticket)
+        XCTAssertNotNil(inbox.take())
+        inbox.stopSending(to: UUID())
+        XCTAssertEqual(inbox.ticket, ticket, "Closing another ticket changes nothing")
+        inbox.stopSending(to: ticket)
+        XCTAssertNil(inbox.ticket)
     }
 
     func testRecognisesAChipLinkOnTheConfiguredDomain() throws {

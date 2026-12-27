@@ -18,6 +18,7 @@ struct RedeemedView: View {
                                 .accessibilityIdentifier("redeemed.summary")
                         }
                     }
+                    JustUsedBanner()
                     CardHistoryCollection(collection: .available)
                     if store.redemptions.contains(where: { $0.coupon?.usedAt != nil }) {
                         NavigationLink {
@@ -156,7 +157,7 @@ struct CardHistoryCollection: View {
     private func label(_ memory: CardMemory, count: Int) -> String {
         if collection == .memories { return "\(memory.place.name), \(count) \(count == 1 ? "card" : "cards")" }
         let reward = "\(memory.reward.asFreeReward), \(memory.place.name)"
-        return count == 1 ? "\(reward), show ticket" : "\(reward), \(count) tickets"
+        return count == 1 ? "\(reward), use it" : "\(reward), use one of \(count)"
     }
 
     private func moveToPage(_ item: CardOrderTransfer, _ destination: Int) -> Bool {
@@ -222,7 +223,7 @@ private struct ReadyRewardCard: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            Label(count == 1 ? "Show ticket" : "Show \(count) tickets", systemImage: "gift.fill")
+            Label(count == 1 ? "Use it" : "Use one of \(count)", systemImage: "gift.fill")
                 .font(.system(.headline, design: .rounded).weight(.black))
                 .foregroundStyle(Color.onReward)
                 .fixedSize(horizontal: false, vertical: true)
@@ -376,7 +377,8 @@ private struct CardHistoryStack: View {
         Group {
             if let memory = cards[window.range].first {
                 if let redemption = memory.redemption, redemption.coupon != nil {
-                    CouponDetailView(couponID: redemption.id)
+                    // A fresh screen for each ticket, so one's scan or problem never shows on the next.
+                    CouponDetailView(couponID: redemption.id).id(redemption.id)
                 } else {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 24) {
@@ -428,186 +430,5 @@ private struct CardHistoryStack: View {
         )) {
             Button("OK") { failure = nil }
         } message: { Text(failure ?? "") }
-    }
-}
-
-/// The ticket staff look at. Opening it spends nothing; only "Mark as used" does, and it asks first.
-struct CouponDetailView: View {
-    let couponID: UUID
-    @Environment(LoyaltyStore.self) private var store
-    @Environment(MerchantBrandingStore.self) private var branding
-    @Environment(HapticsService.self) private var haptics: HapticsService?
-    @Environment(\.reduceCardMotion) private var reduceMotion
-    @State private var confirmingUse = false
-    @State private var justUsed = false
-    @State private var failure: String?
-    @State private var stubHeight: CGFloat = 56
-
-    private var redemption: Redemption? { store.redemptions.first { $0.id == couponID } }
-    private var theme: MerchantTheme? { redemption.map { branding.theme(for: $0.place) } }
-    private var reward: String { redemption?.event.rewardTitle ?? "Reward" }
-
-    var body: some View {
-        ScrollView {
-            if let entry = redemption, let coupon = entry.coupon, let theme {
-                VStack(spacing: 24) {
-                    Text(coupon.usedAt == nil ? "Show this to staff first" : justUsed ? "Enjoy!" : "Already used")
-                        .font(.system(.title, design: .rounded).weight(.black))
-                        .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityAddTraits(.isHeader)
-                    ticket(entry, usedAt: coupon.usedAt)
-                    if coupon.usedAt == nil {
-                        VStack(spacing: 12) {
-                            Button("Mark as used", systemImage: "checkmark") { confirmingUse = true }
-                                .buttonStyle(PosterButton(reward: true))
-                                .accessibilityIdentifier("coupon.use")
-                            Text("We'll ask once more before it's used up.")
-                                .font(.system(.subheadline, design: .rounded).weight(.bold))
-                                .multilineTextAlignment(.center)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                }
-                .foregroundStyle(theme.ink)
-                .padding(24)
-                .frame(maxWidth: 520)
-                .frame(maxWidth: .infinity)
-            } else {
-                PlayfulEmptyState("Ticket not found", systemImage: "ticket")
-            }
-        }
-        .background {
-            if let theme {
-                theme.paper.overlay { PaperGrain(ink: theme.ink) }.ignoresSafeArea()
-            } else {
-                AppBackground()
-            }
-        }
-        .appNavigationTitle("")
-        .tint(theme?.ink)
-        .toolbarBackground(.hidden, for: .navigationBar)
-        .toolbar(.visible, for: .navigationBar)
-        // Nothing else to press while a queue waits: the ticket has the whole screen.
-        .toolbarVisibility(.hidden, for: .tabBar)
-        .alert("Use your \(reward.asFreeReward.lowercasedFirst)?", isPresented: $confirmingUse) {
-            Button("Mark as used") {
-                do {
-                    try withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.28, dampingFraction: 0.55)) {
-                        try store.useCoupon(couponID)
-                        justUsed = true
-                    }
-                    Task { @MainActor in
-                        try? await Task.sleep(for: .seconds(reduceMotion ? 0 : 0.14))
-                        haptics?.fire(.rewardUsed)
-                    }
-                } catch {
-                    failure = error.localizedDescription
-                }
-            }
-            Button("Not yet", role: .cancel) {}
-        } message: {
-            Text("This can't be undone.")
-        }
-        .alert("Couldn't use this ticket", isPresented: Binding(
-            get: { failure != nil },
-            set: { if !$0 { failure = nil } }
-        )) {
-            Button("OK") { failure = nil }
-        } message: {
-            Text(failure ?? "")
-        }
-    }
-
-    /// Cream card stock, like the stamp cards: it stays cream in dark mode, because paper doesn't invert.
-    private func ticket(_ entry: Redemption, usedAt: Date?) -> some View {
-        let ink = Color(hex: 0x2B1D14)
-        let shape = TicketCardShape(cornerRadius: 24, notchFromBottom: stubHeight)
-        return VStack(spacing: 0) {
-            MerchantCover(place: entry.place, canRetry: false)
-                .frame(height: 140)
-                .clipShape(RoundedRectangle(cornerRadius: 16))
-                .padding([.horizontal, .top], 12)
-            VStack(spacing: 8) {
-                if reward.asFreeReward != reward {
-                    Label("Free", systemImage: "gift.fill")
-                        .font(.system(.headline, design: .rounded).weight(.black))
-                        .foregroundStyle(usedAt == nil ? Color.onReward : .white)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 7)
-                        .background(usedAt == nil ? Color.reward : Color(hex: 0x6B5A4A), in: Capsule())
-                }
-                // Big enough to read across the counter. It stops growing before a word would have to split.
-                Text(reward)
-                    .font(.system(size: 46, weight: .black, design: .rounded))
-                    .minimumScaleFactor(0.5)
-                    .lineLimit(3)
-                    .multilineTextAlignment(.center)
-                    .accessibilityIdentifier("coupon.title")
-                Text(entry.place.name)
-                    .font(.system(.headline, design: .rounded).weight(.bold))
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(20)
-            Text(usedAt?.usedLine ?? "Works once. Not used yet.")
-                .font(.system(.subheadline, design: .rounded).weight(.bold))
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityIdentifier("coupon.status")
-                .padding(18)
-                .frame(maxWidth: .infinity)
-                .overlay(alignment: .top) {
-                    Line().stroke(ink.opacity(0.3), style: StrokeStyle(lineWidth: 2, dash: [6, 5]))
-                        .frame(height: 2)
-                        .padding(.horizontal, 18)
-                }
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { stubHeight = $0 }
-        }
-        .fontDesign(.rounded)
-        .foregroundStyle(ink)
-        .environment(\.colorScheme, .light)
-        .background { Color(hex: 0xFAF2E2).overlay { PaperGrain(ink: ink, strength: 1.4).environment(\.colorScheme, .light) } }
-        .clipShape(shape)
-        .background { shape.fill(Color(hex: 0xE2D3B8)).offset(y: 5) }
-        .shadow(color: .black.opacity(0.16), radius: 14, x: 0, y: 10)
-        // A rubber stamp slams onto a used ticket, over the picture so the words stay readable.
-        .overlay(alignment: .top) {
-            if usedAt != nil {
-                UsedStamp(ink: ink)
-                    .padding(.top, 36)
-                    .transition(reduceMotion ? .opacity : .asymmetric(
-                        insertion: .scale(scale: 2.6).combined(with: .opacity),
-                        removal: .opacity
-                    ))
-            }
-        }
-    }
-}
-
-private struct Line: Shape {
-    func path(in rect: CGRect) -> Path {
-        Path { $0.move(to: CGPoint(x: 0, y: rect.midY)); $0.addLine(to: CGPoint(x: rect.maxX, y: rect.midY)) }
-    }
-}
-
-/// The "USED" rubber stamp on a ticket: a tilted, double-ruled box in the cafe's ink, a little rough like real ink.
-private struct UsedStamp: View {
-    let ink: Color
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "checkmark.seal.fill").font(.title.weight(.black))
-            Text("USED").font(.system(size: 40, weight: .black, design: .rounded)).tracking(4)
-        }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 10)
-        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(lineWidth: 5) }
-        .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(lineWidth: 1.5).padding(8) }
-        .foregroundStyle(ink)
-        .background(Color(hex: 0xFAF2E2), in: RoundedRectangle(cornerRadius: 12))
-        .rotationEffect(.degrees(-14))
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
     }
 }

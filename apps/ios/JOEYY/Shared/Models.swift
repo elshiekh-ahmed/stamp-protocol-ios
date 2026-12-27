@@ -143,7 +143,9 @@ struct Membership: Identifiable, Codable, Equatable {
     /// under the beans on the card. Shorter than `stamps` when older stamps have no recorded event.
     var currentStampDates: [Date] {
         let ordered = events.sorted { $0.date < $1.date }
-        let sinceReward = ordered.lastIndex { $0.kind == .reward }.map { Array(ordered[($0 + 1)...]) } ?? ordered
+        var sinceReward = ordered.lastIndex { $0.kind == .reward }.map { Array(ordered[($0 + 1)...]) } ?? ordered
+        // A real cafe's reward arrives with the last stamp, while the full card is still showing.
+        if id.hasPrefix(LiveCafes.idPrefix), stamps > 0, sinceReward.isEmpty { sinceReward = ordered }
         return Array(sinceReward.filter { $0.kind == .stamp }.map(\.date).suffix(stamps))
     }
 
@@ -236,6 +238,8 @@ struct LoyaltyExport: Codable {
 struct Coupon: Identifiable, Codable, Hashable {
     let id: UUID
     var usedAt: Date?
+    /// Used by a scan on this phone, which then shows staff the green screen.
+    var usedHere: Bool?
 }
 
 extension String {
@@ -650,6 +654,26 @@ final class LoyaltyStore {
         save()
     }
 
+    /// Marks a ticket used by a scan on this phone. The time never comes before the reward was earned or after now,
+    /// even if the server's clock and the phone's disagree.
+    func recordUse(of couponID: UUID, at date: Date) {
+        for member in memberships.indices {
+            guard let coupon = memberships[member].coupons.firstIndex(where: { $0.id == couponID }),
+                  memberships[member].coupons[coupon].usedAt == nil else { continue }
+            let earned = memberships[member].events.first { $0.id == couponID }?.date ?? .distantPast
+            memberships[member].coupons[coupon].usedAt = max(earned, min(date, .now))
+            memberships[member].coupons[coupon].usedHere = true
+            save()
+        }
+    }
+
+    /// The same for the ticket that has waited longest at a real cafe. Returns that ticket.
+    func recordUse(at card: LiveCard, on date: Date) -> UUID? {
+        guard let id = membership(for: card.place)?.coupons.last(where: { $0.usedAt == nil })?.id else { return nil }
+        recordUse(of: id, at: date)
+        return id
+    }
+
     func setArchived(_ archived: Bool, for place: Place) {
         guard Place.catalog.contains(place) else {
             storageError = DemoError.unknownProgram.localizedDescription
@@ -808,22 +832,42 @@ extension LoyaltyStore {
         return place
     }
 
-    /// Brings real cards from the server (chip taps) into the app's cards, so they show on Home, Redeemed and the
-    /// cafe's page like any other. Only what changed since the last sync is applied: new stamps (dated now), or a
-    /// new card started after a full one, so a reward already claimed here never comes back.
-    func syncLive(_ cards: [LiveCard]) {
+    /// Brings real cards from the server into the app's cards, so they show on Home, Rewards and the cafe's page like
+    /// any other. The server decides how many stamps a card has and how many rewards are left: a reward used on
+    /// another phone goes away here too. New stamps are dated now.
+    /// `unanswered` is a card whose reward was scanned but whose reply was lost. It waits: marking its ticket used
+    /// here would cost the customer the green screen, and so the drink.
+    func syncLive(_ cards: [LiveCard], unanswered: UUID? = nil) {
+        guard canSaveMemberships else { return }
         var seen = LiveCafes.lastSeen(in: defaults)
-        for card in cards {
+        let before = memberships
+        for card in cards where card.id != unanswered {
             let place = LiveCafes.register(card, in: defaults)
             if membership(for: place) == nil { join(place) }
             let last = seen[place.id] ?? 0
+            let added = card.stamps >= last ? card.stamps - last : card.stamps
             // Nothing new: a card moved to Memories stays there. A new stamp brings it back.
-            guard card.stamps != last else { continue }
-            prepareLive(card)
-            let added = card.stamps > last ? card.stamps - last : card.stamps
-            for _ in 0..<added { _ = try? enqueueStamp(to: place, id: UUID()) }
+            if added > 0 { prepareLive(card) }
+            guard let index = memberships.firstIndex(where: { $0.id == place.id }) else { continue }
+            var member = memberships[index]
+            member.pendingStamps = []
+            for _ in 0..<added { member.events.insert(VisitEvent(kind: .stamp, date: .now), at: 0) }
+            member.stamps = min(card.stamps, place.requiredPunches)
+            let open = member.coupons.indices.filter { member.coupons[$0].usedAt == nil }
+            if open.count < card.rewardsAvailable {
+                for _ in open.count..<card.rewardsAvailable {
+                    let event = VisitEvent(kind: .reward, date: .now, rewardTitle: place.rewardDescription, stampCost: place.requiredPunches)
+                    member.events.insert(event, at: 0)
+                    member.coupons.insert(Coupon(id: event.id), at: 0)
+                }
+            } else {
+                // Newest first, so the ones that waited longest are the ones that were used.
+                for coupon in open.suffix(open.count - max(0, card.rewardsAvailable)) { member.coupons[coupon].usedAt = .now }
+            }
+            memberships[index] = member
             seen[place.id] = card.stamps
         }
+        if memberships != before { save() }
         LiveCafes.setLastSeen(seen, in: defaults)
     }
 }

@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct TapView: View {
+    private struct UsedTicket: Identifiable { let id: UUID }
+
     @Environment(\.scenePhase) private var scenePhase
     @Environment(TapLinkInbox.self) private var links
     @Environment(HapticsService.self) private var haptics: HapticsService?
@@ -8,7 +10,9 @@ struct TapView: View {
     @Environment(CardRouter.self) private var router
     /// A tap waiting to open its cafe's card until the Wallet sheet closes.
     @State private var pendingLanding: LiveCard?
-    @State private var store = TapStore(mode: .configured)
+    @Environment(TapStore.self) private var store
+    /// A free drink whose scan was answered here, from the retry button: staff still need to see it.
+    @State private var usedTicket: UsedTicket?
     @State private var scanner = NFCTagScanner()
     @State private var wallet = TapWallet()
     @State private var username = ""
@@ -80,7 +84,7 @@ struct TapView: View {
                     await store.startPrototype()
                 }
                 #endif
-                loyalty.syncLive(store.cards)
+                loyalty.syncLive(store.cards, unanswered: store.pending?.cardId)
                 await openIncomingLink()
             }
             // A chip link that opened the app waits in the inbox until the screen is free to use it.
@@ -92,7 +96,7 @@ struct TapView: View {
                 if scenePhase == .active && !busy {
                     Task {
                         await store.refresh()
-                        loyalty.syncLive(store.cards)
+                        loyalty.syncLive(store.cards, unanswered: store.pending?.cardId)
                     }
                 }
             }
@@ -104,6 +108,9 @@ struct TapView: View {
                 }
             }) { item in
                 AddLoyaltyPassSheet(pass: item.pass) { wallet.finished() }
+            }
+            .sheet(item: $usedTicket) { ticket in
+                NavigationStack { CouponDetailView(couponID: ticket.id, inSheet: true) }
             }
             .confirmationDialog("Discard pending tap?", isPresented: $discardConfirmation) {
                 Button("Discard pending tap", role: .destructive) { store.discardPending() }
@@ -169,7 +176,14 @@ struct TapView: View {
                 Button("Retry pending tap") {
                     Task {
                         wallet.message = nil
+                        let reward = store.pending?.cardId != nil
                         if let card = await store.retry() {
+                            if reward {
+                                usedTicket = loyalty.recordUse(at: card, on: store.lastUse ?? .now).map(UsedTicket.init)
+                                loyalty.syncLive(store.cards, unanswered: store.pending?.cardId)
+                                await updateWallet(for: card, onlyIfInstalled: true)
+                                return
+                            }
                             await updateWallet(for: card, onlyIfInstalled: store.mode != .prototype)
                             landOnCard(card)
                         }
@@ -265,7 +279,7 @@ struct TapView: View {
     /// The person tapped a chip and iOS opened the app with its link: add the stamp, then update Wallet,
     /// exactly as after an in-app scan.
     private func openIncomingLink() async {
-        guard links.url != nil, !busy else { return }
+        guard links.url != nil, links.ticket == nil, !busy else { return }
         wallet.message = nil
         if let card = await store.submitIncoming(from: links) {
             await updateWallet(for: card, onlyIfInstalled: store.mode != .prototype)
@@ -286,7 +300,7 @@ struct TapView: View {
         router.open(place)
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(0.9))
-            loyalty.syncLive(store.cards)
+            loyalty.syncLive(store.cards, unanswered: store.pending?.cardId)
         }
     }
 
