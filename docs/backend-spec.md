@@ -140,7 +140,9 @@ to this contract, so the card designer preview is exactly what customers see.
     "coverKey": "businesses/<businessId>/cover/<uuid>.jpg",
     "coverURL": "https://example.invalid/signed-url",
     "allowsMotion": true,
-    "punch": "book"
+    "punch": "book",
+    "look": "cutOut",
+    "mood": "light"
   },
   "publishedAt": "2026-11-09T18:00:00Z"
 }
@@ -155,6 +157,9 @@ Rules (identical to the apps):
 - `punch` is the shape customers' stamps are drawn in: `bean`, `book`, `bread`, `cup`, `flower`, `paw`,
   `scissors`, `star`, `heart`, or `leaf` (`PunchShape`). It's optional, and responses leave it out for a bean. Only
   ever add shapes; an app draws one it doesn't know as a bean.
+- `look` is how the card's picture is drawn: `slopes`, `waves`, `cutOut`, `bigStamp`, `print`, `stripes`, `checks`, or
+  `bigName` (`CardLook`). `mood` is `dark`, `light`, or `bright` (`CardMood`). Both are optional: without a look the
+  card is drawn by its `artwork`, and responses leave the mood out for a dark card. Only ever add to these lists.
 - The light and dark ink/paper pairs must each meet a **4.5:1** contrast ratio
   (`MerchantTheme.validate()`). The server re-validates and rejects failures with `400`.
 - `coverKey` is the key of a cover this business uploaded (section 8.1), or `null` for the card's
