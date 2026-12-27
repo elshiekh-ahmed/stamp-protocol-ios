@@ -27,7 +27,8 @@ and easy to change.*
    (rules in identity-and-api.md). The iOS app keeps using bearer tokens.
 3. **Same site, so cookies just work.** In production the website and the API share a site (for
    example `joeyy.app` and `api.joeyy.app`), so the cookie is `SameSite=Lax; Secure`. The API
-   answers CORS only for origins in `WEB_ORIGINS`, with credentials. Locally the Vite dev server
+   answers CORS only for origins in `WEB_ORIGINS`, with credentials, on the routes the website calls
+   (the business pages' `/v1/auth` and `/v1/partner` included). Locally the Vite dev server
    proxies `/v1` to the API on port 8080, so the page and the API are one origin.
 4. **Stand tags.** A stand row has `tag_uid` (unique), `status` (`allocated`, `active`,
    `disabled`) and `last_counter`. Real stands send NTAG 424 DNA SUN messages (`picc`, `cmac`);
