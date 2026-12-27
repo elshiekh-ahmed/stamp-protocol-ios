@@ -2,7 +2,7 @@ import type { Punch } from '../api/types';
 import { svg } from './dom';
 
 // The ten stamp shapes a business can pick, on a 40 by 40 square. The same shapes as PunchShape.swift
-// in the iOS app and PunchShapes.cs in the API's Wallet cards: change them together.
+// in the iOS app and WalletCardArt.cs in the API's Wallet cards: change them together.
 
 interface Shape {
   /** Filled with the stamp's colour. */

@@ -170,9 +170,10 @@ export function lookFields(draft: Draft, onChange: () => void) {
     };
     root.setAttribute('style', themeStyle(theme));
     root.replaceChildren(
-      choices('Picture',
+      // A cover photo set in the partner app takes the picture's place.
+      ...(theme.coverURL ? [] : [choices('Picture',
         LOOKS.map((item) => ({ ...item, face: el('span', { class: 'look-face' }, item.value === 'bigName' ? el('b', {}, (draft.name || 'Name').split(' ')[0]) : null, cardArt(withLook(theme, item.value), 5, 8, true)) })),
-        (value) => value === lookOf(theme), (value) => redraw(withLook(draft.theme, value)), 'look'),
+        (value) => value === lookOf(theme), (value) => redraw(withLook(draft.theme, value)), 'look')]),
       choices('Colour',
         COLORS.map((item) => ({ value: item.theme, name: item.name, face: el('span', { class: 'swatch', style: `--swatch:${item.theme.lightPaper}` }) })),
         (value) => value.lightPaper === theme.lightPaper, (value) => redraw({ ...draft.theme, ...value }), 'color'),

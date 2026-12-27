@@ -60,7 +60,8 @@ passport theme read as plain and as a different product.
 
 **What changed, for owners**
 - The card designer offers 8 pictures, 6 colours, 10 stamps, 3 stamp areas and 4 letterings. The server already
-  stored these for the app, so nothing changed there.
+  stored these for the app, so nothing changed there. A card with a cover photo from the partner app has
+  no picture choice: the photo takes its place.
 - On a phone, the questions come before the preview, and a small card stays pinned while choosing the look.
 
 **Not changed yet:** the Apple Wallet pass still has the old look.
