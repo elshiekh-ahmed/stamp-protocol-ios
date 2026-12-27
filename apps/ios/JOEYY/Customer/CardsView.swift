@@ -241,7 +241,8 @@ struct CollectionSearchField: View {
             Image(systemName: "magnifyingglass").font(.system(size: 18))
                 .foregroundStyle(Color.muted)
                 .accessibilityHidden(true)
-            TextField(typeSize.isAccessibilitySize ? "Search" : prompt, text: $query)
+            TextField(prompt, text: $query,
+                      prompt: Text(typeSize.isAccessibilitySize ? "Search" : prompt).foregroundStyle(Color.muted))
                 .focused($focused)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
