@@ -152,8 +152,11 @@ struct RootView: View {
                         HomeView(tab: $tab)
                             .id(homeEntry)
                     }
-                    Tab("Search", systemImage: "magnifyingglass", value: .search) {
-                        SearchView()
+                    // Only once there are cafes to find.
+                    if !Place.discovery.isEmpty {
+                        Tab("Search", systemImage: "magnifyingglass", value: .search) {
+                            SearchView()
+                        }
                     }
                     Tab("Rewards", systemImage: "gift", value: .redeemed) {
                         RedeemedView()

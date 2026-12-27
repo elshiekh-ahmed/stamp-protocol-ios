@@ -75,6 +75,7 @@ Checked against published guidance on 2026-12-26. Each rule is something you can
   first: "Use your free espresso? This can't be undone." with "Mark as used" and "Not yet". Don't add confirmations
   to things that can be undone. ([NN/g: confirmations](https://www.nngroup.com/articles/confirmation-dialog/))
 - **Tabs are places, not actions,** five at most: Home, Search, Stamp, Rewards, You. Stamp is a real screen.
+- **No dead ends:** Search only shows when there are cafes to find (`Place.discovery`; try `-no-cafes`). Test wording is only in the dev app.
   ([Apple: tab bars](https://developer.apple.com/design/human-interface-guidelines/tab-bars))
 - **Page titles name the place** ("Rewards"), so they still work when there is nothing there. Counts go underneath.
 - **Always show how close the next reward is.** People visit more as they get near it.
