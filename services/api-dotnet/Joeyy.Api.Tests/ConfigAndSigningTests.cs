@@ -95,13 +95,13 @@ public sealed class ConfigAndSigningTests : IDisposable
         const string passJson = """
             {"formatVersion":1,"passTypeIdentifier":"pass.com.example.native","teamIdentifier":"TEAMTEST01",
              "serialNumber":"6a2e3d81-7b49-4f12-a0c3-819d62e00101","organizationName":"JOEYY",
-             "description":"Hardware Test Cafe stamp card","logoText":"Hardware Test Cafe","backgroundColor":"rgb(91,38,11)",
-             "foregroundColor":"rgb(255,255,255)","labelColor":"rgb(255,179,139)","footerBackgroundColor":"rgb(111,64,40)",
+             "description":"Hardware Test Cafe stamp card","backgroundColor":"rgb(91,38,11)",
+             "foregroundColor":"rgb(255,255,255)","labelColor":"rgb(255,179,139)","footerBackgroundColor":"rgb(91,38,11)",
              "suppressHeaderDarkening":true,"webServiceURL":"https://native.example.test/wallet",
              "authenticationToken":"fixture-token-0123456789",
              "posterGeneric":{"headerFields":[{"key":"poster-stamps","label":"STAMPS","value":"2 of 8"}],
                "primaryFields":[{"key":"poster-progress","label":"","value":"6 more to a free drink"}],
-               "footerFields":[{"key":"poster-rewards","label":"READY TO USE","value":"1 free drink"}],
+               "footerFields":[{"key":"poster-rewards","label":"READY TO USE","value":"1 free drink ready to use"}],
                "backFields":[{"key":"poster-terms","label":"Prototype","value":"Cafe Wallet Prototype test pass. Not redeemable for real purchases."}]},
              "storeCard":{"headerFields":[{"key":"stamps","label":"STAMPS","value":"2 of 8"}],
                "secondaryFields":[{"key":"rewards","label":"READY TO USE","value":"1 free drink"},
@@ -130,7 +130,7 @@ public sealed class ConfigAndSigningTests : IDisposable
         Assert.True(chain.Build(signer.Certificate!), "the signer chains to the WWDR certificate in the pass");
 
         foreach (var (name, width, height) in new[] { ("icon.png", 38, 38), ("icon@2x.png", 76, 76), ("icon@3x.png", 114, 114),
-            ("logo@3x.png", 150, 150), ("primaryLogo@3x.png", 90, 90), ("artwork@2x.png", 716, 896), ("artwork@3x.png", 1074, 1344),
+            ("logo@3x.png", 480, 150), ("primaryLogo@3x.png", 378, 90), ("artwork@2x.png", 716, 896), ("artwork@3x.png", 1074, 1344),
             ("strip.png", 375, 144), ("strip@2x.png", 750, 288), ("strip@3x.png", 1125, 432) })
         {
             var png = files[name];
@@ -158,6 +158,19 @@ public sealed class ConfigAndSigningTests : IDisposable
                     if (folder is not null) File.WriteAllBytes(Path.Combine(folder, $"{name}-{look}-{target}-{stamps}.png"), png);
                 }
             }
+        }
+    }
+
+    [Fact]
+    public void NamesTheFontCannotDrawFallBackToWalletsOwnText()
+    {
+        Assert.True(WalletCardArt.CanDrawName("Café 5 Stones & Co"));
+        Assert.False(WalletCardArt.CanDrawName("珈琲"));
+        Assert.False(WalletCardArt.CanDrawName(" "));
+        // Long, one-word and undrawable names must still give a picture.
+        foreach (var name in new[] { "X", "Internationalcoffeeroasters", "The Very Long Name Of A Neighbourhood Coffee Roasting Company", "珈琲" })
+        {
+            Assert.NotEmpty(WalletCardArt.Logo(GoldenCard with { CafeName = name }, 126, 30, 3));
         }
     }
 
