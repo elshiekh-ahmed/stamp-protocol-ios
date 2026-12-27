@@ -38,11 +38,11 @@ struct PaperCard: View {
 
     private var poster: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if theme.drawnLook != nil && !hasPhoto {
-                CardNameplate(name: place.name, detail: place.printedLocation, theme: theme, size: 29)
+            if theme.drawnLook != nil || hasPhoto {
+                CardNameplate(name: place.name, detail: place.printedLocation, theme: theme, size: 29, onPhoto: hasPhoto)
                     .padding(16)
                     .frame(maxWidth: .infinity, minHeight: 230, maxHeight: .infinity, alignment: .topLeading)
-                    .background { CafeArt(place: place, stamps: stamps, theme: themeOverride) }
+                    .background { CafeArt(place: place, stamps: stamps, theme: themeOverride, cover: coverOverride) }
             } else {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(place.name)
@@ -185,7 +185,10 @@ struct CafeArt: View {
 
     var body: some View {
         if let cover {
-            Color.clear.overlay { Image(uiImage: cover).resizable().scaledToFill() }.clipped().accessibilityHidden(true)
+            Color.clear.overlay { Image(uiImage: cover).resizable().scaledToFill() }.clipped()
+                // Clipping only hides the rest of the photo, which would still catch taps meant for buttons around it.
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
         } else if theme == nil, branding.coverURL(for: place) != nil {
             MerchantCover(place: place)
         } else {

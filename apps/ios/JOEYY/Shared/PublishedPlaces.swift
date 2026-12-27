@@ -9,8 +9,11 @@ struct PublishedPlace: Codable, Equatable, Sendable {
         let typeface, artwork: String
         let allowsMotion: Bool
         var punch, look, mood: String?
+        /// The uploaded photo. Its link runs out, so only the key is kept.
+        var coverKey: String?
 
-        init(_ theme: MerchantTheme) {
+        init(_ theme: MerchantTheme, coverKey: String? = nil) {
+            self.coverKey = coverKey
             func hex(_ color: UInt32) -> String { String(format: "#%06X", color) }
             lightPaper = hex(theme.lightPaper)
             lightInk = hex(theme.lightInk)
@@ -36,6 +39,7 @@ struct PublishedPlace: Codable, Equatable, Sendable {
             theme.punchShape = punch.flatMap(PunchShape.init(rawValue:)) ?? .bean
             theme.look = look.flatMap(CardLook.init(rawValue:))
             theme.cardMood = mood.flatMap(CardMood.init(rawValue:)) ?? .dark
+            if AppConfiguration.sharesPhotos { theme.coverURL = coverKey.flatMap(PublishedPhoto.url(for:)) }
             return (try? theme.validate()) == nil ? nil : theme
         }
     }
@@ -90,6 +94,33 @@ enum PublishedPlaces {
     }
 }
 
+/// A business's uploaded photo, known by its key. The key never changes meaning, so a downloaded photo is kept.
+enum PublishedPhoto {
+    private static let host = "photos.joeyy.invalid"
+    /// Where photos are fetched from. Set once at launch.
+    nonisolated(unsafe) static var api: (any BusinessAPI)?
+
+    /// Stands for the photo wherever the app keeps a cover's address. It isn't a real address: see `load`.
+    static func url(for key: String) -> URL? { URL(string: "https://\(host)/\(key)") }
+
+    static func key(from url: URL) -> String? { url.host() == host ? String(url.path().dropFirst()) : nil }
+
+    private static func file(for key: String) -> URL {
+        URL.cachesDirectory.appending(path: "PublishedPhotos/\(key.replacingOccurrences(of: "/", with: "_"))")
+    }
+
+    /// Nonisolated and async, so reading the file never holds up the screen.
+    static func load(_ key: String) async throws -> Data {
+        let file = file(for: key)
+        if let saved = try? Data(contentsOf: file) { return saved }
+        guard let api else { throw BrandingError.unavailable }
+        let photo = try ArtworkLoader.prepare(try await api.photo(key))
+        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? photo.write(to: file, options: .atomic)
+        return photo
+    }
+}
+
 /// The business as the owner's account has it on the server.
 struct OnlineBusiness: Codable, Equatable, Sendable {
     let id: UUID
@@ -103,6 +134,10 @@ protocol BusinessAPI: Sendable {
     func business(token: String) async throws -> OnlineBusiness?
     func saveBusiness(name: String, location: String, token: String) async throws -> OnlineBusiness
     func publish(_ program: PublishedPlace.Program, token: String) async throws
+    /// Uploads a card's photo and returns its key.
+    func uploadPhoto(_ jpeg: Data, token: String) async throws -> String
+    /// A published card's photo, by its key.
+    func photo(_ key: String) async throws -> Data
     /// Published places by name or client ID. Open to anyone.
     func places(matching query: String) async throws -> [PublishedPlace]
 }
@@ -136,6 +171,30 @@ struct HTTPBusinessAPI: BusinessAPI {
         }
     }
 
+    func uploadPhoto(_ jpeg: Data, token: String) async throws -> String {
+        struct Uploaded: Decodable { let key: String }
+        let uploaded: Uploaded = try decode(await send(
+            "POST", "v1/partner/images", token: token, query: [URLQueryItem(name: "kind", value: "cover")], body: jpeg, type: "image/jpeg"
+        ))
+        return uploaded.key
+    }
+
+    /// A key is "businesses/<id>/cover/<file>". The business's page has a fresh link to it.
+    func photo(_ key: String) async throws -> Data {
+        struct Page: Decodable {
+            struct Program: Decodable { let theme: Theme }
+            struct Theme: Decodable { let coverKey: String?, coverURL: URL? }
+            let program: Program
+        }
+        let parts = key.split(separator: "/")
+        guard parts.count == 4, let id = UUID(uuidString: String(parts[1])) else { throw BrandingError.unavailable }
+        let page: Page = try decode(await send("GET", "v1/places/\(id.uuidString.lowercased())"))
+        guard page.program.theme.coverKey == key, let link = page.program.theme.coverURL else { throw BrandingError.unavailable }
+        let (data, response) = try await session.data(from: link)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw BrandingError.unavailable }
+        return data
+    }
+
     func places(matching query: String) async throws -> [PublishedPlace] {
         struct Found: Decodable { let places: [PublishedPlace] }
         let found: Found = try decode(await send("GET", "v1/places", query: [URLQueryItem(name: "query", value: query)]))
@@ -147,7 +206,8 @@ struct HTTPBusinessAPI: BusinessAPI {
         catch { throw AuthError.server(code: "unreadable", message: "Something went wrong. Try again.") }
     }
 
-    private func send(_ method: String, _ path: String, token: String? = nil, query: [URLQueryItem] = [], body: Data? = nil) async throws -> Data {
+    private func send(_ method: String, _ path: String, token: String? = nil, query: [URLQueryItem] = [], body: Data? = nil,
+                      type: String = "application/json") async throws -> Data {
         struct ErrorBody: Decodable { let error, message: String }
         var url = baseURL.appending(path: path)
         if !query.isEmpty {
@@ -164,7 +224,7 @@ struct HTTPBusinessAPI: BusinessAPI {
         request.timeoutInterval = 20
         if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         if let body {
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.setValue(type, forHTTPHeaderField: "Content-Type")
             request.httpBody = body
         }
         let data: Data, response: URLResponse
@@ -187,6 +247,7 @@ struct HTTPBusinessAPI: BusinessAPI {
 actor UITestBusinessAPI: BusinessAPI {
     private var saved: OnlineBusiness?
     private var program: PublishedPlace.Program?
+    private var photos: [String: Data] = [:]
 
     func business(token: String) -> OnlineBusiness? { saved }
 
@@ -197,6 +258,17 @@ actor UITestBusinessAPI: BusinessAPI {
     }
 
     func publish(_ program: PublishedPlace.Program, token: String) { self.program = program }
+
+    func uploadPhoto(_ jpeg: Data, token: String) -> String {
+        let key = "businesses/\(saved?.id ?? UUID())/cover/\(UUID()).jpg"
+        photos[key] = jpeg
+        return key
+    }
+
+    func photo(_ key: String) throws -> Data {
+        guard let photo = photos[key] else { throw BrandingError.unavailable }
+        return photo
+    }
 
     func places(matching query: String) -> [PublishedPlace] {
         guard let saved, let program, saved.name.localizedCaseInsensitiveContains(query) else { return [] }

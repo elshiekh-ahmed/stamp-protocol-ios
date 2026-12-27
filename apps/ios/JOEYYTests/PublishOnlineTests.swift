@@ -25,9 +25,22 @@ final class PublishOnlineTests: XCTestCase {
         var saved: OnlineBusiness?
         var program: PublishedPlace.Program?
         var refuses = false
+        var photos: [String: Data] = [:]
+        var uploads = 0
 
         init(saved: OnlineBusiness? = nil) { self.saved = saved }
         func refuse(_ value: Bool) { refuses = value }
+        func forgetPhotos() { photos = [:] }
+        func uploadPhoto(_ jpeg: Data, token: String) -> String {
+            uploads += 1
+            let key = "businesses/\(saved!.id)/cover/\(UUID()).jpg"
+            photos[key] = jpeg
+            return key
+        }
+        func photo(_ key: String) throws -> Data {
+            guard let photo = photos[key] else { throw BrandingError.unavailable }
+            return photo
+        }
         func business(token: String) -> OnlineBusiness? { saved }
         func saveBusiness(name: String, location: String, token: String) -> OnlineBusiness {
             let business = OnlineBusiness(id: saved?.id ?? UUID(), name: name, location: location)
@@ -36,6 +49,7 @@ final class PublishOnlineTests: XCTestCase {
         }
         func publish(_ program: PublishedPlace.Program, token: String) throws {
             if refuses { throw AuthError.network }
+            if let key = program.theme.coverKey, photos[key] == nil { throw AuthError.server(code: "unknownImage", message: "") }
             self.program = program
         }
         func places(matching query: String) -> [PublishedPlace] {
@@ -140,6 +154,62 @@ final class PublishOnlineTests: XCTestCase {
         try again.claimReward(at: published(4).place)
         try again.addStamp(to: published(4).place)
         XCTAssertEqual(again.membership(for: published(4).place)?.currentStampDates.count, 1)
+    }
+
+    private func picture(_ size: CGSize) -> UIImage {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: size, format: format).image { context in
+            UIColor.red.setFill()
+            context.fill(CGRect(origin: .zero, size: size))
+        }
+    }
+
+    func testAPhotoReachesCustomersAndIsSentOnce() async throws {
+        let store = PartnerStore(fileURL: file), server = Server()
+        try store.saveBusiness(name: "Elm Street Books", location: "", logoPNG: nil)
+        var design = draft()
+        design.design.coverJPEG = picture(CGSize(width: 300, height: 200)).jpegData(compressionQuality: 0.9)
+        // Published before photos were sent.
+        try store.publish(design)
+        XCTAssertTrue(store.isPhotoBehindOnline)
+        await server.refuse(true)
+        try? await store.publishOnline(design, api: server, token: "t")
+        await server.refuse(false)
+        try await store.publishOnline(design, api: server, token: "t")
+        XCTAssertFalse(store.isBehindOnline)
+        let uploads = await server.uploads
+        XCTAssertEqual(uploads, 1, "Trying again doesn't upload it again")
+
+        let found = await server.places(matching: "elm")
+        let url = try XCTUnwrap(MerchantTheme.sample(for: found[0].place).coverURL)
+        PublishedPhoto.api = server
+        let shown = try await ArtworkLoader.shared.load(url)
+        XCTAssertEqual(UIImage(data: shown)?.size, CGSize(width: 300, height: 200))
+        // Kept on the phone, so it's there without a connection.
+        await server.forgetPhotos()
+        let kept = try await ArtworkLoader().load(url)
+        XCTAssertEqual(kept, shown)
+
+        // The server cleared the upload out, so it's sent again. Without a photo, none is shown.
+        design.requiredPunches = 5
+        try await store.publishOnline(design, api: server, token: "t")
+        design.design.coverJPEG = nil
+        try await store.publishOnline(design, api: server, token: "t")
+        let plain = await server.places(matching: "elm")
+        XCTAssertNil(MerchantTheme.sample(for: plain[0].place).coverURL)
+        XCTAssertFalse(store.isBehindOnline)
+    }
+
+    func testTheChosenPartOfAPhotoIsCutOut() throws {
+        let frame = CGSize(width: 300, height: 200), tall = CGSize(width: 600, height: 1200)
+        XCTAssertEqual(PhotoCropView.cropRect(image: tall, zoom: 1, offset: .zero, frame: frame), CGRect(x: 0, y: 400, width: 600, height: 400))
+        // Dragged down as far as it goes, the top shows, and never past the edge.
+        XCTAssertEqual(PhotoCropView.cropRect(image: tall, zoom: 1, offset: CGSize(width: 90, height: 9_000), frame: frame),
+                       CGRect(x: 0, y: 0, width: 600, height: 400))
+        XCTAssertEqual(PhotoCropView.cropRect(image: tall, zoom: 2, offset: .zero, frame: frame), CGRect(x: 150, y: 500, width: 300, height: 200))
+        let data = try XCTUnwrap(PhotoCropView.crop(picture(tall), zoom: 1, offset: .zero, frame: frame))
+        XCTAssertEqual(UIImage(data: data)?.size, CGSize(width: 600, height: 400))
     }
 
     func testTheSampleIsNeverSentAndNewerSettingsAreStillShown() throws {

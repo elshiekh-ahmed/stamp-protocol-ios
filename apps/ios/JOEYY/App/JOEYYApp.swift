@@ -99,6 +99,7 @@ struct JOEYYApp: App {
             try? keys.write(JSONEncoder().encode(account), for: AccountRole.partner.rawValue)
         }
         businessAPI = testing ? UITestBusinessAPI() : HTTPBusinessAPI(baseURL: AppConfiguration.apiBaseURL)
+        PublishedPhoto.api = businessAPI
         _accounts = State(initialValue: AccountStore(
             api: testing ? UITestAuthAPI(signedIn: signedIn) : HTTPAuthAPI(baseURL: AppConfiguration.apiBaseURL, signInBaseURL: AppConfiguration.signInBaseURL),
             store: testing ? keys : KeychainStore()

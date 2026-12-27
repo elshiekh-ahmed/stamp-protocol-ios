@@ -66,6 +66,7 @@
 		C52CBA06A5387469925D26CE /* SetupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC06010445D75DD42A5BEE35 /* SetupView.swift */; };
 		C712D73032E2F820782BF096 /* Design.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C274B3E2032A6673BFF2484 /* Design.swift */; };
 		C7F3C2C2721084AF9DE06B9E /* BusinessCardDesigner.swift in Sources */ = {isa = PBXBuildFile; fileRef = F51E67A18A35EA8A32A8454D /* BusinessCardDesigner.swift */; };
+		7A10C0DE00000000000000B3 /* PhotoCropView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A10C0DE00000000000000F3 /* PhotoCropView.swift */; };
 		CBF441B3BAD3ADF15B3E39AC /* UtilityButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BDFE789690983B8723CDCF9 /* UtilityButton.swift */; };
 		CFEE33ED2E0AF368C9E1990C /* HapticsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4BE8090860BBE9223CC03A0D /* HapticsTests.swift */; };
 		D3DFCD38FE45682AAB364E1B /* TapHTTPTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 084B74A2552279604022E708 /* TapHTTPTests.swift */; };
@@ -165,6 +166,7 @@
 		ED48D8124780F390BE325B79 /* BusinessProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BusinessProfileView.swift; sourceTree = "<group>"; };
 		F4FC632DE07E2DE93869CA1D /* BusinessRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BusinessRootView.swift; sourceTree = "<group>"; };
 		F51E67A18A35EA8A32A8454D /* BusinessCardDesigner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BusinessCardDesigner.swift; sourceTree = "<group>"; };
+		7A10C0DE00000000000000F3 /* PhotoCropView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoCropView.swift; sourceTree = "<group>"; };
 		F5D6A2B12CF58E779629BFC5 /* PartnerStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PartnerStore.swift; sourceTree = "<group>"; };
 		FA70B6DB36B916B4477C66DC /* TapStatusMessage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TapStatusMessage.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -258,6 +260,7 @@
 			isa = PBXGroup;
 			children = (
 				F51E67A18A35EA8A32A8454D /* BusinessCardDesigner.swift */,
+				7A10C0DE00000000000000F3 /* PhotoCropView.swift */,
 				59817FF27498568DE38FB088 /* BusinessDesign.swift */,
 				642A666CAC43517397D4A1DC /* BusinessModels.swift */,
 				C9A2AC76A1D1B5083A62908D /* BusinessOverviewView.swift */,
@@ -468,6 +471,7 @@
 				2DCB80BA9FFC6267F16909E7 /* AccountStore.swift in Sources */,
 				C42970F2BD5F150FD1C6964B /* BugReport.swift in Sources */,
 				C7F3C2C2721084AF9DE06B9E /* BusinessCardDesigner.swift in Sources */,
+				7A10C0DE00000000000000B3 /* PhotoCropView.swift in Sources */,
 				3FF869BF4F5FB03A9606F1B5 /* BusinessDesign.swift in Sources */,
 				4D0E08445FC15869A9695001 /* BusinessModels.swift in Sources */,
 				E7FFB559905BF7E3914C5EEA /* BusinessOverviewView.swift in Sources */,

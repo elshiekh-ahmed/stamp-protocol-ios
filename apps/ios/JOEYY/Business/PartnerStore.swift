@@ -1,9 +1,11 @@
+import CryptoKit
 import Foundation
 import Observation
 import UIKit
 
 /// Business-side data, stored on this device as JSON. The name, location and published card are also saved on the
-/// server, where customers find them. Activity, the logo and the cover photo are only here so far.
+/// server, where customers find them. In the dev app so is
+/// the photo. Activity and the logo are only here so far.
 @MainActor
 @Observable
 final class PartnerStore {
@@ -156,7 +158,15 @@ final class PartnerStore {
     }
 
     /// Customers can't find the business yet, or still see its old name or location.
-    var isBehindOnline: Bool {
+    var isBehindOnline: Bool { isPhotoBehindOnline || areDetailsBehindOnline }
+
+    /// The published card has a photo that was never sent.
+    var isPhotoBehindOnline: Bool {
+        guard AppConfiguration.sharesPhotos, let business, !isSample, let currentProgram else { return false }
+        return currentProgram.design.coverJPEG != nil && business.photoVersionID != currentProgram.id
+    }
+
+    private var areDetailsBehindOnline: Bool {
         guard let business, !isSample else { return false }
         return business.online?.name != business.name || business.online?.location != business.location
     }
@@ -173,17 +183,44 @@ final class PartnerStore {
             throw PartnerError.accountHasBusiness(existing.name)
         }
         let online = try await api.saveBusiness(name: business.name, location: business.location, token: token)
-        try await api.publish(PublishedPlace.Program(
-            requiredPunches: settings.requiredPunches, rewardDescription: settings.rewardDescription, theme: .init(settings.design.theme)
-        ), token: token)
+        func send(coverKey: String?) async throws {
+            try await api.publish(PublishedPlace.Program(
+                requiredPunches: settings.requiredPunches, rewardDescription: settings.rewardDescription,
+                theme: .init(settings.design.theme, coverKey: coverKey)
+            ), token: token)
+        }
+        if AppConfiguration.sharesPhotos, let photo = settings.design.coverJPEG {
+            let digest = Data(SHA256.hash(data: photo)), sent = business.uploadedPhoto
+            do {
+                if let sent, sent.digest == digest, sent.businessID == online.id { try await send(coverKey: sent.key) }
+                else { try await send(coverKey: upload(photo, digest: digest, for: online.id, api: api, token: token)) }
+            } catch AuthError.server(let code, _) where code == "unknownImage" {
+                // The server clears out photos that no card used for a while.
+                try await send(coverKey: upload(photo, digest: digest, for: online.id, api: api, token: token))
+            }
+        } else {
+            try await send(coverKey: nil)
+        }
         try setOnline(online)
-        if let currentProgram, settings.matches(currentProgram) { return nil }
-        return try publish(settings)
+        let version = currentProgram.map(settings.matches) == true ? nil : try publish(settings)
+        var next = state
+        next.business?.photoVersionID = currentProgram?.id
+        try persist(next)
+        return version
+    }
+
+    /// Remembered straight away, so trying again after a failed publish doesn't upload it twice.
+    private func upload(_ photo: Data, digest: Data, for businessID: UUID, api: any BusinessAPI, token: String) async throws -> String {
+        let key = try await api.uploadPhoto(photo, token: token)
+        var next = state
+        next.business?.uploadedPhoto = UploadedPhoto(businessID: businessID, digest: digest, key: key)
+        try persist(next)
+        return key
     }
 
     /// Sends a changed name or location to a business customers can already find.
     func updateOnline(api: any BusinessAPI, token: String) async throws {
-        guard let business, let known = business.online, isBehindOnline else { return }
+        guard let business, let known = business.online, areDetailsBehindOnline else { return }
         // Signed in to another account since: leave that account's business alone.
         guard try await api.business(token: token)?.id == known.id else { throw PartnerError.missingBusiness }
         try setOnline(await api.saveBusiness(name: business.name, location: business.location, token: token))

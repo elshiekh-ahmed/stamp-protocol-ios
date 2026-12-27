@@ -33,6 +33,10 @@ struct CardDesignerView: View {
     @State private var coverItem: PhotosPickerItem?
     @State private var loadingCover = false
     @State private var cover: UIImage?
+    /// The whole photo, kept while this screen is open so it can be moved again.
+    @State private var original: UIImage?
+    @State private var cropping: CropRequest?
+    @State private var pickingPhoto = false
     @State private var feedback: String?
     @State private var failure: String?
     @FocusState private var typing: Bool
@@ -132,11 +136,20 @@ struct CardDesignerView: View {
                 do {
                     guard let data = try await coverItem.loadTransferable(type: Data.self) else { return }
                     let prepared = try await Task.detached { try ArtworkLoader.prepare(data) }.value
-                    draft.design.coverJPEG = prepared
+                    guard let photo = UIImage(data: prepared) else { throw BrandingError.invalidImage }
+                    cropping = CropRequest(image: photo)
                 } catch is CancellationError {
                     // Choosing another photo replaces this one.
                 } catch {
                     failure = error.localizedDescription
+                }
+            }
+            .photosPicker(isPresented: $pickingPhoto, selection: $coverItem, matching: .images, photoLibrary: .shared())
+            .fullScreenCover(item: $cropping) { request in
+                PhotoCropView(image: request.image) { cropping = nil } onDone: { photo in
+                    original = request.image
+                    draft.design.coverJPEG = photo
+                    cropping = nil
                 }
             }
             .confirmationDialog("\(publishTitle)?", isPresented: $confirmingPublish, titleVisibility: .visible) {
@@ -238,6 +251,7 @@ struct CardDesignerView: View {
                 Text(validationMessage)
             } else if current != nil, !hasChanges, store.isBehindOnline {
                 Text(store.business?.online == nil ? "Only on this phone. Publish it so customers can find it."
+                    : store.isPhotoBehindOnline ? "Publish to show customers your photo."
                     : "Publish to show customers your new details.")
                     .accessibilityIdentifier("card.behind")
             } else if let current, !hasChanges {
@@ -421,7 +435,7 @@ struct CardDesignerView: View {
                 .accessibilityAddTraits(cover == nil && theme.cardLook == look ? .isSelected : [])
                 .accessibilityIdentifier("card.look.\(look.rawValue)")
             }
-            PhotosPicker(selection: $coverItem, matching: .images, photoLibrary: .shared()) {
+            photoButton {
                 ChoiceTile(title: "Photo", selected: cover != nil) {
                     ZStack {
                         Color.paper
@@ -435,9 +449,24 @@ struct CardDesignerView: View {
             }
             .buttonStyle(.plain)
             .disabled(loadingCover)
-            .accessibilityLabel(cover == nil ? "Use your own photo" : "Replace your photo")
+            .accessibilityLabel(cover == nil ? "Use your own photo" : "Your photo")
             .accessibilityAddTraits(cover != nil ? .isSelected : [])
             .accessibilityIdentifier("card.cover")
+        }
+    }
+
+    /// Opens the photo library, or once there is a photo, the choice to move or replace it.
+    @ViewBuilder private func photoButton(@ViewBuilder label: () -> some View) -> some View {
+        if cover == nil {
+            Button { pickingPhoto = true } label: { label() }
+        } else {
+            Menu {
+                Button("Move photo", systemImage: "crop") {
+                    if let photo = original ?? cover { cropping = CropRequest(image: photo) }
+                }
+                Button("Choose another", systemImage: "photo") { pickingPhoto = true }
+                Button("Remove photo", systemImage: "trash", role: .destructive) { draft.design.coverJPEG = nil }
+            } label: { label() }
         }
     }
 
@@ -506,6 +535,7 @@ struct CardDesignerView: View {
     }
 
     private func loadDraft() {
+        if current?.design.coverJPEG != draft.design.coverJPEG { original = nil }
         draft = current.map(ProgramDraft.init(version:)) ?? .starter
         hasLoaded = true
     }
@@ -542,9 +572,14 @@ struct CardDesignerView: View {
         loadDraft()
         var text = version.map { $0.version == 1 ? "Card published." : "Version \($0.version) published." } ?? "Card published."
         if online { text += " Customers can find it in Search." }
-        if online && hasPhoto { text += " Your photo only shows on this phone for now." }
+        if online && hasPhoto && !AppConfiguration.sharesPhotos { text += " Your photo only shows on this phone for now." }
         feedback = text
     }
+}
+
+private struct CropRequest: Identifiable {
+    let id = UUID()
+    let image: UIImage
 }
 
 /// Shrinks the card just enough to fit the room it has, so all of it is always in view.
@@ -573,7 +608,7 @@ private struct ChoiceTile<Picture: View>: View {
 
     var body: some View {
         VStack(spacing: 4) {
-            Color.clear.frame(height: height).overlay { picture }.clipShape(.rect(cornerRadius: 11))
+            Color.clear.frame(height: height).overlay { picture.allowsHitTesting(false) }.clipShape(.rect(cornerRadius: 11))
             Text(title)
                 .font(.system(.caption, design: .rounded).weight(.bold))
                 .foregroundStyle(Color.primary)

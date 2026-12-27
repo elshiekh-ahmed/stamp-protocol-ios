@@ -97,6 +97,9 @@ enum AppConfiguration {
     static let isDevBuild = false
     #endif
 
+    /// Customers see businesses' photos in the dev app only, until a bad photo can be reported and taken down.
+    static let sharesPhotos = isDevBuild
+
     /// The user default that overrides the API address, set with the launch argument
     /// `-apiBaseURL <url>` or the hidden "API server" field (long-press the App setup footer on You).
     /// Only the dev app reads it.

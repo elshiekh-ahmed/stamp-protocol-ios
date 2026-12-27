@@ -18,6 +18,16 @@ struct Business: Codable, Equatable, Sendable {
     var currentProgramVersionID: UUID?
     /// What customers can find, as last saved on the server. Nil until the first publish.
     var online: OnlineBusiness? = nil
+    /// The last photo uploaded, so publishing again doesn't send the same one twice.
+    var uploadedPhoto: UploadedPhoto? = nil
+    /// The version whose photo customers have.
+    var photoVersionID: UUID? = nil
+}
+
+struct UploadedPhoto: Codable, Equatable, Sendable {
+    let businessID: UUID
+    let digest: Data
+    let key: String
 }
 
 /// Contrast-safe light and dark card colors. Every preset passes MerchantTheme's 4.5:1 check.
@@ -68,7 +78,7 @@ extension MerchantTheme.Typeface {
 /// How the business's card looks to customers.
 struct CardDesign: Codable, Equatable, Sendable {
     /// Colors, typeface, card stock, and motion, exactly as the customer app renders them.
-    /// `coverURL` stays empty in this prototype; the cover photo is kept locally instead.
+    /// `coverURL` stays empty here; the photo itself is in `coverJPEG`.
     var theme: MerchantTheme
     /// Optional cover photo (JPEG, at most 1600 px), shown instead of the generated artwork.
     var coverJPEG: Data?
