@@ -35,6 +35,16 @@ final class TapFlowTests: XCTestCase {
         XCTAssertEqual(collection.label, originalCollection)
     }
 
+    func testChoosingTapScansByItselfAndOpensTheCardWithTheNewStamp() {
+        let app = launch(extra: ["-tap-sample"])
+        app.tabBars.buttons["Tap"].tap()
+        // No other press: the scanner opens, the stand answers and the card shows the stamp.
+        XCTAssertTrue(app.staticTexts["Sample Books"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.descendants(matching: .any)["4 of 8 stamps"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.tabBars.buttons["Home"].isSelected)
+        capture("Tap - card after an automatic scan", app: app)
+    }
+
     func testPolishedTapFormSupportsBothAppearances() throws {
         let app = launch()
         for mode in ["Light", "Dark"] {

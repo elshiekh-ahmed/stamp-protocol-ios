@@ -9,7 +9,7 @@ struct JOEYYApp: App {
     @State private var screens = ScreenTracker()
     @State private var tapLinks = TapLinkInbox()
     /// One for the whole app: Tap adds stamps with it and tickets use rewards, and both save the same unanswered scan.
-    @State private var taps = TapStore(mode: .configured)
+    @State private var taps: TapStore
     @State private var haptics: HapticsService
     @State private var router = CardRouter()
     @Environment(\.scenePhase) private var scenePhase
@@ -60,6 +60,11 @@ struct JOEYYApp: App {
             } catch { assertionFailure("Could not create test rewards: \(error.localizedDescription)") }
         }
         _store = State(initialValue: store)
+        #if JOEYY_DEV
+        _taps = State(initialValue: SampleTap.isOn ? SampleTap.store() : TapStore(mode: .configured))
+        #else
+        _taps = State(initialValue: TapStore(mode: .configured))
+        #endif
         _haptics = State(initialValue: HapticsService(defaults: defaults))
         let directory = URL.applicationSupportDirectory.appendingPathComponent(
             arguments.contains("-ui-testing") ? "TestBrandingPreviews" : "BrandingPreviews"
