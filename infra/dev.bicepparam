@@ -5,12 +5,7 @@ param envName = 'dev'
 param imageTag = readEnvironmentVariable('IMAGE_TAG')
 param registryName = readEnvironmentVariable('REGISTRY_NAME')
 param keyVaultName = readEnvironmentVariable('KEY_VAULT_NAME')
-param publicBaseURL = readEnvironmentVariable('PUBLIC_BASE_URL', '')
-// Set both once api-dev.thejoeyy.site is bound (infra/README.md, "Permanent addresses").
-param customDomainName = readEnvironmentVariable('CUSTOM_DOMAIN', '')
-param customDomainCertificateName = readEnvironmentVariable('CUSTOM_DOMAIN_CERTIFICATE', '')
-// The website this api serves (try.thejoeyy.site). Empty: website routes off.
-param webOrigin = readEnvironmentVariable('WEB_ORIGIN', '')
+// No address of its own yet and the website routes off, until infra/README.md, "Moving the test site to joeyy-api".
 
 // The api container runs the ASP.NET backend (services/api-dotnet/). To go back to Node, see infra/README.md.
 param apiImageName = 'joeyy-api-dotnet'
