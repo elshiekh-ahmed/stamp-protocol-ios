@@ -147,6 +147,8 @@ final class AccountTapStore {
     /// The last chip link that got no usable answer. Trying it again is safe, and the next tap replaces it.
     private(set) var unanswered: String?
     var message: String?
+    /// The message a failed load of the cards left, so the next load that works can take it away.
+    @ObservationIgnored private var loadError: String?
     @ObservationIgnored private let api: any AccountCardsAPI
     @ObservationIgnored private let accessToken: () async throws -> String
 
@@ -164,9 +166,12 @@ final class AccountTapStore {
         do {
             cards = try await api.cards(token: accessToken())
             cardLoadState = .loaded
+            if loadError != nil, message == loadError { message = nil }
+            loadError = nil
         } catch {
             if cards.isEmpty { cardLoadState = .failed }
             report(error)
+            loadError = message
         }
     }
 
@@ -211,6 +216,7 @@ final class AccountTapStore {
     }
 
     private func report(_ error: Error) {
+        loadError = nil
         switch error {
         case TapError.unauthorized, AuthError.signedOut: message = "You were signed out. Sign in again."
         case let error as TapError: message = error.errorDescription

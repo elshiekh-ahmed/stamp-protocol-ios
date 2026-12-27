@@ -551,5 +551,6 @@ Without it, the app uses the `JOEYY_API_BASE_URL` build setting in `project.yml`
 Debug and the hosted dev API (ASP.NET) for Release (`release.yml` overrides it with a repository variable when
 set). On a device, long-press the "Local demo…" note at the
 bottom of **You** to view or change the API server; it takes effect the next time the app opens.
-See [docs/setup/dev-database.md](../../docs/setup/dev-database.md).
+To run that API on your Mac (the ASP.NET one in `services/api-dotnet`, not the Node API), see
+[docs/setup/dev-database.md](../../docs/setup/dev-database.md).
 Automated checks do not replace a VoiceOver or physical-device review.

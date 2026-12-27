@@ -142,6 +142,30 @@ final class AccountCardsTests: XCTestCase {
         XCTAssertEqual(store.cards, [fake.card])
     }
 
+    func testALoadThatWorksTakesAwayTheLastLoadsErrorButNotATapsAnswer() async {
+        let unreachable = "Couldn't reach JOEYY. Check your connection and try again."
+        let fake = FakeAccountCardsAPI()
+        fake.failure = TapError.message(unreachable)
+        let store = AccountTapStore(api: fake) { "token-1" }
+        await store.refresh()
+        XCTAssertEqual(store.message, unreachable)
+
+        fake.failure = nil
+        await store.refresh()
+        XCTAssertNil(store.message)
+
+        // A tap's answer stays, also when it is a failure with the same words as the failed load before it.
+        _ = await store.submit(url: chipLink)
+        await store.refresh()
+        XCTAssertEqual(store.message, "Stamp added.")
+        fake.failure = TapError.message(unreachable)
+        await store.refresh()
+        _ = await store.submit(url: chipLink)
+        fake.failure = nil
+        await store.refresh()
+        XCTAssertEqual(store.message, unreachable)
+    }
+
     func testASignedOutAccountIsToldToSignIn() async {
         let fake = FakeAccountCardsAPI()
         let store = AccountTapStore(api: fake) { throw AuthError.signedOut }
