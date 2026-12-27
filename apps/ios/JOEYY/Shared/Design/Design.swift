@@ -1084,7 +1084,7 @@ struct PosterButton: ButtonStyle {
             .frame(maxWidth: .infinity, minHeight: 24)
             .background(fill, in: Capsule())
             .offset(y: pressed ? 5 : 0)
-            .background(lip, in: Capsule())
+            .background(lip, in: Capsule().offset(y: 5))
             .padding(.bottom, 5)
             .animation(Chunky.press, value: pressed)
             .sensoryFeedback(.impact(flexibility: .soft), trigger: pressed) { _, now in now && Haptic.on }
