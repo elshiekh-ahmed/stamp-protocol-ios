@@ -80,7 +80,6 @@ enum TapError: LocalizedError {
 @MainActor
 protocol TapAPI {
     func startPrototypeSession(token: String?) async throws -> TapSession
-    func authenticate(username: String, password: String, create: Bool) async throws -> TapSession
     func cards(token: String) async throws -> [LiveCard]
     func tap(_ request: TapRequest, token: String) async throws -> TapResponse
     func pass(cardID: UUID, token: String) async throws -> Data
@@ -105,13 +104,6 @@ final class HTTPTapAPI: TapAPI {
             throw TapError.message("Tap is not configured. Set a real HTTPS LOYALTY_API_BASE_URL in Config/Local.xcconfig and rebuild.")
         }
         return url
-    }
-
-    func authenticate(username: String, password: String, create: Bool) async throws -> TapSession {
-        struct Credentials: Encodable { let username: String; let password: String }
-        let body = try JSONEncoder().encode(Credentials(username: username, password: password))
-        let data = try await request(create ? "accounts" : "sessions", method: "POST", body: body)
-        return try JSONDecoder().decode(TapSession.self, from: data)
     }
 
     func startPrototypeSession(token: String?) async throws -> TapSession {
@@ -178,7 +170,6 @@ final class HTTPTapAPI: TapAPI {
             if path == "prototype/session" {
                 throw TapError.message("The saved prototype session could not be resumed. Your saved tap has not been discarded; contact the test organizer.")
             }
-            if token == nil { throw TapError.message("Sign-in failed. Check your username and password.") }
             throw TapError.unauthorized
         case 400, 409, 422, 503:
             struct Failure: Decodable { let error: String; let message: String? }

@@ -8,10 +8,10 @@ using Org.BouncyCastle.Crypto.Generators;
 
 namespace Joeyy.Api.Native;
 
-public sealed record NativeCard(Guid Id, Guid CafeId, string CafeName, int Stamps, int Target, int RewardsAvailable, string UpdatedAt, long Version)
+public sealed record NativeCard(Guid Id, Guid CafeId, string CafeName, int Stamps, int Target, int RewardsAvailable, string UpdatedAt, long Version, string Punch = PunchShapes.Bean)
 {
     /// <summary>The card as the app sees it: everything except the internal version.</summary>
-    public object Public() => new { id = Id, cafeId = CafeId, cafeName = CafeName, stamps = Stamps, target = Target, rewardsAvailable = RewardsAvailable, updatedAt = UpdatedAt };
+    public object Public() => new { id = Id, cafeId = CafeId, cafeName = CafeName, stamps = Stamps, target = Target, rewardsAvailable = RewardsAvailable, updatedAt = UpdatedAt, punch = Punch };
 }
 
 public sealed record NativeCustomer(Guid Id, string Username, string SessionHash, bool IsPrototype);
@@ -19,6 +19,8 @@ public sealed record NativeCustomer(Guid Id, string Username, string SessionHash
 public sealed record VerifiedTag(string Uid, int Counter);
 
 public sealed record AwardResult(Guid EventId, NativeCard Card, bool Duplicate, int Counter);
+
+public sealed record RedeemResult(Guid EventId, string RedeemedAt, bool Duplicate);
 
 public sealed record SessionResult(string Token, string Username, bool Prototype = false)
 {
@@ -173,12 +175,12 @@ public sealed partial class NativeStore(NpgsqlDataSource pool, bool prototypeMod
         Pool.With(connection, async db =>
             await db.QueryFirst(
                 """
-                SELECT c.id,c.cafe_id,f.name,c.stamps,f.target,c.rewards,c.updated_at,c.version
+                SELECT c.id,c.cafe_id,f.name,c.stamps,f.target,c.rewards,c.updated_at,c.version,COALESCE(f.punch,'bean')
                 FROM native_cards c JOIN native_cafes f ON f.id=c.cafe_id WHERE c.id=$1
                 AND ($2::uuid IS NULL OR c.customer_id=$2)
                 """,
                 reader => new NativeCard(reader.GetGuid(0), reader.GetGuid(1), reader.GetString(2), reader.GetInt32(3), reader.GetInt32(4),
-                    reader.GetInt32(5), reader.GetString(6), reader.GetInt64(7)),
+                    reader.GetInt32(5), reader.GetString(6), reader.GetInt64(7), reader.GetString(8)),
                 id, Database.NullableUuid(customerId))
             ?? throw new HttpError(404, "Card not found."));
 
@@ -191,14 +193,15 @@ public sealed partial class NativeStore(NpgsqlDataSource pool, bool prototypeMod
         return cards;
     }
 
-    public sealed record EventRow(Guid Id, Guid CardId, string Fingerprint, int Counter);
+    public sealed record EventRow(Guid Id, Guid CardId, string Fingerprint, int Counter, string? RedeemedAt);
 
     public Task<EventRow?> Previous(Guid customerId, Guid requestId, string url, NpgsqlConnection? connection = null) =>
         Pool.With(connection, async db =>
         {
             var row = await db.QueryFirst(
-                "SELECT id,card_id,fingerprint,counter FROM native_events WHERE customer_id=$1 AND request_id=$2",
-                reader => new EventRow(reader.GetGuid(0), reader.GetGuid(1), reader.GetString(2), reader.GetInt32(3)), customerId, requestId);
+                "SELECT id,card_id,fingerprint,counter,redeemed_at FROM native_events WHERE customer_id=$1 AND request_id=$2",
+                reader => new EventRow(reader.GetGuid(0), reader.GetGuid(1), reader.GetString(2), reader.GetInt32(3),
+                    reader.IsDBNull(4) ? null : reader.GetString(4)), customerId, requestId);
             if (row is not null && row.Fingerprint != Digest(url)) throw new HttpError(409, "This request ID was already used for a different tap.");
             return row;
         });
@@ -210,24 +213,16 @@ public sealed partial class NativeStore(NpgsqlDataSource pool, bool prototypeMod
             // including two different chips using the same request ID concurrently.
             await db.Execute("SELECT id FROM native_customers WHERE id=$1 FOR UPDATE", customerId);
             var previous = await Previous(customerId, requestId, url, db);
+            if (previous?.RedeemedAt is not null) throw new HttpError(409, "This request ID was already used for a different tap.");
             if (previous is not null) return new AwardResult(previous.Id, await Card(previous.CardId, customerId, db), true, previous.Counter);
-            if (verified is null) throw new HttpError(409, "Scan the physical chip again.");
-            if (!UidPattern().IsMatch(verified.Uid) || verified.Counter < 0 || verified.Counter > 0xffffff)
-            {
-                throw new HttpError(502, "Invalid verifier response.");
-            }
-            var tag = await db.QueryFirst(
-                "SELECT cafe_id,last_counter FROM native_tags WHERE uid=$1 FOR UPDATE",
-                reader => (CafeId: reader.GetGuid(0), LastCounter: reader.GetInt32(1)), verified.Uid);
-            if (tag == default) throw new HttpError(409, "This chip has not been linked to a cafe. Ask the operator to link it.");
-            if (verified.Counter <= tag.LastCounter) throw new HttpError(409, "This tap link was already used. Scan the physical chip again.");
+            var (tag, cafeId) = await FreshTag(db, verified);
             await db.Execute(
                 """
                 INSERT INTO native_cards(id,customer_id,cafe_id,stamps,updated_at) VALUES($1,$2,$3,0,$4)
                 ON CONFLICT(customer_id,cafe_id) DO NOTHING
-                """, Guid.NewGuid(), customerId, tag.CafeId, NowIso);
+                """, Guid.NewGuid(), customerId, cafeId, NowIso);
             var locked = await db.QueryFirst(
-                "SELECT id FROM native_cards WHERE customer_id=$1 AND cafe_id=$2 FOR UPDATE", reader => (Guid?)reader.GetGuid(0), customerId, tag.CafeId)
+                "SELECT id FROM native_cards WHERE customer_id=$1 AND cafe_id=$2 FOR UPDATE", reader => (Guid?)reader.GetGuid(0), customerId, cafeId)
                 ?? throw new InvalidOperationException("Missing native card");
             var card = await Card(locked, customerId, db);
             var stamps = card.Stamps >= card.Target ? 1 : card.Stamps + 1;
@@ -237,12 +232,75 @@ public sealed partial class NativeStore(NpgsqlDataSource pool, bool prototypeMod
                 INSERT INTO native_events(id,customer_id,request_id,fingerprint,card_id,uid,counter)
                 VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING seq,counter
                 """, reader => (Seq: reader.GetInt64(0), Counter: reader.GetInt32(1)),
-                id, customerId, requestId, Digest(url), card.Id, verified.Uid, verified.Counter);
+                id, customerId, requestId, Digest(url), card.Id, tag.Uid, tag.Counter);
             if (inserted == default) throw new InvalidOperationException("Missing native event");
-            await db.Execute("UPDATE native_tags SET last_counter=$1 WHERE uid=$2", verified.Counter, verified.Uid);
+            await db.Execute("UPDATE native_tags SET last_counter=$1 WHERE uid=$2", tag.Counter, tag.Uid);
             await db.Execute(
                 "UPDATE native_cards SET stamps=$1,rewards=$2,updated_at=$3,version=$4 WHERE id=$5",
                 stamps, card.RewardsAvailable + (stamps == card.Target ? 1 : 0), NowIso, inserted.Seq, card.Id);
             return new AwardResult(id, await Card(card.Id, customerId, db), false, inserted.Counter);
+        });
+
+    /// <summary>Checks a chip read is genuine, linked to a cafe and new. Locks the chip until the transaction ends.</summary>
+    private static async Task<(VerifiedTag Tag, Guid CafeId)> FreshTag(NpgsqlConnection db, VerifiedTag? verified)
+    {
+        if (verified is null) throw new HttpError(409, "Scan the physical chip again.");
+        if (!UidPattern().IsMatch(verified.Uid) || verified.Counter < 0 || verified.Counter > 0xffffff)
+        {
+            throw new HttpError(502, "Invalid verifier response.");
+        }
+        var tag = await db.QueryFirst(
+            "SELECT cafe_id,last_counter FROM native_tags WHERE uid=$1 FOR UPDATE",
+            reader => (CafeId: reader.GetGuid(0), LastCounter: reader.GetInt32(1)), verified.Uid);
+        if (tag == default) throw new HttpError(409, "This chip has not been linked to a cafe. Ask the operator to link it.");
+        if (verified.Counter <= tag.LastCounter) throw new HttpError(409, "This tap link was already used. Scan the physical chip again.");
+        return (verified, tag.CafeId);
+    }
+
+    /// <summary>
+    /// Uses one reward on this card, with a fresh scan of that cafe's stand. No stamp is added. Repeating the same
+    /// request returns the first answer, so a reply lost on the way never costs the customer the drink.
+    /// A refused scan changes nothing: not the reward, and not the chip's counter.
+    /// </summary>
+    public Task<RedeemResult> Redeem(Guid customerId, Guid requestId, Guid cardId, string url, VerifiedTag? verified) =>
+        Pool.Transaction(async db =>
+        {
+            // The same lock order as Award: customer, chip, card.
+            await db.Execute("SELECT id FROM native_customers WHERE id=$1 FOR UPDATE", customerId);
+            var previous = await Previous(customerId, requestId, url, db);
+            if (previous is not null)
+            {
+                return previous.RedeemedAt is { } usedAt && previous.CardId == cardId
+                    ? new RedeemResult(previous.Id, usedAt, true)
+                    : throw new HttpError(409, "This request ID was already used for a different tap.");
+            }
+            var (tag, cafeId) = await FreshTag(db, verified);
+            await db.Execute("SELECT id FROM native_cards WHERE id=$1 AND customer_id=$2 FOR UPDATE", cardId, customerId);
+            var card = await Card(cardId, customerId, db);
+            if (card.CafeId != cafeId)
+            {
+                var scanned = await db.QueryFirst("SELECT name FROM native_cafes WHERE id=$1", reader => reader.GetString(0), cafeId);
+                throw new HttpError(409, $"You scanned the stand at {scanned}. This reward is for {card.CafeName}.") { Code = "wrongCafe" };
+            }
+            if (card.RewardsAvailable < 1)
+            {
+                var last = await db.QueryFirst(
+                    "SELECT redeemed_at FROM native_events WHERE card_id=$1 AND redeemed_at IS NOT NULL ORDER BY seq DESC LIMIT 1", reader => reader.GetString(0), cardId);
+                throw new HttpError(409, "This reward was already used.") { Code = "alreadyUsed", UsedAt = last };
+            }
+            var id = Guid.NewGuid();
+            var now = NowIso;
+            var seq = await db.QueryFirst(
+                """
+                INSERT INTO native_events(id,customer_id,request_id,fingerprint,card_id,uid,counter,redeemed_at)
+                VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING seq
+                """, reader => (long?)reader.GetInt64(0), id, customerId, requestId, Digest(url), cardId, tag.Uid, tag.Counter, now)
+                ?? throw new InvalidOperationException("Missing native event");
+            await db.Execute("UPDATE native_tags SET last_counter=$1 WHERE uid=$2", tag.Counter, tag.Uid);
+            // A full card whose last reward is gone starts again empty, instead of still looking full.
+            var stamps = card.Stamps >= card.Target && card.RewardsAvailable == 1 ? 0 : card.Stamps;
+            await db.Execute(
+                "UPDATE native_cards SET stamps=$1,rewards=rewards-1,updated_at=$2,version=$3 WHERE id=$4", stamps, now, seq, cardId);
+            return new RedeemResult(id, now, false);
         });
 }

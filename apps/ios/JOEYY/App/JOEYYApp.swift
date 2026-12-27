@@ -43,7 +43,7 @@ struct JOEYYApp: App {
         let resetting = testing && arguments.contains("-reset-demo")
         let devFolder = URL.applicationSupportDirectory.appendingPathComponent(testing ? "TestDevTools" : "DevTools")
         // The ASP.NET dev server has the test businesses, and it's where the app signs in.
-        let devAPI: any DevCardAPI = testing ? InMemoryDevCardAPI() : HTTPDevCardAPI(baseURL: AppConfiguration.signInBaseURL)
+        let devAPI: any DevCardAPI = testing ? InMemoryDevCardAPI() : HTTPDevCardAPI(baseURL: AppConfiguration.apiBaseURL)
         let businessCards = !testing || arguments.contains("-dev-tools")
             ? BusinessCards(api: devAPI, directory: devFolder.appendingPathComponent("BusinessCards"), reset: resetting)
             : nil
@@ -113,7 +113,7 @@ struct JOEYYApp: App {
             UIView.setAnimationsEnabled(false)
         }
         _accounts = State(initialValue: AccountStore(
-            api: testing ? UITestAuthAPI() : HTTPAuthAPI(baseURL: AppConfiguration.signInBaseURL),
+            api: testing ? UITestAuthAPI() : HTTPAuthAPI(baseURL: AppConfiguration.apiBaseURL),
             store: testing ? MemorySecureStore() : KeychainStore()
         ))
     }
@@ -219,7 +219,9 @@ struct RootView: View {
                     }
                     .badge(store.redemptions.filter(\.isAvailable).count)
                     Tab("Tap", systemImage: "wave.3.right", value: .tap) {
-                        TapView()
+                        // The anonymous NFC prototype keeps its own screen and test cards; otherwise the Tap tab
+                        // shows the signed-in account's cards.
+                        if TapMode.configured == .prototype { TapView() } else { AccountTapView() }
                     }
                     Tab("You", systemImage: "person.crop.circle", value: .you) {
                         ProfileView(onSetup: { setupEntry = .replay })

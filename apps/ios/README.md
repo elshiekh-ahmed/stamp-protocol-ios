@@ -8,15 +8,21 @@ The rest of the monorepo (the web page and the shared API) is described in the
 
 ## Live NFC / personal Wallet (the Tap tab)
 
-The Tap tab talks to the **NFC/Wallet api** (`LoyaltyAPIBaseURL`, set from `LOYALTY_API_BASE_URL` in
-`Config/App.xcconfig` or the ignored `Config/Local.xcconfig`). That is a different service from the shared API
-that the rest of the app uses (`JOEYY_API_BASE_URL`): on Azure it is `joeyy-api`, served by the ASP.NET port in
-[`services/api-dotnet`](../../services/api-dotnet/README.md).
+The Tap tab has two modes, chosen by the `LOYALTY_PROTOTYPE_MODE` build setting:
 
-The **Tap** tab is a separate experience for real customer accounts,
-foreground NTAG 424 DNA reads, server-confirmed personal cards, and native Wallet
-installation/replacement. The original customer and business screens below
-remain local demos; they are not silently migrated or treated as real balances.
+- **`NO`: the JOEYY account** (`AccountTapView`). The person signs in with the app's normal sign-in, and the tab shows
+  that account's cards from the server (`/v1/customer/cards`, `/taps` and `/cards/{id}/pass` at `JOEYY_API_BASE_URL`,
+  served by [`services/api-dotnet`](../../services/api-dotnet/README.md) with the website routes on). These are the same
+  cards the website shows for the same account when both use one API and database, so a stamp earned in either place
+  appears in both. Neither dev nor prod is set up that way yet: see "Shared cards" in
+  [AGENTS.md](../../AGENTS.md). Until then the tab says the server doesn't have account cards switched on. Signed out, the tab
+  asks the person to sign in, and keeps a tapped chip link until they do.
+- **`YES`: the anonymous NFC prototype** (`TapView`). No account: each phone gets its own test card from the older
+  NFC/Wallet routes (`/api/v1/*` at `LOYALTY_API_BASE_URL`, set in `Config/App.xcconfig` or the ignored
+  `Config/Local.xcconfig`). These test cards are separate from account cards and are not carried over.
+
+Both add foreground NTAG 424 DNA reads and native Wallet installation. The original customer and business screens
+below remain local demos; they are not silently migrated or treated as real balances.
 
 See [native NFC + Wallet backend setup, device flow, and limitations](../../services/api/native-nfc.md). Local
 signing files and customer data are ignored, not committed. Real NFC and final
@@ -29,20 +35,18 @@ With the app installed, tapping a chip opens JOEYY and adds the stamp, with no n
 Universal Links: the app claims the chip domain (`LOYALTY_TAP_LINK_HOST` in `Config/App.xcconfig`, entitlement
 `applinks:`) and the domain's web server publishes `/.well-known/apple-app-site-association`. How it works, what the
 website must publish, and how to test on a phone: [docs/setup/tap-opens-app.md](../../docs/setup/tap-opens-app.md).
-Check the domain with `node Tools/check-tap-link.mjs https://YOUR-CHIP-DOMAIN`.
+Check the domain with `node Tools/check-tap-link.mjs https://YOUR-CHIP-DOMAIN` (add `--prod` for the prod app's domain).
 
 ### No-account NFC prototype
 
 Customer onboarding belongs to a separate workstream. For the NFC prototype, use
 `NATIVE_PROTOTYPE_MODE=1` on the enabled native backend and build the app with
-`LOYALTY_PROTOTYPE_MODE=YES`. The production-style account flow remains available
-with the app setting `NO`; prototype access is off by default on the server and
+`LOYALTY_PROTOTYPE_MODE=YES`. Prototype access is off by default on the server and
 is forbidden in production.
 
 The Tap screen offers **Start NFC prototype**, without a name, email or password.
 An anonymous per-install session only identifies this phone's test card; it does
-not verify a customer. Its Keychain entry is separate from the existing account
-and pending tap. Reopening/resuming keeps the same card and saved request.
+not verify a customer. Reopening/resuming keeps the same card and saved request.
 
 The chip generates encrypted data and an authentication code. The phone forwards
 the original read to the backend; the private SDM service decrypts and verifies it
@@ -184,15 +188,16 @@ The editable icon artwork is `Resources/AppIcon.svg`.
    TestFlight app and accept their invitations. External testers require the
    separate beta review/invitation flow.
 
-For a live Tap build, use the guarded archive command (run from `apps/ios`) instead of reusing an old
-temporary URL:
+For a no-account prototype build, use the guarded archive command (run from `apps/ios`) instead of reusing an old
+temporary URL. An account build (`LOYALTY_PROTOTYPE_MODE=NO`) never calls that server, so archive it in Xcode as
+above:
 
 ```sh
-node Tools/archive-live-tap.mjs https://YOUR-PERMANENT-API-HOST
+node Tools/archive-live-tap.mjs https://YOUR-PERMANENT-API-HOST --prototype
 ```
 
 It rejects disposable Cloudflare addresses, checks `/api/v1/healthz` for native
-NFC readiness (not just the partner database health), and pins that exact HTTPS
+NFC readiness and prototype mode (not just the partner database health), and pins that exact HTTPS
 origin into the signed archive, requiring the server's Wallet `PUBLIC_BASE_URL`
 to match. It does not create hosting, upload the build, or approve use of
 factory-key tags for valuable rewards. Configure HTTPS hosting separately, or
@@ -414,7 +419,7 @@ it, and why none of it can reach prod: [docs/environments.md](../../docs/environ
 | File | Does |
 | --- | --- |
 | `Dev/TestBusinesses.swift` | The businesses made here: one `PartnerStore` file each, sessions in the Keychain. Saves to the server first, then the phone |
-| `Dev/DevCardAPI.swift` | The server client, and the in-memory server tests use. It calls the **sign-in address**, since only the ASP.NET server has test businesses |
+| `Dev/DevCardAPI.swift` | The server client, and the in-memory server tests use. It calls the app's one backend address (`AppConfiguration.apiBaseURL`), which must be the ASP.NET server: only that has test businesses |
 | `Dev/BusinessCards.swift` | Customer side: searches the server and keeps a copy of each added card, its look and its cover, so it works offline |
 | `Shared/Design/Blocks/` | The bar and the status row, as reusable blocks |
 
@@ -422,7 +427,7 @@ A card with stamps keeps the rules it started with. One without stamps picks up 
 in search, or when the card is opened. The Norema Cafe sample, and any business set up before, stay on the phone.
 
 A Debug build looks for the server at `localhost:8080`. To use the hosted dev server instead, set the hidden **API
-server** field to its address, or launch with `-signInBaseURL <address>`.
+server** field to its address, or launch with `-apiBaseURL <address>`.
 
 ## Appearance and storage
 
@@ -566,12 +571,11 @@ exercise repeated-card browsing and independent reward use.
 `-business-sample` (with `-ui-testing -reset-demo`) loads the Norema business sample.
 `-dev-tools` (with `-ui-testing`) adds the DEV bar and test businesses, with an in-memory server. Without it UI
 tests see neither.
-`-apiBaseURL <url>` points the app (and sign-in, unless `-signInBaseURL <url>` is also set) at another API.
-Without overrides, the app uses the `JOEYY_API_BASE_URL` and `JOEYY_SIGN_IN_BASE_URL` build settings in
-`project.yml`: `http://localhost:8080` for Debug (where `JOEYY_SIGN_IN_BASE_URL` is empty and falls back to
-`JOEYY_API_BASE_URL`), and the hosted dev APIs for Release (Node for `JOEYY_API_BASE_URL`, ASP.NET for all of
-sign-in, including email codes, via `JOEYY_SIGN_IN_BASE_URL`; `release.yml` overrides them with repository
-variables when set). On a device, long-press the "Local demo…" note at the
+`-apiBaseURL <url>` points the app (sign-in and the account's cards) at another API.
+Without it, the app uses the `JOEYY_API_BASE_URL` build setting in `project.yml`: `http://localhost:8080` for
+Debug and the hosted dev API (ASP.NET) for Release (`release.yml` overrides it with a repository variable when
+set). On a device, long-press the "Local demo…" note at the
 bottom of **You** to view or change the API server; it takes effect the next time the app opens.
-See [docs/setup/dev-database.md](../../docs/setup/dev-database.md).
+To run that API on your Mac (the ASP.NET one in `services/api-dotnet`, not the Node API), see
+[docs/setup/dev-database.md](../../docs/setup/dev-database.md).
 Automated checks do not replace a VoiceOver or physical-device review.

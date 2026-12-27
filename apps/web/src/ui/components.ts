@@ -1,5 +1,5 @@
 import { ApiError, type CardState, type Identity, type Reward, type SignInProvider, type SignInResult, type StampApi, type WalletPlatform } from '../api';
-import { isDemo } from '../api';
+import { isDemo, isTestSite } from '../api';
 import { announce, busy, el, haptic, lowerFirst, prefersReducedMotion, svg } from './dom';
 import { project, rubberband, SMOOTH, Spring, THROWN, VelocityTracker } from './spring';
 import { logoMark } from './sections';
@@ -173,12 +173,23 @@ export function toast(message: string) {
 
 // ---------- Header ----------
 
+/** The JOEYY wordmark in a header, marked "Test" on the test site. */
+export function wordmark(href: string, sub: string, label: string, foil = false) {
+  return el(
+    'a',
+    { class: 'brand', href, 'aria-label': isTestSite ? `${label}, test site` : label },
+    logoMark(26, foil),
+    el('span', { translate: 'no' }, 'Joeyy', el('span', { class: 'brand-sub' }, sub)),
+    isTestSite ? el('span', { class: 'brand-test' }, 'Test') : null,
+  );
+}
+
 /** The sticky bar at the top: the wordmark, and who's signed in. Pages move with the tab bar. */
 export function header(options: { account?: Node | null } = {}) {
   return el(
     'header',
     { class: 'topbar' },
-    el('a', { class: 'brand', href: '/', 'aria-label': 'Joeyy home' }, logoMark(26, true), el('span', { translate: 'no' }, 'Joeyy', el('span', { class: 'brand-sub' }, ' passport'))),
+    wordmark('/', ' passport', 'Joeyy home', true),
     options.account ? el('div', { class: 'topbar-end' }, options.account) : null,
   );
 }

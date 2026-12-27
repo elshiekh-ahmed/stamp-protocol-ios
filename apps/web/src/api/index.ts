@@ -10,6 +10,9 @@ export * from './types';
  */
 export const isDemo = import.meta.env.VITE_MODE === 'demo';
 
+/** True on the test site (and against a local API): pages are marked "Test", as the test iPhone app is "JOEYY Dev". */
+export const isTestSite = import.meta.env.VITE_MODE === 'api';
+
 export async function createApi(): Promise<StampApi> {
   if (import.meta.env.VITE_MODE === 'demo') {
     const { DemoStampApi } = await import('./demo');
@@ -19,8 +22,8 @@ export async function createApi(): Promise<StampApi> {
 }
 
 /**
- * Where the API is: VITE_API_BASE in prod, or this origin in api mode, where the dev server passes
- * /v1 through to the local API (vite.config.ts).
+ * Where the API is: VITE_API_BASE on the test and prod sites, or this origin when testing against an API on
+ * this Mac, where the dev server passes /v1 through to it (vite.config.ts).
  */
 export function apiBase() {
   const base = import.meta.env.VITE_API_BASE ?? '';

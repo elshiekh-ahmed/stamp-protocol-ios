@@ -85,7 +85,7 @@ protocol DevCardAPI: Sendable {
     func image(at url: URL) async throws -> Data
 }
 
-/// Talks to the ASP.NET dev server, which is the app's sign-in address (`AppConfiguration.signInBaseURL`).
+/// Talks to the ASP.NET dev server, at the app's one backend address (`AppConfiguration.apiBaseURL`).
 /// The Node server has no test businesses.
 struct HTTPDevCardAPI: DevCardAPI {
     let baseURL: URL

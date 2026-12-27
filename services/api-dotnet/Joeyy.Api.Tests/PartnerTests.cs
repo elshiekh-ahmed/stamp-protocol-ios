@@ -84,8 +84,6 @@ public sealed class PartnerTests(PartnerFixture f) : IClassFixture<PartnerFixtur
             Assert.Equal(401, reply.Code);
             JsonAssert.Equal(new { error = "unauthorized", message = "Sign in again." }, reply.Json);
         }
-        // The website's origins get no CORS headers here.
-        Assert.Null((await App.Get("/v1/partner/business", App.PartnerToken("owner-auth"), new() { ["Origin"] = WebFixture.Origin })).Header("Access-Control-Allow-Origin"));
     }
 
     [Fact]
@@ -415,6 +413,45 @@ public sealed class PartnerTests(PartnerFixture f) : IClassFixture<PartnerFixtur
         var history = (await AsOwner("cover-owner", HttpMethod.Get, "/v1/partner/program/versions")).Json.GetProperty("versions");
         Assert.Equal([null, cover, null, null], history.EnumerateArray().Select(v => v.GetProperty("theme").GetProperty("coverKey").GetString()));
         Assert.NotNull(history[1].GetProperty("theme").GetProperty("coverURL").GetString());
+    }
+
+    [Fact]
+    public async Task APunchShapeIsPublishedWithTheCard()
+    {
+        await App.BusinessWithProgram("punch-owner");
+        Task<Reply> Publish(params (string, object?)[] theme) =>
+            AsOwner("punch-owner", HttpMethod.Post, "/v1/partner/program/versions", Owners.Program(9, "One paperback", Owners.Theme(theme)));
+        var plain = await Publish();
+        Assert.Equal(201, plain.Code);
+        Assert.False(plain.Json.GetProperty("theme").TryGetProperty("punch", out _));
+        // A bean is what a card without a shape already shows.
+        Assert.Equal("unchangedProgram", (await Publish(("punch", "bean"))).Error());
+
+        var book = await Publish(("punch", "book"));
+        Assert.Equal(201, book.Code);
+        Assert.Equal("book", book.Json.GetProperty("theme").GetProperty("punch").GetString());
+        Assert.Equal("book", (await AsOwner("punch-owner", HttpMethod.Get, "/v1/partner/program")).Json.GetProperty("theme").GetProperty("punch").GetString());
+        Assert.Equal("unchangedProgram", (await Publish(("punch", "book"))).Error());
+        Assert.Equal((400, "invalidTheme"), ((await Publish(("punch", "surfboard"))).Code, (await Publish(("punch", "surfboard"))).Error()));
+    }
+
+    [Fact]
+    public async Task ACardsLookAndMoodReachCustomersWhoSearchForIt()
+    {
+        var (businessId, _) = await App.BusinessWithProgram("look-owner");
+        Task<Reply> Publish(params (string, object?)[] theme) =>
+            AsOwner("look-owner", HttpMethod.Post, "/v1/partner/program/versions", Owners.Program(9, "One paperback", Owners.Theme(theme)));
+        Assert.Equal(201, (await Publish(("look", "cutOut"), ("mood", "light"), ("punch", "book"))).Code);
+        Assert.Equal("unchangedProgram", (await Publish(("look", "cutOut"), ("mood", "light"), ("punch", "book"))).Error());
+
+        var found = JsonDocument.Parse(await App.Client.GetStringAsync($"/v1/places?query={businessId}")).RootElement.GetProperty("places");
+        var theme = Assert.Single(found.EnumerateArray()).GetProperty("program").GetProperty("theme");
+        Assert.Equal(("cutOut", "light", "book"), (theme.GetProperty("look").GetString(), theme.GetProperty("mood").GetString(), theme.GetProperty("punch").GetString()));
+
+        // Dark is what a card without a mood already is, so it is left out.
+        var dark = await Publish(("look", "cutOut"), ("mood", "dark"), ("punch", "book"));
+        Assert.Equal(201, dark.Code);
+        Assert.False(dark.Json.GetProperty("theme").TryGetProperty("mood", out _));
     }
 
     [Fact]

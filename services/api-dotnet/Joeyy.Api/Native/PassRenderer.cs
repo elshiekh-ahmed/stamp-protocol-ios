@@ -1,3 +1,4 @@
+using Joeyy.Api.Infrastructure;
 using System.Text.Json;
 using Joeyy.Api.Passes;
 using SkiaSharp;
@@ -5,113 +6,89 @@ using SkiaSharp;
 namespace Joeyy.Api.Native;
 
 /// <summary>
-/// Builds the Apple Wallet .pkpass, matching renderPass in services/api/wallet.mjs. <see cref="PassPackage"/> signs it.
+/// Builds the Apple Wallet .pkpass in the cafe's colours, like its card in the app. One pass carries two looks:
+/// posterGeneric (iOS 27 and later) with our picture across the whole card, and storeCard for older iPhones, where the
+/// picture is a strip. Wallet picks. <see cref="WalletCardArt"/> draws the pictures and <see cref="PassPackage"/> signs.
+/// The Node reference (services/api/wallet.mjs) still draws the first, plain pass.
 /// </summary>
 public sealed class PassRenderer(NativeConfig config)
 {
-    private static readonly SKColor Background = new(0x19, 0x39, 0x4f);
-    private static readonly SKColor Ink = new(0xff, 0xf6, 0xdf);
-
-    /// <summary>The Docker image installs DejaVu; elsewhere the platform default font is used.</summary>
-    private static readonly Lazy<SKTypeface> Typeface = new(() =>
-    {
-        foreach (var path in new[] { "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf" })
-        {
-            if (File.Exists(path) && SKTypeface.FromFile(path) is { } typeface) return typeface;
-        }
-        return SKTypeface.Default;
-    });
-
     public Task<byte[]> Render(NativeCard card, string token) => Task.Run(() => Build(card, token));
 
     private byte[] Build(NativeCard card, string token)
     {
-        var files = new List<(string Name, byte[] Bytes)>
+        var files = new List<(string Name, byte[] Bytes)> { ("pass.json", PassJson(card, token)) };
+        foreach (var (suffix, scale) in new[] { ("", 1), ("@2x", 2), ("@3x", 3) })
         {
-            ("pass.json", PassJson(card, token)),
-            ("icon.png", Icon(29)), ("icon@2x.png", Icon(58)), ("icon@3x.png", Icon(87)),
-            ("strip.png", Strip(card, 375, 144)), ("strip@2x.png", Strip(card, 750, 288)), ("strip@3x.png", Strip(card, 1125, 432)),
-        };
+            files.Add(($"icon{suffix}.png", WalletCardArt.Icon(card, scale)));
+            files.Add(($"logo{suffix}.png", WalletCardArt.Logo(card, 160, 50, scale)));
+            files.Add(($"primaryLogo{suffix}.png", WalletCardArt.Logo(card, 126, 30, scale)));
+            files.Add(($"strip{suffix}.png", WalletCardArt.Strip(card, scale)));
+            // Every iPhone with iOS 27 is @2x or @3x.
+            if (scale > 1) files.Add(($"artwork{suffix}.png", WalletCardArt.Artwork(card, scale)));
+        }
         return PassPackage.Sign(files, new SigningIdentity(config.Signer, config.Wwdr));
     }
 
+    private sealed record Field(string Key, string Label, string Value, string? TextAlignment = null);
+
     private byte[] PassJson(NativeCard card, string token)
     {
-        using var buffer = new MemoryStream();
-        using (var json = new Utf8JsonWriter(buffer))
+        var look = WalletCardArt.Look.For(card.CafeId);
+        var left = Math.Max(0, card.Target - card.Stamps);
+        var count = $"{card.Stamps} of {card.Target}";
+        var ready = card.RewardsAvailable;
+        var prize = PunchShapes.IsDrink(card.Punch) ? "drink" : "reward";
+        var free = ready == 1 ? $"1 free {prize}" : $"{ready} free {prize}s";
+        var terms = "Cafe Wallet Prototype test pass. Not redeemable for real purchases.";
+        return JsonSerializer.SerializeToUtf8Bytes(new
         {
-            json.WriteStartObject();
-            json.WriteNumber("formatVersion", 1);
-            json.WriteString("passTypeIdentifier", config.PassType);
-            json.WriteString("teamIdentifier", config.TeamId);
-            json.WriteString("serialNumber", card.Id.ToString());
-            json.WriteString("organizationName", "Cafe Wallet Prototype");
-            json.WriteString("description", $"{card.CafeName} loyalty test");
-            json.WriteString("logoText", card.CafeName);
-            json.WriteString("backgroundColor", "rgb(25,57,79)");
-            json.WriteString("foregroundColor", "rgb(255,246,223)");
-            json.WriteString("labelColor", "rgb(255,246,223)");
-            json.WriteString("webServiceURL", config.BaseUrl + "/wallet");
-            json.WriteString("authenticationToken", token);
-            json.WriteStartArray("barcodes");
-            json.WriteStartObject();
-            json.WriteString("format", "PKBarcodeFormatQR");
-            json.WriteString("message", card.Id.ToString());
-            json.WriteString("messageEncoding", "iso-8859-1");
-            json.WriteEndObject();
-            json.WriteEndArray();
-            json.WriteStartObject("storeCard");
-            void Field(string group, string key, string label, Action<Utf8JsonWriter> value)
+            formatVersion = 1,
+            passTypeIdentifier = config.PassType,
+            teamIdentifier = config.TeamId,
+            serialNumber = card.Id,
+            organizationName = "JOEYY",
+            description = $"{card.CafeName} stamp card",
+            // The logo picture has the name; iOS 27 would cut this off ("Monorai…").
+            logoText = WalletCardArt.CanDrawName(card.CafeName) ? null : card.CafeName,
+            backgroundColor = Rgb(look.Deep),
+            foregroundColor = Rgb(SKColors.White),
+            labelColor = Rgb(look.Label),
+            footerBackgroundColor = Rgb(look.Deep),
+            // The top of the picture is already dark.
+            suppressHeaderDarkening = true,
+            webServiceURL = config.BaseUrl + "/wallet",
+            authenticationToken = token,
+            // No barcode: stamps come from the stand, nothing scans the pass, and it would cover the picture.
+            posterGeneric = new
             {
-                json.WriteStartArray(group);
-                json.WriteStartObject();
-                json.WriteString("key", key);
-                json.WriteString("label", label);
-                value(json);
-                json.WriteEndObject();
-                json.WriteEndArray();
-            }
-            void Empty(string group) { json.WriteStartArray(group); json.WriteEndArray(); }
-            Field("headerFields", "stamps", "STAMPS", writer => writer.WriteString("value", $"{card.Stamps} / {card.Target}"));
-            Empty("primaryFields");
-            Empty("secondaryFields");
-            Field("auxiliaryFields", "rewards", "REWARDS AVAILABLE", writer => writer.WriteNumber("value", card.RewardsAvailable));
-            Field("backFields", "terms", "Prototype", writer => writer.WriteString("value", "Cafe Wallet Prototype test pass. Not redeemable for real purchases."));
-            Empty("additionalInfoFields");
-            json.WriteEndObject();
-            json.WriteEndObject();
-        }
-        return buffer.ToArray();
+                headerFields = new[] { new Field("poster-stamps", "STAMPS", count) },
+                // Without a label, Wallet shows the first one as the title.
+                primaryFields = new[] { new Field("poster-progress", "", left == 0 ? $"Your free {prize} is ready" : $"{left} more to a free {prize}") },
+                footerFields = new[]
+                {
+                    // Wallet doesn't show this label, so the value has to make sense alone.
+                    new Field("poster-rewards", ready > 0 ? "READY TO USE" : "TO GET A STAMP", ready > 0 ? $"{free} ready to use" : "Scan the stand for a stamp"),
+                },
+                backFields = new[] { new Field("poster-terms", "Prototype", terms) },
+            },
+            storeCard = new
+            {
+                headerFields = new[] { new Field("stamps", "STAMPS", count) },
+                secondaryFields = new[]
+                {
+                    ready > 0 ? new Field("rewards", "READY TO USE", free) : new Field("rewards", "NEXT REWARD", $"Free {prize}"),
+                    new Field("left", "TO GO", $"{left}", "PKTextAlignmentRight"),
+                },
+                backFields = new[] { new Field("terms", "Prototype", terms) },
+            },
+        }, Json);
     }
 
-    private static byte[] Png(int width, int height, Action<SKCanvas> draw)
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
-        using var bitmap = new SKBitmap(width, height);
-        using (var canvas = new SKCanvas(bitmap)) draw(canvas);
-        using var image = SKImage.FromBitmap(bitmap);
-        using var data = image.Encode(SKEncodedImageFormat.Png, 100);
-        return data.ToArray();
-    }
+        DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
+    };
 
-    private static byte[] Icon(int size) => Png(size, size, canvas => canvas.Clear(Background));
-
-    /// <summary>The 400×144 stamp strip from renderPass, drawn at <paramref name="width"/>×<paramref name="height"/>.</summary>
-    internal static byte[] Strip(NativeCard card, int width, int height) => Png(width, height, canvas =>
-    {
-        canvas.Clear(Background);
-        var scale = Math.Min(width / 400f, height / 144f);
-        canvas.Translate((width - 400 * scale) / 2, (height - 144 * scale) / 2);
-        canvas.Scale(scale);
-        using var text = new SKPaint { Color = Ink, IsAntialias = true };
-        using var font = new SKFont(Typeface.Value, 13);
-        canvas.DrawText(card.CafeName, 12, 20, SKTextAlign.Left, font, text);
-        using var stroke = new SKPaint { Color = Ink, IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 2 };
-        using var fill = new SKPaint { Color = Ink, IsAntialias = true, Style = SKPaintStyle.Fill };
-        for (var index = 0; index < card.Target; index++)
-        {
-            float x = 25 + index % 6 * 63, y = 55 + index / 6 * 55;
-            if (index < card.Stamps) canvas.DrawCircle(x, y, 16, fill);
-            canvas.DrawCircle(x, y, 16, stroke);
-        }
-    });
+    private static string Rgb(SKColor color) => $"rgb({color.Red},{color.Green},{color.Blue})";
 }

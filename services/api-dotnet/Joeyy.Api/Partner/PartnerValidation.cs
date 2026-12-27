@@ -10,7 +10,11 @@ namespace Joeyy.Api.Partner;
 /// <summary>A business as PUT /business saves it. HasLogoKey is false when logoKey was left out, which keeps the logo.</summary>
 public sealed record BusinessInput(string Name, string Location, string TimeZone, bool HasLogoKey = false, string? LogoKey = null);
 
-public sealed record Theme(string LightPaper, string LightInk, string DarkPaper, string DarkInk, string Typeface, string Artwork, bool AllowsMotion);
+/// <summary>
+/// Punch is null for a bean, like every card published before businesses could choose. Look is null for a card drawn
+/// by its artwork alone, and Mood is null for a dark one.
+/// </summary>
+public sealed record Theme(string LightPaper, string LightInk, string DarkPaper, string DarkInk, string Typeface, string Artwork, bool AllowsMotion, string? Punch = null, string? Look = null, string? Mood = null);
 
 /// <summary>A card's rules and look. Two that are equal would look and behave identically (Node's sameProgram).</summary>
 public sealed record ProgramInput(int RequiredPunches, string RewardDescription, Theme Theme, string? CoverKey, int? MinMinutesBetweenStamps);
@@ -26,6 +30,9 @@ public static partial class PartnerValidation
     public const int RewardLimit = 60;
     private static readonly string[] Typefaces = ["standard", "rounded", "serif", "monospaced"];
     private static readonly string[] Artworks = ["rail", "cloud", "stone"];
+    /// <summary>The same lists as CardLook and CardMood in the app and validation.ts. Only ever add to them.</summary>
+    internal static readonly string[] Looks = ["slopes", "waves", "cutOut", "bigStamp", "print", "stripes", "checks", "bigName"];
+    internal static readonly string[] Moods = ["dark", "light", "bright"];
 
     /// <summary>
     /// Every IANA zone and alias, exact case: services/api/src/time-zones.txt, the Node API's list (how to refresh it
@@ -119,6 +126,15 @@ public static partial class PartnerValidation
         return (Math.Max(a, b) + 0.05) / (Math.Min(a, b) + 0.05);
     }
 
+    /// <summary>An optional setting that must be one of <paramref name="allowed"/>. Null when it's absent or null.</summary>
+    private static string? Choice(JsonElement theme, string name, string[] allowed)
+    {
+        var value = Get(theme, name);
+        if (IsNullOrAbsent(value)) return null;
+        return Text(value) is { } text && allowed.Contains(text) ? text
+            : throw ApiError.Invalid("invalidTheme", $"{name} must be one of {string.Join(", ", allowed)}.");
+    }
+
     public static Theme ParseTheme(JsonElement? theme)
     {
         if (theme is not { ValueKind: JsonValueKind.Object } value) throw InvalidTheme();
@@ -131,9 +147,21 @@ public static partial class PartnerValidation
         var artwork = Text(Get(value, "artwork"));
         if (artwork is null || !Artworks.Contains(artwork)) throw ApiError.Invalid("invalidTheme", $"artwork must be one of {string.Join(", ", Artworks)}.");
         if (Get(value, "allowsMotion") is not { ValueKind: JsonValueKind.True or JsonValueKind.False } motion) throw ApiError.Invalid("invalidTheme", "allowsMotion must be true or false.");
+        string? punch = null;
+        if (Get(value, "punch") is var chosen && !IsNullOrAbsent(chosen))
+        {
+            punch = Text(chosen);
+            if (punch is null || !PunchShapes.All.Contains(punch)) throw ApiError.Invalid("invalidTheme", $"punch must be one of {string.Join(", ", PunchShapes.All)}.");
+            // Saved as "no choice", so choosing the bean on an older card isn't a change to publish.
+            if (punch == PunchShapes.Bean) punch = null;
+        }
+        var look = Choice(value, "look", Looks);
+        var mood = Choice(value, "mood", Moods);
+        // Saved as "no choice", so choosing dark on an older card isn't a change to publish.
+        if (mood == "dark") mood = null;
         // Covers are uploaded through the API and served by short-lived URLs; clients can't set one.
         if (!IsNullOrAbsent(Get(value, "coverURL"))) throw ApiError.Invalid("invalidTheme", "coverURL is set by the server. Upload a cover image instead.");
-        return new Theme(lightPaper, lightInk, darkPaper, darkInk, typeface, artwork, motion.GetBoolean());
+        return new Theme(lightPaper, lightInk, darkPaper, darkInk, typeface, artwork, motion.GetBoolean(), punch, look, mood);
     }
 
     public static ProgramInput ParseProgram(JsonElement? body)

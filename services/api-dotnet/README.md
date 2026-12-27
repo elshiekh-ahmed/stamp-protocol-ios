@@ -9,7 +9,7 @@ don't notice which one is running.
 | Routes `/api/v1/*`, `/wallet/v1/*` | `src/native/routes.ts` | `Native/NativeEndpoints.cs` |
 | Customers, sessions, stamps | `src/native/store.ts` | `Native/NativeStore.cs` |
 | Wallet publishing, pushes, worker | `src/native/wallet.ts`, `index.ts` | `Native/NativeWallet.cs`, `NativeServices.cs` |
-| Pass drawing and signing | `wallet.mjs` (`renderPass`) | `Native/PassRenderer.cs`, `Passes/PassPackage.cs` |
+| Pass drawing and signing | `wallet.mjs` (`renderPass`, still the first plain look) | `Native/PassRenderer.cs`, `Native/WalletCardArt.cs` (the app's card look), `Passes/PassPackage.cs` |
 | Apple push (APNs) | `wallet.mjs` (`applePush`) | `Native/ApplePush.cs` |
 | Chip check via the verifier | `support.mjs` (`verifyTag`) | `Native/VerifierClient.cs` |
 | Settings | `src/native/config.ts` | `Native/NativeConfig.cs` (same variable names) |
@@ -40,8 +40,9 @@ repo reuses `services/api/.dev/signing-key.json` so dev tokens survive restarts 
 `/v1/partner/*` (an owner's token) and `/v1/places` (no sign-in) are always on, like in the Node API: same paths,
 answers, SQL and locks. They need migration `0007_web` (stands). Input is checked with the Node API's rules and
 messages, counted and trimmed the JavaScript way. Time zones are checked against the list both APIs
-share, every IANA name and alias (`services/api/src/time-zones.txt`). `/v1/places` gets the website's CORS
-headers, from `WEB_ORIGINS` when `WEB_ROUTES=1` (none otherwise, since the website then uses the other backend).
+share, every IANA name and alias (`services/api/src/time-zones.txt`). These and `/v1/auth/*` get the website's CORS
+headers (its business pages call them), from `WEB_ORIGINS` when `WEB_ROUTES=1` (none otherwise, since the website then
+uses the other backend).
 
 **Test businesses.** JOEYY Dev makes a business from just a name, with no sign-in (`Dev/TestBusinessEndpoints.cs`;
 [docs/backend-spec.md](../../docs/backend-spec.md) section 11.4). Its owner's subject starts with `test:`, and both APIs leave those
@@ -110,6 +111,22 @@ Also needs migration `0009_web_provider_sign_in` (the api refuses to start witho
 `SIGN_IN_METHODS` if that's set, and the website built with `VITE_SIGN_IN_PROVIDERS=apple`. The api checks the settings
 at startup. Data Protection keys live in the container: a restart or a second replica fails only sign-ins that were
 halfway through at Apple.
+
+
+### The iPhone app's cards (`Web/CustomerEndpoints.cs`)
+
+`/v1/customer` (a customer's token from `/v1/auth`) gives the app the same cards the website shows. It is not a second
+model: the routes run the website's own code on the website's tables, for the `customers` row whose `subject` is the
+token's. On with `WEB_ROUTES=1`, off (404) without it. Not in the Node API.
+
+| Route | Answer |
+| --- | --- |
+| `GET /v1/customer/cards` | `{ cards }`, each card as in `GET /v1/web/me/cards` |
+| `POST /v1/customer/taps` with `{ "url" }` | The chip's link, from a scan in the app or a tap that opened it. Reads `picc_data` (or `picc`), `cmac` and `enc` from the link, then answers exactly like `POST /v1/web/taps`. The same link again answers `replayed`, with `alreadyStamped` when the stamp is this account's |
+| `POST /v1/customer/cards/{cardId}/pass` | The signed `.pkpass`: the same pass the website gives for that card. `503 walletUnavailable` when `WALLET_*` isn't set |
+
+A token whose account has been deleted answers `401`. The app must sign in on this same backend (same token issuer),
+and this backend must be the one running the website's Wallet, as for `/v1/web`.
 
 ## Email sign-in codes (`SignIn/`)
 

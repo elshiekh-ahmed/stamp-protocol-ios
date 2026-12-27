@@ -3,13 +3,7 @@ import XCTest
 
 @MainActor
 final class TapStoreTests: XCTestCase {
-    func testCredentialsAndConfigurationValidation() throws {
-        XCTAssertTrue(TapStore.validCredentials(username: "test.cafe_1-2", password: "twelve-chars!"))
-        for username in ["ab", "contains space", "café", String(repeating: "a", count: 41), "abc\n"] {
-            XCTAssertFalse(TapStore.validCredentials(username: username, password: "twelve-chars!"))
-        }
-        XCTAssertFalse(TapStore.validCredentials(username: "customer", password: "short"))
-        XCTAssertFalse(TapStore.validCredentials(username: "customer", password: String(repeating: "a", count: 129)))
+    func testConfigurationValidation() throws {
         for value in ["https://example.invalid", "http://cafe.test", "https://user:pass@cafe.test", "https://cafe.test?q=x"] {
             XCTAssertThrowsError(try HTTPTapAPI.validateBaseURL(URL(string: value)))
         }
@@ -84,18 +78,6 @@ final class TapStoreTests: XCTestCase {
         XCTAssertEqual(storage.value?.pending, pending)
     }
 
-    func testSignInCanSucceedWhileInitialCardLoadFails() async {
-        let api = MockTapAPI()
-        let storage = MemoryTapStorage()
-        storage.value = nil
-        api.cardLoadFailure = true
-        let store = TapStore(api: api, storage: storage)
-        await store.authenticate(username: "customer", password: "twelve-chars!", create: false)
-        XCTAssertTrue(store.isSignedIn)
-        XCTAssertEqual(store.cardLoadState, .failed)
-        XCTAssertNotNil(store.message)
-    }
-
     func testCannotSendTapIfDurableReservationFails() async {
         let api = MockTapAPI()
         let storage = MemoryTapStorage()
@@ -157,23 +139,6 @@ final class TapStoreTests: XCTestCase {
         XCTAssertEqual(store.cards.first?.stamps, 4)
     }
 
-    func testExpiredSessionRetainsPendingTapThroughSameAccountLogin() async {
-        let api = MockTapAPI()
-        let storage = MemoryTapStorage()
-        let store = TapStore(api: api, storage: storage)
-        api.unauthorized = true
-        _ = await store.submit(url: "https://cafe.test/t")
-        let pending = store.pending
-        XCTAssertTrue(store.needsSignIn)
-        XCTAssertFalse(store.isSignedIn)
-        api.unauthorized = false
-        await store.authenticate(username: "customer", password: "twelve-chars!", create: false)
-        XCTAssertEqual(store.pending, pending)
-        XCTAssertTrue(store.isSignedIn)
-        _ = await store.retry()
-        XCTAssertEqual(api.requests.first, api.requests.last)
-    }
-
     func testLogoutClearsSecureSessionEvenIfServerUnavailable() async {
         let api = MockTapAPI()
         let storage = MemoryTapStorage()
@@ -187,20 +152,6 @@ final class TapStoreTests: XCTestCase {
         XCTAssertEqual(store.cardLoadState, .notLoaded)
         XCTAssertFalse(store.isSignedIn)
         XCTAssertTrue(store.message?.contains("could not confirm") == true)
-    }
-
-    func testNewAccountStartsEmptyAndRejectsUnsupportedTagURL() async {
-        let api = MockTapAPI()
-        api.existingCards = []
-        let storage = MemoryTapStorage()
-        storage.value = nil
-        let store = TapStore(api: api, storage: storage)
-        await store.authenticate(username: "customer", password: "twelve-chars!", create: true)
-        XCTAssertTrue(store.isSignedIn)
-        XCTAssertTrue(store.cards.isEmpty)
-        _ = await store.submit(url: "http://cafe.test/t")
-        XCTAssertNil(store.pending)
-        XCTAssertTrue(api.requests.isEmpty)
     }
 
     func testCardDecodesFractionalOrNonFractionalTimestampAsString() throws {
@@ -223,7 +174,6 @@ final class TapStoreTests: XCTestCase {
         XCTAssertTrue(store.isSignedIn)
         XCTAssertTrue(store.session?.isPrototype == true)
         XCTAssertEqual(api.prototypeTokens, [nil])
-        XCTAssertEqual(api.credentialRequests, 0)
         XCTAssertEqual(store.cards, [])
         XCTAssertNotEqual(KeychainTapSessionStorage().account, KeychainTapSessionStorage(mode: .prototype).account)
     }
@@ -249,7 +199,6 @@ final class TapStoreTests: XCTestCase {
         XCTAssertEqual(api.requests, [pending, pending])
         XCTAssertNil(restored.pending)
         XCTAssertEqual(restored.lastVerification, api.verification)
-        XCTAssertEqual(api.credentialRequests, 0)
         XCTAssertEqual(api.passRequests, 0)
     }
 
@@ -299,7 +248,6 @@ final class TapStoreTests: XCTestCase {
         XCTAssertEqual(store.pending, pending)
         let card = await store.retry()
         XCTAssertEqual(card, api.card)
-        XCTAssertEqual(api.credentialRequests, 0)
     }
 
     func testLegacyAccountSessionStillDecodesWithoutPrototypeFlag() throws {
@@ -332,7 +280,6 @@ final class TapStoreTests: XCTestCase {
         await store.startPrototype()
         for _ in 0..<15 { await store.refresh() }
         XCTAssertEqual(api.prototypeTokens, [nil])
-        XCTAssertEqual(api.credentialRequests, 0)
         XCTAssertTrue(store.isSignedIn)
         XCTAssertEqual(store.cards, [api.card])
     }
@@ -393,17 +340,12 @@ private final class MockTapAPI: TapAPI {
     var prototypeTokens: [String?] = []
     var prototypeResponse: TapSession?
     var verification: TapVerification?
-    var credentialRequests = 0
     var passRequests = 0
     var passFailure = false
 
     func startPrototypeSession(token: String?) async throws -> TapSession {
         prototypeTokens.append(token)
         return prototypeResponse ?? TapSession(token: token ?? "prototype-created", username: "nfc-fixture", prototype: true)
-    }
-    func authenticate(username: String, password: String, create: Bool) async throws -> TapSession {
-        credentialRequests += 1
-        return TapSession(token: "test-refreshed", username: username)
     }
     func cards(token: String) async throws -> [LiveCard] {
         if unauthorized { throw TapError.unauthorized }
@@ -555,7 +497,7 @@ final class TapLinkTests: XCTestCase {
         XCTAssertNil(inbox.url)
     }
 
-    func testALinkWaitsForSignInInAccountMode() async throws {
+    func testALinkWaitsWithoutASession() async throws {
         let api = MockTapAPI()
         let storage = MemoryTapStorage()
         storage.value = nil
@@ -564,15 +506,9 @@ final class TapLinkTests: XCTestCase {
         let link = try XCTUnwrap(URL(string: chipLink))
         _ = inbox.receive(link)
 
-        let result5 = await store.submitIncoming(from: inbox)
-        XCTAssertNil(result5)
+        let result = await store.submitIncoming(from: inbox)
+        XCTAssertNil(result)
         XCTAssertEqual(inbox.url, link)
         XCTAssertTrue(api.requests.isEmpty)
-        XCTAssertTrue(store.message?.contains("Sign in") == true)
-
-        await store.authenticate(username: "link.tester", password: "twelve-chars!", create: false)
-        let result6 = await store.submitIncoming(from: inbox)
-        XCTAssertEqual(result6, api.card)
-        XCTAssertEqual(api.requests.map(\.url), [chipLink])
     }
 }

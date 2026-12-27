@@ -23,6 +23,8 @@ iPhone app / Apple Wallet ──HTTPS──►  Container App "joeyy-api"
 | `infra/app.bicep` + `dev.bicepparam` / `prod.bicepparam` | The running app and each environment's settings | Anyone in `joeyy-devs`, or GitHub Actions |
 | `infra/deploy.sh` | Dev: builds the current commit in Azure and deploys it. Prod (`ENV_NAME=prod`): deploys the images dev built. Waits until healthy | Anyone in `joeyy-devs`, or GitHub Actions |
 | `.github/workflows/deploy-backend.yml` | Dev: deploys after the "API (.NET)" tests pass on `main`. Prod: on a `v*` tag, after approval | GitHub |
+| `infra/deploy-web.sh` + `.github/workflows/deploy-web.yml` | The website, test and prod (see [The website](#the-website)) | Anyone in `joeyy-devs`, or GitHub Actions |
+| `.github/workflows/infra.yml` | Compiles the templates on pull requests. Deploys nothing | GitHub |
 | `.github/workflows/migrate-database.yml` | Applies new migrations to dev or (after approval) prod | GitHub, run by hand |
 
 There are two environments: **dev** (`joeyy-dev-rg`, this page's examples) and **prod** (`joeyy-prod-rg`, see
@@ -107,11 +109,91 @@ To make that permanent, set `apiImageName = 'joeyy-api'` in `dev.bicepparam` and
   [ -n "$value" ] && az keyvault secret set --vault-name joeyy-dev-kv-q6nfbh -n sign-in-pepper --value="$value" -o none
   unset value
   ```
-- **Wallet passes remember the server address they were created with.** If the address changes later (for example, to a custom domain), set `PUBLIC_BASE_URL` and re-add the passes.
+- **Wallet passes remember the server address they were created with.** If the address changes later, follow "Permanent addresses" below and re-add the passes.
 - **Logs**: `az containerapp logs show -g joeyy-dev-rg -n joeyy-api --container api --tail 50`
 - **Cost**: one always-on, small app (0.75 vCPU) plus a Basic registry. The app stays on because the Wallet update worker must keep running. Key Vault and logs cost only a few cents at this scale. Prod adds about $35-80 a month (its own app, a B1ms PostgreSQL server, logs and storage).
 - **Rate limits** count the phone's address: `TRUST_PROXY=1` makes the api read the address Azure's front door adds
   to `X-Forwarded-For`.
+
+## The website
+
+`apps/web` runs as its own Container App: `joeyy-web-test` (try.thejoeyy.site) and, once created, `joeyy-prod-web`.
+`infra/deploy-web.sh` builds two images from one commit, `joeyy-web-test` and `joeyy-web-prod`, each with its own API
+address built in. Test deploys the first; prod only ever runs the second, and never builds. The workflow is
+`deploy-web.yml`, off until `WEB_DEPLOY_ENABLED` / `PROD_WEB_DEPLOY_ENABLED` are `true`. The overview is
+[docs/environments.md](../docs/environments.md#the-website).
+
+**Roll back** a website: `IMAGE_TAG=<older commit> REGISTRY_NAME=… infra/deploy-web.sh` for test, or
+Actions → Deploy website → `prod` with `imageTag`.
+The next website deploy puts the newest version back, so revert the bad commit too.
+
+A normal website deploy refuses to start until that site's API answers at its own address and accepts the site.
+
+### Moving the test site to joeyy-api
+
+The test build calls `https://api-dev.thejoeyy.site` (`joeyy-api`), so the test site and the JOEYY Dev app share cards.
+Until these are done, in this order, the live site keeps running its older image and the API copy next to it:
+
+1. Put `sun-meta-read-key` and `sun-file-read-key` in dev's Key Vault: the chips' factory key, 32 zeros each. Without
+   them every dev deploy fails after step 3.
+2. Bind `api-dev.thejoeyy.site` to `joeyy-api` ("Permanent addresses" below, steps 1 and 2).
+3. Merge a pull request that adds these lines to `dev.bicepparam`, then Actions → Deploy backend → `dev`. A backend
+   deploy between steps 2 and 3 removes the binding; if one happens, bind it again.
+   ```bicep
+   param publicBaseURL = 'https://api-dev.thejoeyy.site'
+   param customDomainName = 'api-dev.thejoeyy.site'
+   param customDomainCertificateName = '<name from az containerapp env certificate list>'
+   param webOrigin = 'https://try.thejoeyy.site'
+   ```
+   `webOrigin` turns on the website's routes and the app's `/v1/customer` routes.
+4. Set the repository variable `TESTFLIGHT_DEV_SERVICE_URL` to `https://api-dev.thejoeyy.site`. It must always equal
+   `publicBaseURL`: dev TestFlight builds stop when the api reports a different address.
+5. `REGISTRY_NAME=joeyydevacrq6nfbh infra/deploy-web.sh`.
+
+To go back, put the image from before the move back (`IMAGE_TAG=084becc6845c REGISTRY_NAME=joeyydevacrq6nfbh
+infra/deploy-web.sh`), then remove only the `webOrigin` line and deploy the backend again. Leave the address lines and
+`TESTFLIGHT_DEV_SERVICE_URL`: Wallet passes and app builds made since the move use that address. Keep the `api`
+container in `joeyy-web-test` until you no longer need this: the older image uses it.
+
+Once going back is no longer needed, remove that `api` container and drop schema `web_test`. Until then it still holds
+testers' old emails and visits, which deleting an account on the site no longer reaches.
+
+Unlike the old copy, `joeyy-api` runs live sign-in and only real chips (`TAG_MODE=sun`): made-up `?picc=<tag>.<number>`
+links don't stamp, and a new chip must be allocated to a cafe in the database before its owner can link it.
+
+### Turning the website on for the prod api
+
+The website's routes are off in `joeyy-prod-api` until the repository variable `PROD_WEB_ORIGIN` holds the prod website's
+address. Before setting it:
+
+1. Migrate the prod database (0007 to 0009).
+2. First settle whether all stands share one chip-key pair or each cafe gets its own: it isn't decided, and changing it
+   later means reprogramming every chip. The api reads one pair today. Then put the keys in prod's Key Vault as
+   `sun-meta-read-key` and `sun-file-read-key` (32 hex characters each). The deploy fails while they're missing. Never
+   copy test's keys to prod: they are the factory keys (all zeros), which anyone can forge stamps with, and the api
+   refuses to start with them.
+
+Website passes then use the same pass type and certificate as the prod app.
+
+### Creating the prod website (once)
+
+Needs an Owner of `joeyy-prod-rg`, and someone who can grant access to the registry in `joeyy-dev-rg`. The page gets an
+identity of its own that can only pull images, so it can't reach the database.
+
+```sh
+REGISTRY=joeyydevacrq6nfbh TAG=<12-character commit that is on the test site>
+az identity create -g joeyy-prod-rg -n joeyy-prod-web-identity
+ID=$(az identity show -g joeyy-prod-rg -n joeyy-prod-web-identity --query id -o tsv)
+az role assignment create --role AcrPull --assignee-principal-type ServicePrincipal \
+  --assignee-object-id "$(az identity show --ids "$ID" --query principalId -o tsv)" \
+  --scope "$(az acr show -n "$REGISTRY" --query id -o tsv)"
+az containerapp create -g joeyy-prod-rg -n joeyy-prod-web --environment joeyy-prod-env --container-name web \
+  --image "$REGISTRY.azurecr.io/joeyy-web-prod:$TAG" --user-assigned "$ID" \
+  --registry-server "$REGISTRY.azurecr.io" --registry-identity "$ID" \
+  --ingress external --target-port 80 --min-replicas 0 --max-replicas 1 --cpu 0.25 --memory 0.5Gi
+```
+
+Then bind its address as in "Permanent addresses" below. Website deploys only change the image, so they keep the domain.
 
 ## Production
 
@@ -166,6 +248,7 @@ For each app (`joeyy-api` in dev, `joeyy-prod-api` in prod):
 2. Bind it once with a free managed certificate:
    `az containerapp hostname add` then `az containerapp hostname bind --validation-method CNAME` (both with `-g`, `-n`,
    `--hostname`, and `--environment` for the bind).
-3. Tell the deploys about it, or the next Bicep deploy removes it: `PROD_CUSTOM_DOMAIN`, `PROD_CUSTOM_DOMAIN_CERTIFICATE`
-   (the certificate's name from `az containerapp env certificate list`) and `PROD_PUBLIC_BASE_URL`, or the `DEV_`
-   equivalents as repository variables. Existing dev Wallet passes must be added again once after dev moves.
+3. Tell the deploys about it, or the next Bicep deploy removes it. The certificate's name comes from
+   `az containerapp env certificate list`. Prod: the repository variables `PROD_CUSTOM_DOMAIN`,
+   `PROD_CUSTOM_DOMAIN_CERTIFICATE` and `PROD_PUBLIC_BASE_URL`. Dev: `customDomainName`, `customDomainCertificateName`
+   and `publicBaseURL` in `dev.bicepparam`. Existing dev Wallet passes must be added again once after dev moves.

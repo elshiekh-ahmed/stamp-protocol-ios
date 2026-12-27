@@ -15,6 +15,7 @@ public static partial class WebEndpoints
 {
     private const int BodyLimit = 64 * 1024;
     private const string Prefix = "/v1/web";
+    private static readonly string[] CorsPrefixes = [Prefix, "/v1/places", "/v1/auth", "/v1/partner"];
 
     [GeneratedRegex(@"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\z", RegexOptions.CultureInvariant)]
     private static partial Regex UuidPattern();
@@ -29,7 +30,7 @@ public static partial class WebEndpoints
         catch (InvalidOperationException) { return null; }
     }
 
-    private static string? Text(JsonElement body, string name) => body.TryGetProperty(name, out var value) ? Text(value) : null;
+    internal static string? Text(JsonElement body, string name) => body.TryGetProperty(name, out var value) ? Text(value) : null;
 
     private static async Task<JsonElement> ObjectBody(HttpRequest request)
     {
@@ -39,13 +40,14 @@ public static partial class WebEndpoints
     }
 
     /// <summary>
-    /// CORS (docs/web-connect.md, decision 3) for the routes the website calls, /v1/web and /v1/places: only the listed
-    /// origins, with credentials. Other origins get no CORS headers, so browsers refuse to show them the response.
+    /// CORS (docs/web-connect.md, decision 3) for the routes the website calls: only the listed origins, with credentials.
+    /// The diner's pages use /v1/web and /v1/places, the business pages /v1/auth and /v1/partner (with a bearer token).
+    /// Other origins get no CORS headers, so browsers refuse to show them the response.
     /// Preflights are answered here. With the website's routes off, no origin is listed.
     /// </summary>
     public static void UseWebCors(this WebApplication app, string[] origins) => app.Use(async (context, next) =>
     {
-        if (context.Request.Path.StartsWithSegments(Prefix, StringComparison.Ordinal) || context.Request.Path.StartsWithSegments("/v1/places", StringComparison.Ordinal))
+        if (CorsPrefixes.Any(prefix => context.Request.Path.StartsWithSegments(prefix, StringComparison.Ordinal)))
         {
             var headers = context.Response.Headers;
             headers.Vary = "Origin";
@@ -57,7 +59,7 @@ public static partial class WebEndpoints
                 if (HttpMethods.IsOptions(context.Request.Method))
                 {
                     headers.AccessControlAllowMethods = "GET, POST, PUT, DELETE";
-                    headers.AccessControlAllowHeaders = "content-type";
+                    headers.AccessControlAllowHeaders = "authorization, content-type";
                     headers.AccessControlMaxAge = "600";
                     context.Response.StatusCode = 204;
                     return;

@@ -1,8 +1,9 @@
 # Run the API and a database on your Mac
 
-This gets the shared API ([`services/api`](../../services/api/README.md)) and a Postgres database
-running on your own Mac, so you can work on the app's account mode without Azure access. Everything
-stays on your machine.
+This gets the API the app talks to ([`services/api-dotnet`](../../services/api-dotnet/README.md), ASP.NET)
+and a Postgres database running on your own Mac, so you can work on the app's account mode without
+Azure access. Everything stays on your machine. The Node API ([`services/api`](../../services/api/README.md))
+is used here only for its tools: it creates the tables and the test tokens.
 
 When you're done you'll have:
 
@@ -16,12 +17,14 @@ in the API README.
 ## How the pieces fit
 
 ```
-JOEYY app (simulator)  ──HTTP──▶  API (Node.js)          ──▶  Postgres
-  apps/ios/                         services/api/              tables from services/api/db/migrations
+JOEYY app (simulator)  ──HTTP──▶  API (ASP.NET)          ──▶  Postgres
+  apps/ios/                         services/api-dotnet/       tables from services/api/db/migrations
 ```
 
-- **The API** is a small Node.js server in `services/api/`. The app never talks to the database
-  directly; it calls the API's routes, and the API checks who's asking.
+- **The API** is the ASP.NET server in `services/api-dotnet/`. The app never talks to the database
+  directly; it calls the API's routes, and the API checks who's asking. The Node API in
+  `services/api/` has the same sign-in and business routes but not the Tap tab's cards
+  (`/v1/customer`), so the app does not use it.
 - **Your database** is built by the same migration files as the Azure one, so the tables match.
   It starts empty: there is no sample data in the API.
 - **Images** go to Azure Blob Storage on the dev server. Locally, `IMAGE_STORE=local` keeps them in
@@ -32,9 +35,9 @@ JOEYY app (simulator)  ──HTTP──▶  API (Node.js)          ──▶  Po
 
 The full rules are in [docs/backend-spec.md](../backend-spec.md).
 
-## 1. Install Node and Postgres
+## 1. Install Node, .NET and Postgres
 
-You need Node 22.18 or later and Postgres 17.
+You need Node 22.18 or later, Postgres 17 and the [.NET 10 SDK](https://dotnet.microsoft.com/download).
 
 ```sh
 brew install node postgresql@17
@@ -44,16 +47,17 @@ brew services start postgresql@17
 createdb joeyy
 ```
 
-Check that both are installed:
+Check that they are installed:
 
 ```sh
 node -v            # v22.18 or later
+dotnet --version   # 10.x
 psql joeyy -c "select version();"
 ```
 
 [Postgres.app](https://postgresapp.com) works too; create a database named `joeyy` in it.
 
-## 2. Configure the API
+## 2. Configure the Node tools
 
 Create `services/api/.env`. Git ignores this file, so it never gets committed.
 
@@ -84,17 +88,28 @@ You should see one `applied …` line per file in `db/migrations`.
 
 ## 4. Start the API
 
+The ASP.NET API doesn't read `.env`, so its settings go on the command line. `WEB_ROUTES=1` switches on
+the Tap tab's cards.
+
 ```sh
-npm run dev
+cd ../api-dotnet
+PGHOST=localhost PGDATABASE=joeyy PGUSER=$(whoami) PGPASSWORD=local PGSSLMODE=disable \
+  AUTH_MODE=dev IMAGE_STORE=local IMAGE_DIRECTORY=../api/.dev/images WEB_ROUTES=1 \
+  dotnet run --project Joeyy.Api
 ```
 
 Leave it running. In another terminal, check it's working:
 
 ```sh
-curl localhost:8080/healthz      # {"status":"ok"}
+curl localhost:8080/healthz      # {"status":"ok", …}
 ```
 
+Don't start the Node API (`npm run dev`) for the app: it uses the same port, and with it the Tap tab
+says the server doesn't have account cards switched on.
+
 ## 5. Get a test token and create a business
+
+In `services/api`:
 
 ```sh
 npm run -s token -- partner my-test-owner
@@ -200,6 +215,7 @@ end in the business's time zone, then send them in UTC.
 | `connection refused` on port 5432 | Postgres isn't running: `brew services start postgresql@17` |
 | An error mentioning Azure, Entra or `DefaultAzureCredential` | `PGPASSWORD` is missing from `services/api/.env` |
 | `role "…" does not exist` | `PGUSER` must be your Mac username (`whoami`) |
+| The Tap tab says "This server doesn't have account cards switched on yet." | The app reached the Node API, or the ASP.NET API was started without `WEB_ROUTES=1`. Start it as in step 4 |
 | `401 unauthorized` | The token expired (12 hours) or has a typo. Run step 5 again |
 | `404 businessNotFound` | The owner has no business yet. Create one with `PUT /v1/partner/business` (step 5) |
 | An error mentioning `AZURE_STORAGE_ACCOUNT` | `IMAGE_STORE=local` is missing from `services/api/.env` |
