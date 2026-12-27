@@ -9,7 +9,7 @@ don't notice which one is running.
 | Routes `/api/v1/*`, `/wallet/v1/*` | `src/native/routes.ts` | `Native/NativeEndpoints.cs` |
 | Customers, sessions, stamps | `src/native/store.ts` | `Native/NativeStore.cs` |
 | Wallet publishing, pushes, worker | `src/native/wallet.ts`, `index.ts` | `Native/NativeWallet.cs`, `NativeServices.cs` |
-| Pass drawing and signing | `wallet.mjs` (`renderPass`) | `Native/PassRenderer.cs`, `Passes/PassPackage.cs` |
+| Pass drawing and signing | `wallet.mjs` (`renderPass`, still the first plain look) | `Native/PassRenderer.cs`, `Native/WalletCardArt.cs` (the app's card look), `Passes/PassPackage.cs` |
 | Apple push (APNs) | `wallet.mjs` (`applePush`) | `Native/ApplePush.cs` |
 | Chip check via the verifier | `support.mjs` (`verifyTag`) | `Native/VerifierClient.cs` |
 | Settings | `src/native/config.ts` | `Native/NativeConfig.cs` (same variable names) |
