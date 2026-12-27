@@ -118,7 +118,8 @@ export async function redeemScreen(api: StampApi, intentId: string) {
     el(
       'main',
       { class: 'page page-redeem' },
-      header(),
+      // Two minutes to use it: Cancel is the way out, not a stray link.
+      header({ bare: true }),
       el(
         'section',
         { class: 'hero' },
