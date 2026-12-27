@@ -10,7 +10,8 @@ namespace Joeyy.Api.Partner;
 /// <summary>A business as PUT /business saves it. HasLogoKey is false when logoKey was left out, which keeps the logo.</summary>
 public sealed record BusinessInput(string Name, string Location, string TimeZone, bool HasLogoKey = false, string? LogoKey = null);
 
-public sealed record Theme(string LightPaper, string LightInk, string DarkPaper, string DarkInk, string Typeface, string Artwork, bool AllowsMotion);
+/// <summary>Punch is null for a bean, like every card published before businesses could choose.</summary>
+public sealed record Theme(string LightPaper, string LightInk, string DarkPaper, string DarkInk, string Typeface, string Artwork, bool AllowsMotion, string? Punch = null);
 
 /// <summary>A card's rules and look. Two that are equal would look and behave identically (Node's sameProgram).</summary>
 public sealed record ProgramInput(int RequiredPunches, string RewardDescription, Theme Theme, string? CoverKey, int? MinMinutesBetweenStamps);
@@ -131,9 +132,17 @@ public static partial class PartnerValidation
         var artwork = Text(Get(value, "artwork"));
         if (artwork is null || !Artworks.Contains(artwork)) throw ApiError.Invalid("invalidTheme", $"artwork must be one of {string.Join(", ", Artworks)}.");
         if (Get(value, "allowsMotion") is not { ValueKind: JsonValueKind.True or JsonValueKind.False } motion) throw ApiError.Invalid("invalidTheme", "allowsMotion must be true or false.");
+        string? punch = null;
+        if (Get(value, "punch") is var chosen && !IsNullOrAbsent(chosen))
+        {
+            punch = Text(chosen);
+            if (punch is null || !PunchShapes.All.Contains(punch)) throw ApiError.Invalid("invalidTheme", $"punch must be one of {string.Join(", ", PunchShapes.All)}.");
+            // Saved as "no choice", so choosing the bean on an older card isn't a change to publish.
+            if (punch == PunchShapes.Bean) punch = null;
+        }
         // Covers are uploaded through the API and served by short-lived URLs; clients can't set one.
         if (!IsNullOrAbsent(Get(value, "coverURL"))) throw ApiError.Invalid("invalidTheme", "coverURL is set by the server. Upload a cover image instead.");
-        return new Theme(lightPaper, lightInk, darkPaper, darkInk, typeface, artwork, motion.GetBoolean());
+        return new Theme(lightPaper, lightInk, darkPaper, darkInk, typeface, artwork, motion.GetBoolean(), punch);
     }
 
     public static ProgramInput ParseProgram(JsonElement? body)

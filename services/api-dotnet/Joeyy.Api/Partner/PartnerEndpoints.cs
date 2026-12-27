@@ -4,6 +4,7 @@ using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Joeyy.Api.Auth;
 using Joeyy.Api.Images;
@@ -37,8 +38,11 @@ public sealed record VersionRow(Guid Id, int Version, int RequiredPunches, strin
         return new ProgramInput(RequiredPunches, RewardDescription, theme, CoverKey, MinMinutesBetweenStamps);
     }
 
-    /// <summary>A theme's JSON, as the Node API writes it: camelCase names.</summary>
-    internal static readonly JsonSerializerOptions ThemeOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+    /// <summary>A theme's JSON, as the Node API writes it: camelCase names, and no punch for a bean.</summary>
+    internal static readonly JsonSerializerOptions ThemeOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+    };
 }
 
 /// <summary>
