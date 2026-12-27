@@ -139,7 +139,8 @@ to this contract, so the card designer preview is exactly what customers see.
     "artwork": "cloud",
     "coverKey": "businesses/<businessId>/cover/<uuid>.jpg",
     "coverURL": "https://example.invalid/signed-url",
-    "allowsMotion": true
+    "allowsMotion": true,
+    "punch": "book"
   },
   "publishedAt": "2026-11-09T18:00:00Z"
 }
@@ -151,6 +152,9 @@ Rules (identical to the apps):
 - `rewardDescription` is trimmed and 1–60 characters (`ProgramDraft.rewardLimit`).
 - `typeface` is `standard`, `rounded`, `serif`, or `monospaced` (`MerchantTheme.Typeface`).
 - `artwork` is `rail`, `cloud`, or `stone` (Clipped, Rounded, or Square card stock).
+- `punch` is the shape customers' stamps are drawn in: `bean`, `book`, `bread`, `cup`, `flower`, `paw`,
+  `scissors`, `star`, `heart`, or `leaf` (`PunchShape`). It's optional, and responses leave it out for a bean. Only
+  ever add shapes; an app draws one it doesn't know as a bean.
 - The light and dark ink/paper pairs must each meet a **4.5:1** contrast ratio
   (`MerchantTheme.validate()`). The server re-validates and rejects failures with `400`.
 - `coverKey` is the key of a cover this business uploaded (section 8.1), or `null` for the card's

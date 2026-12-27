@@ -418,6 +418,26 @@ public sealed class PartnerTests(PartnerFixture f) : IClassFixture<PartnerFixtur
     }
 
     [Fact]
+    public async Task APunchShapeIsPublishedWithTheCard()
+    {
+        await App.BusinessWithProgram("punch-owner");
+        Task<Reply> Publish(params (string, object?)[] theme) =>
+            AsOwner("punch-owner", HttpMethod.Post, "/v1/partner/program/versions", Owners.Program(9, "One paperback", Owners.Theme(theme)));
+        var plain = await Publish();
+        Assert.Equal(201, plain.Code);
+        Assert.False(plain.Json.GetProperty("theme").TryGetProperty("punch", out _));
+        // A bean is what a card without a shape already shows.
+        Assert.Equal("unchangedProgram", (await Publish(("punch", "bean"))).Error());
+
+        var book = await Publish(("punch", "book"));
+        Assert.Equal(201, book.Code);
+        Assert.Equal("book", book.Json.GetProperty("theme").GetProperty("punch").GetString());
+        Assert.Equal("book", (await AsOwner("punch-owner", HttpMethod.Get, "/v1/partner/program")).Json.GetProperty("theme").GetProperty("punch").GetString());
+        Assert.Equal("unchangedProgram", (await Publish(("punch", "book"))).Error());
+        Assert.Equal((400, "invalidTheme"), ((await Publish(("punch", "surfboard"))).Code, (await Publish(("punch", "surfboard"))).Error()));
+    }
+
+    [Fact]
     public async Task RefusesALogoAMadeUpKeyAnotherBusinesssCoverAndAClientSetCoverUrl()
     {
         await App.BusinessWithProgram("cover-a");

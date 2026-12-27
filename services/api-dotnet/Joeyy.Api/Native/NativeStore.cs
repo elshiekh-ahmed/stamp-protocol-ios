@@ -8,10 +8,10 @@ using Org.BouncyCastle.Crypto.Generators;
 
 namespace Joeyy.Api.Native;
 
-public sealed record NativeCard(Guid Id, Guid CafeId, string CafeName, int Stamps, int Target, int RewardsAvailable, string UpdatedAt, long Version)
+public sealed record NativeCard(Guid Id, Guid CafeId, string CafeName, int Stamps, int Target, int RewardsAvailable, string UpdatedAt, long Version, string Punch = PunchShapes.Bean)
 {
     /// <summary>The card as the app sees it: everything except the internal version.</summary>
-    public object Public() => new { id = Id, cafeId = CafeId, cafeName = CafeName, stamps = Stamps, target = Target, rewardsAvailable = RewardsAvailable, updatedAt = UpdatedAt };
+    public object Public() => new { id = Id, cafeId = CafeId, cafeName = CafeName, stamps = Stamps, target = Target, rewardsAvailable = RewardsAvailable, updatedAt = UpdatedAt, punch = Punch };
 }
 
 public sealed record NativeCustomer(Guid Id, string Username, string SessionHash, bool IsPrototype);
@@ -175,12 +175,12 @@ public sealed partial class NativeStore(NpgsqlDataSource pool, bool prototypeMod
         Pool.With(connection, async db =>
             await db.QueryFirst(
                 """
-                SELECT c.id,c.cafe_id,f.name,c.stamps,f.target,c.rewards,c.updated_at,c.version
+                SELECT c.id,c.cafe_id,f.name,c.stamps,f.target,c.rewards,c.updated_at,c.version,COALESCE(f.punch,'bean')
                 FROM native_cards c JOIN native_cafes f ON f.id=c.cafe_id WHERE c.id=$1
                 AND ($2::uuid IS NULL OR c.customer_id=$2)
                 """,
                 reader => new NativeCard(reader.GetGuid(0), reader.GetGuid(1), reader.GetString(2), reader.GetInt32(3), reader.GetInt32(4),
-                    reader.GetInt32(5), reader.GetString(6), reader.GetInt64(7)),
+                    reader.GetInt32(5), reader.GetString(6), reader.GetInt64(7), reader.GetString(8)),
                 id, Database.NullableUuid(customerId))
             ?? throw new HttpError(404, "Card not found."));
 
