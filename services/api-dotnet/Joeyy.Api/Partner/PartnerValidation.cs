@@ -7,8 +7,9 @@ using Joeyy.Api.Infrastructure;
 
 namespace Joeyy.Api.Partner;
 
-/// <summary>A business as PUT /business saves it. HasLogoKey is false when logoKey was left out, which keeps the logo.</summary>
-public sealed record BusinessInput(string Name, string Location, string TimeZone, bool HasLogoKey = false, string? LogoKey = null);
+/// <summary>A business as PUT /business saves it. A picture's Has… is false when its key was left out, which keeps it.</summary>
+public sealed record BusinessInput(string Name, string Location, string TimeZone, bool HasLogoKey = false, string? LogoKey = null,
+    bool HasStorePhotoKey = false, string? StorePhotoKey = null);
 
 /// <summary>
 /// Punch is null for a bean, like every card published before businesses could choose. Look is null for a card drawn
@@ -100,7 +101,9 @@ public static partial class PartnerValidation
         var timeZone = IsNullOrAbsent(zone) ? "UTC" : Text(zone);
         if (timeZone is null || !TimeZones.Contains(timeZone)) throw ApiError.Invalid("invalidTimeZone", "Use an IANA time zone, such as America/Los_Angeles.");
         var logo = Get(value, "logoKey");
-        return logo is null ? new BusinessInput(name, place, timeZone) : new BusinessInput(name, place, timeZone, true, ImageKey(logo));
+        var store = Get(value, "storePhotoKey");
+        return new BusinessInput(name, place, timeZone,
+            logo is not null, logo is null ? null : ImageKey(logo), store is not null, store is null ? null : ImageKey(store));
     }
 
     /// <summary>Accepts "#RRGGBB" (any case) and returns it uppercased, or null if malformed.</summary>

@@ -32,6 +32,7 @@ export interface BusinessRow {
     name: string;
     location: string;
     logo_key: string | null;
+    store_photo_key: string | null;
     time_zone: string;
     current_version_id: string | null;
 }
@@ -48,7 +49,7 @@ export interface VersionRow {
 }
 
 const BUSINESS_FOR_SUBJECT = `
-    SELECT b.id, b.name, b.location, b.logo_key, b.time_zone, b.current_version_id
+    SELECT b.id, b.name, b.location, b.logo_key, b.store_photo_key, b.time_zone, b.current_version_id
     FROM businesses b JOIN business_owners o ON o.id = b.owner_id
     WHERE o.subject = $1`;
 
@@ -65,6 +66,8 @@ export async function businessJSON(images: ImageStore, row: BusinessRow) {
         location: row.location,
         logoKey: row.logo_key,
         logoURL: row.logo_key ? await images.url(row.logo_key) : null,
+        storePhotoKey: row.store_photo_key,
+        storePhotoURL: row.store_photo_key ? await images.url(row.store_photo_key) : null,
         timeZone: row.time_zone,
         currentProgramVersionId: row.current_version_id,
     };
@@ -93,7 +96,8 @@ export async function versionJSON(images: ImageStore, row: VersionRow) {
  */
 function imageForeignKey(error: unknown): never {
     const { code, constraint } = error as { code?: string; constraint?: string };
-    if (code === "23503" && (constraint === "businesses_logo_key_fkey" || constraint === "program_versions_cover_key_fkey")) {
+    const keys = ["businesses_logo_key_fkey", "businesses_store_photo_key_fkey", "program_versions_cover_key_fkey"];
+    if (code === "23503" && constraint && keys.includes(constraint)) {
         throw unknownImage();
     }
     throw error;
@@ -157,7 +161,7 @@ export async function partnerRoutes(
                 `INSERT INTO businesses (owner_id, name, location, time_zone) VALUES ($1, $2, $3, $4)
                  ON CONFLICT (owner_id) DO UPDATE
                      SET name = EXCLUDED.name, location = EXCLUDED.location, time_zone = EXCLUDED.time_zone
-                 RETURNING id, name, location, logo_key, time_zone, current_version_id, (xmax = 0) AS created`,
+                 RETURNING id, name, location, logo_key, store_photo_key, time_zone, current_version_id, (xmax = 0) AS created`,
                 [owner.rows[0]!.id, input.name, input.location, input.timeZone],
             );
             const row = saved.rows[0]!;
@@ -167,6 +171,11 @@ export async function partnerRoutes(
                 await client.query("UPDATE businesses SET logo_key = $1 WHERE id = $2", [input.logoKey, row.id]);
                 row.logo_key = input.logoKey;
             }
+            if (input.storePhotoKey !== undefined && input.storePhotoKey !== row.store_photo_key) {
+                if (input.storePhotoKey !== null) await requireImage(client, row.id, "store", input.storePhotoKey);
+                await client.query("UPDATE businesses SET store_photo_key = $1 WHERE id = $2", [input.storePhotoKey, row.id]);
+                row.store_photo_key = input.storePhotoKey;
+            }
             // A new name or place shows on diners' Wallet passes.
             if (!row.created) await options.wallet?.markChanged(client, { businessId: row.id });
             return { row, created: row.created };
@@ -175,7 +184,7 @@ export async function partnerRoutes(
         return reply.code(created ? 201 : 200).send(await businessJSON(images, row));
     });
 
-    // Images (logo and cover photo) --------------------------------------------------------------
+    // Images (logo, cover and store photo) --------------------------------------------------------------
 
     // The body is the image itself, not JSON or a form. Signing in happens before the body is read.
     app.addContentTypeParser(["image/png", "image/jpeg"], { parseAs: "buffer", bodyLimit: MAX_UPLOAD_BYTES }, (_request, body, done) =>
