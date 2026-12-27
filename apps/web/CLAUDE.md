@@ -30,7 +30,7 @@ the backend contract.
   `--rule`, `--accent`, `--accent-fill`, `--ok`, `--ok-solid`) and the card's own variables, which `cardStyle()`
   sets from the café's theme (`--solid`, `--tint`, `--panel`, `--panel-ink`, `--stamp`…). No new hex colours in
   components. Orange is for what you press; teal is only for something earned.
-- **The iPhone app leads.** Cards, stamp shapes and pictures match `apps/ios/DESIGN.md`; the drawing code is
+- **The iPhone app leads.** Cards, stamp shapes and pictures match the app's; the drawing code is
   src/ui/card.ts, card-art.ts, card-colors.ts and punch.ts. This is a website, not an app in a frame: no bottom
   tab bar, phone width first, and a real layout on a computer.
 - **Type:** Nunito (`--font-display`) for headings and figures, the system font for everything else, and the

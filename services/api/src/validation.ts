@@ -206,7 +206,7 @@ export function parseProgram(body: unknown): ProgramInput {
 
 /** True when two programs would look and behave identically (publishing would change nothing). */
 export function sameProgram(a: ProgramInput, b: ProgramInput): boolean {
-    const keys: (keyof Theme)[] = ["lightPaper", "lightInk", "darkPaper", "darkInk", "typeface", "artwork", "allowsMotion", "punch"];
+    const keys: (keyof Theme)[] = ["lightPaper", "lightInk", "darkPaper", "darkInk", "typeface", "artwork", "allowsMotion", "punch", "look", "mood"];
     return (
         a.requiredPunches === b.requiredPunches &&
         a.rewardDescription === b.rewardDescription &&
