@@ -33,12 +33,16 @@ struct OverviewView: View {
                     if let program = store.currentProgram, let business = store.business {
                         VStack(alignment: .leading, spacing: 10) {
                             Button { tab = .card } label: {
-                                BusinessCardTile(
-                                    name: business.name, location: business.location,
-                                    reward: program.rewardDescription, requiredPunches: program.requiredPunches,
-                                    design: program.design,
-                                    detail: "\(program.requiredPunches) stamps / Version \(program.version) live"
-                                )
+                                // Small enough to leave the numbers in view.
+                                FittedPreview {
+                                    BusinessCardTile(
+                                        name: business.name, location: business.location,
+                                        reward: program.rewardDescription, requiredPunches: program.requiredPunches,
+                                        design: program.design,
+                                        detail: "\(program.requiredPunches) stamps / Version \(program.version) live"
+                                    )
+                                }
+                                .frame(height: 250)
                             }
                             .buttonStyle(CardPressStyle(allowsMotion: program.design.theme.allowsMotion))
                             .accessibilityIdentifier("overview.program")

@@ -4,8 +4,6 @@ import SwiftUI
 /// The card maker. The card stays in view on top while every choice sits in one tray below it, so each press shows
 /// straight away what it does.
 struct CardDesignerView: View {
-    private enum Preview: String, CaseIterable { case opened = "Opened", home = "On Home" }
-
     private enum Tray: String, CaseIterable, Identifiable {
         case reward, look, color, stamp, lettering
         var id: String { rawValue }
@@ -21,7 +19,6 @@ struct CardDesignerView: View {
     @State private var hasLoaded = false
     /// A new business picks what it is first, and gets a finished card to change.
     @State private var pickedKind = false
-    @State private var preview = Preview.opened
     @State private var tray = Tray.look
     @State private var previewStamps = 4
     @State private var confirmingPublish = false
@@ -97,7 +94,7 @@ struct CardDesignerView: View {
                         VStack(spacing: 16) {
                             header
                             status
-                            previewControls
+                            addStamp
                             card.padding(.horizontal, 20)
                             trayContent
                         }
@@ -105,8 +102,8 @@ struct CardDesignerView: View {
                 } else {
                     VStack(spacing: 0) {
                         header
-                        status.padding(.bottom, 8)
-                        previewControls
+                        HStack(spacing: 4) { status; addStamp }
+                            .padding(.trailing, 8)
                         FittedPreview { card }
                             .padding(.horizontal, 20)
                             .padding(.vertical, 12)
@@ -267,43 +264,30 @@ struct CardDesignerView: View {
         .padding(.horizontal, 20)
     }
 
-    private var previewControls: some View {
-        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
-        return layout {
-            Picker("Preview", selection: $preview) {
-                ForEach(Preview.allCases, id: \.self) { Text($0.rawValue) }
-            }
-            .pickerStyle(.segmented)
-            Button {
-                previewStamps = stamps >= draft.requiredPunches ? 0 : stamps + 1
-            } label: {
-                Label(stamps >= draft.requiredPunches ? "Start again" : "Add a stamp",
-                      systemImage: stamps >= draft.requiredPunches ? "arrow.counterclockwise" : "plus")
-                    .font(.system(.subheadline, design: .rounded).weight(.bold))
-                    .foregroundStyle(Color.primary)
-                    .padding(.horizontal, 12)
-                    .frame(minHeight: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .fixedSize()
-            .accessibilityHint("Only in this preview")
-            .accessibilityIdentifier("card.addStamp")
+    private var addStamp: some View {
+        Button {
+            previewStamps = stamps >= draft.requiredPunches ? 0 : stamps + 1
+        } label: {
+            Label(stamps >= draft.requiredPunches ? "Start again" : "Add a stamp",
+                  systemImage: stamps >= draft.requiredPunches ? "arrow.counterclockwise" : "plus")
+                .font(.system(.subheadline, design: .rounded).weight(.bold))
+                .foregroundStyle(Color.primary)
+                .padding(.horizontal, 12)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
         }
-        .padding(.horizontal, 20)
+        .buttonStyle(.plain)
+        .fixedSize()
+        .accessibilityHint("Only in this preview")
+        .accessibilityIdentifier("card.addStamp")
     }
 
+    /// The same card customers see on Home and when they open it.
     private var card: some View {
-        Group {
-            if preview == .opened {
-                PunchCard(place: place, stamps: stamps, themeOverride: theme, coverOverride: cover)
-            } else {
-                PaperCard(place: place, stamps: stamps, style: .poster, themeOverride: theme, coverOverride: cover)
-                    .cardShadow()
-            }
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("card.preview")
+        PunchCard(place: place, stamps: stamps, themeOverride: theme, coverOverride: cover)
+            .frame(maxWidth: 420)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("card.preview")
     }
 
     // MARK: The tray
@@ -493,11 +477,16 @@ struct CardDesignerView: View {
                     .accessibilityIdentifier("card.palette.\(palette.name)")
                 }
             }
-            Picker("Card", selection: $draft.design.theme.cardMood) {
-                ForEach(CardMood.allCases) { Text($0.title).tag($0) }
+            if cover == nil {
+                Picker("Card", selection: $draft.design.theme.cardMood) {
+                    ForEach(CardMood.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier("card.mood")
+            } else {
+                Text("Your color shows around your card when it's open.")
+                    .font(.system(.footnote, design: .rounded)).foregroundStyle(Color.muted)
             }
-            .pickerStyle(.segmented)
-            .accessibilityIdentifier("card.mood")
         }
     }
 
@@ -583,7 +572,7 @@ private struct CropRequest: Identifiable {
 }
 
 /// Shrinks the card just enough to fit the room it has, so all of it is always in view.
-private struct FittedPreview<Content: View>: View {
+struct FittedPreview<Content: View>: View {
     @ViewBuilder let content: Content
     @State private var height: CGFloat = 1
 

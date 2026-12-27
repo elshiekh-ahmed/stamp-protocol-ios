@@ -136,5 +136,10 @@ final class LiveCafesTests: XCTestCase {
         XCTAssertEqual("Brewed coffee".asFreeReward, "Free brewed coffee")
         XCTAssertEqual("10% off one book".asFreeReward, "10% off one book")
         XCTAssertEqual("Free pastry".asFreeReward, "Free pastry")
+        XCTAssertEqual("Espresso".rewardProgress(left: 3), "3 more to a free espresso")
+        XCTAssertEqual("Free medium coffee".rewardProgress(left: 10), "10 more to a free medium coffee")
+        XCTAssertEqual("Free medium coffee".rewardProgress(left: 0), "Your free medium coffee is ready")
+        XCTAssertEqual("10% off one book".rewardProgress(left: 2), "2 more to 10% off one book")
+        XCTAssertEqual("10% off one book".rewardProgress(left: 0), "Your reward is ready")
     }
 }
