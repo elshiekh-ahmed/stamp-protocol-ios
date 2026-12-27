@@ -9,7 +9,7 @@ import { initials, joeyyIcon, monogram, strip } from "./art.ts";
 export interface WalletConfig {
     passTypeIdentifier: string;
     teamIdentifier: string;
-    /** HTTPS origin of the website, e.g. https://try.thejoeyy.site. Wallet calls its web service here. */
+    /** HTTPS origin of this API, e.g. https://api-dev.thejoeyy.site. Wallet calls its web service here. */
     publicBaseURL: string;
     signerCert: Buffer;
     signerKey: Buffer;

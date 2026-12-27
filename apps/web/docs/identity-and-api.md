@@ -214,7 +214,7 @@ first sign-in if it's ever needed (the page doesn't use it).
 
 ### What the team needs from Apple and Google
 
-**Apple** (developer account, Team ID `S23DT2V34P`, the iOS app's team), under Certificates, Identifiers & Profiles. Done for `try.thejoeyy.site` (Dec 2026): Services ID `com.joeyy.web`, key ID `WGJYWX629S`.
+**Apple** (developer account, Team ID `S23DT2V34P`, the iOS app's team), under Certificates, Identifiers & Profiles. Done for `try.thejoeyy.site` (Dec 2026): Services ID `com.joeyy.web`, key ID `WGJYWX629S`. The test site's API is now `api-dev.thejoeyy.site`: add that domain and its return URL to the Services ID before switching Apple on there.
 
 - An **App ID** with the Sign in with Apple capability (the iOS app's, so web and app share accounts).
 - A **Services ID** for the web (for example `com.joeyy.web`): this is the `client_id`. Turn on

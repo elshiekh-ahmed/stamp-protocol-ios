@@ -637,8 +637,7 @@ az containerapp logs show -g joeyy-dev-rg -n joeyy-api --container api --tail 50
 export DOTNET_ROOT=$HOME/.dotnet PATH=$HOME/.dotnet:$PATH
 cd backend-dotnet &amp;&amp; dotnet test
 
-<span class="c"># Ship it (after committing)</span>
-infra/deploy.sh
+<span class="c"># Ship it (after merging to main): GitHub → Actions → Deploy backend → dev</span>
 
 <span class="c"># Put the last Node version back</span>
 az containerapp update -g joeyy-dev-rg -n joeyy-api --container-name api \

@@ -73,7 +73,12 @@ node Tools/archive-live-tap.mjs https://joeyy-api.….azurecontainerapps.io --pr
 
 ## 3. Every change after that
 
-Merge to `main`. GitHub Actions tests the change and then runs `infra/deploy.sh`. You can also run `infra/deploy.sh` yourself.
+Merge to `main`. GitHub Actions tests the change and then runs `infra/deploy.sh`. To deploy by hand, use
+Actions → Deploy backend → `dev`. Don't run the script bare on your Mac: the api's address, its certificate and the
+website's address come from the `DEV_*` repository variables, and a deploy without them unbinds `api-dev.thejoeyy.site`
+and turns the test website's routes off, while still reporting "Live". If you must run it (`--upload-secrets` also
+deploys), first export `PUBLIC_BASE_URL`, `CUSTOM_DOMAIN`, `CUSTOM_DOMAIN_CERTIFICATE` and `WEB_ORIGIN` with the values
+of the `DEV_*` variables that are set.
 
 Database migrations remain a manual, reviewed step (from `services/api/`, or the .NET equivalent in `services/api-dotnet/README.md`):
 
@@ -140,9 +145,13 @@ Until these are done, in this order, the live site keeps running its older image
 3. Set the repository variable `DEV_WEB_ORIGIN` to `https://try.thejoeyy.site`, then Actions → Deploy backend → `dev`.
    This turns on the website's routes and the app's `/v1/customer` routes.
 4. `REGISTRY_NAME=joeyydevacrq6nfbh infra/deploy-web.sh`.
+5. Once it works, write the four values (`publicBaseURL`, `customDomainName`, `customDomainCertificateName`,
+   `webOrigin`) into `dev.bicepparam` in place of the environment variables. Merge that, then delete the `DEV_*`
+   variables and their lines in `deploy-backend.yml`. From then on a bare `infra/deploy.sh` is safe, and the warnings
+   about it here, in `docs/how-to-update.md` and in `AGENTS.md` can go.
 
-To go back, put the image from before the move back (`IMAGE_TAG=084becc6845c`), then clear `DEV_WEB_ORIGIN` and deploy
-the backend again. Keep the `api` container in `joeyy-web-test` until you no longer need that: the older image uses it.
+To go back, put the image from before the move back (`IMAGE_TAG=084becc6845c`), then clear `DEV_WEB_ORIGIN`
+(after step 5, `webOrigin` in `dev.bicepparam`) and deploy the backend again. Keep the `api` container in `joeyy-web-test` until you no longer need that: the older image uses it.
 
 Unlike the old copy, `joeyy-api` runs live sign-in and only real chips (`TAG_MODE=sun`): made-up `?picc=<tag>.<number>`
 links don't stamp, and a new chip must be allocated to a cafe in the database before its owner can link it.
