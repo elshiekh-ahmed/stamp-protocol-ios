@@ -12,8 +12,10 @@ The Tap tab has two modes, chosen by the `LOYALTY_PROTOTYPE_MODE` build setting:
 
 - **`NO`: the JOEYY account** (`AccountTapView`). The person signs in with the app's normal sign-in, and the tab shows
   that account's cards from the server (`/v1/customer/cards`, `/taps` and `/cards/{id}/pass` at `JOEYY_API_BASE_URL`,
-  served by [`services/api-dotnet`](../../services/api-dotnet/README.md) with `WEB_ROUTES=1`). These are the same
-  cards the website shows for the same account, so a stamp earned in either place appears in both. Signed out, the tab
+  served by [`services/api-dotnet`](../../services/api-dotnet/README.md) with the website routes on). These are the same
+  cards the website shows for the same account when both use one API and database, so a stamp earned in either place
+  appears in both. Neither dev nor prod is set up that way yet: see "Shared cards" in
+  [AGENTS.md](../../AGENTS.md). Until then the tab says the server doesn't have account cards switched on. Signed out, the tab
   asks the person to sign in, and keeps a tapped chip link until they do.
 - **`YES`: the anonymous NFC prototype** (`TapView`). No account: each phone gets its own test card from the older
   NFC/Wallet routes (`/api/v1/*` at `LOYALTY_API_BASE_URL`, set in `Config/App.xcconfig` or the ignored

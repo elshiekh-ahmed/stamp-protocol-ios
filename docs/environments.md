@@ -55,6 +55,16 @@ Where each piece stands (checked 2026-12-25):
 Not decided: whether the test site moves to the test app's API, cards and Wallet pass; and whether prod's stands share
 one chip-key pair or each cafe gets its own. The code reads one pair today.
 
+The app's Tap tab reads the signed-in account's cards from these same website routes (`/v1/customer`), so it depends
+on both gaps above:
+
+- **Test:** the JOEYY Dev app talks to `joeyy-api` (schema `public`, website routes off), not to the test site's API
+  copy. Until the first question above is settled, a stamp earned in the app does not show on `try.thejoeyy.site`, or
+  the other way round.
+- **Prod:** the JOEYY app's Tap tab only works once prod's website routes are on (`PROD_WEB_ORIGIN` and the chip
+  keys). Before that it tells the customer the server doesn't have account cards switched on yet, so set those up
+  before a prod build reaches customers.
+
 How to set up each step: "The website" in [infra/README.md](../infra/README.md).
 
 ## How a change gets to customers
