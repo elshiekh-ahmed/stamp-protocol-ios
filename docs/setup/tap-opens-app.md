@@ -19,7 +19,7 @@ Without the app installed, the same tap opens `try.thejoeyy.site` in Safari inst
 |---|---|---|
 | **The chip's link** | on the card (programmed with the NFC Developer app) | `https://try.thejoeyy.site/tagtt?picc_data=…&cmac=…`. The part after `?` changes on every tap. |
 | **The app claims the domain** | `apps/ios/JOEYY/App/JOEYY.entitlements` (`applinks:$(LOYALTY_TAP_LINK_HOST)`) and `apps/ios/Config/App.xcconfig` | Tells iOS this app wants links from that domain. |
-| **The domain vouches for the app** | `apps/web/public/.well-known/apple-app-site-association`, served at `https://try.thejoeyy.site/.well-known/apple-app-site-association` | Tells iOS the domain's owner agrees. Apple will not open an app for a domain that does not vouch for it. |
+| **The domain vouches for the app** | `apps/web/deploy/app-links.test.json` (test site: JOEYY Dev) and `app-links.prod.json` (prod site: JOEYY), served at `https://try.thejoeyy.site/.well-known/apple-app-site-association` | Tells iOS the domain's owner agrees. Apple will not open an app for a domain that does not vouch for it. |
 
 Then the app code takes over: `TapLink.swift` recognises the link, the app opens the Tap tab, and the same code that
 handles an in-app scan sends it to the server (`POST /api/v1/taps`), which verifies the chip and adds the stamp.
@@ -29,8 +29,7 @@ A link for any other domain or path, or without the chip's signed message, is ig
 
 The file already exists in the repository. It only has to be **published** by the next build of the website.
 
-1. Make sure `apps/web/public/.well-known/apple-app-site-association` goes into the web image (Vite copies
-   `public/` into the build as it is; checked).
+1. Build the image with `infra/deploy-web.sh` (or `--build-arg SITE=test`). The Dockerfile puts that site's file in place.
 2. Apple's rules for the file: HTTPS, **HTTP 200**, **no redirect**, valid JSON. The site's catch-all that returns the
    home page for unknown addresses does not apply once the file exists, because the real file is found first.
 3. Recommended: serve it as `application/json`. Without this it is served as `application/octet-stream`, which Apple
@@ -45,13 +44,13 @@ The file already exists in the repository. It only has to be **published** by th
 4. Check it from `apps/ios`:
 
    ```sh
-   node Tools/check-tap-link.mjs https://try.thejoeyy.site
+   node Tools/check-tap-link.mjs https://try.thejoeyy.site     # add --prod for the prod site
    ```
 
    It prints `OK` or says exactly what is wrong. Before the file is published it says the server returns its normal web
    page instead of the file.
 
-The web image is built from `apps/web/deploy/Dockerfile` (`az acr build ... --file deploy/Dockerfile .` from `apps/web`).
+The web image is built from `apps/web/deploy/Dockerfile`, with `SITE=test` or `SITE=prod`.
 The nginx rule for the file is already in `apps/web/deploy/nginx.conf`.
 
 ## Testing on a phone
@@ -68,7 +67,9 @@ can take a while to reach phones. Deleting and reinstalling the app makes iOS fe
 
 ## Things to know
 
-- **The domain is stored on every chip.** It is one setting, `LOYALTY_TAP_LINK_HOST` in `apps/ios/Config/App.xcconfig`.
+- **The domain is stored on every chip**, so a chip belongs to test or to prod. It is one setting, `LOYALTY_TAP_LINK_HOST`
+  in `apps/ios/Config/App.xcconfig`. The prod app needs its own value (`project.yml`, Production) once the prod website
+  has an address; until then it claims the test site's links, which the test site no longer lets it open.
   To change it: reprogram the chips, change that setting, publish the domain file on the new domain, ship a new build.
 - **Only `/tagtt` opens the app.** The website's own tap page (`/t?picc=…`) is a different design and is not included.
   The two should eventually use one address.
