@@ -56,7 +56,8 @@ Where each piece stands (checked 2026-12-25):
 **The test site is moving** to the test app's API and cards (`https://api-dev.thejoeyy.site`, schema `public`). The code
 is in; the live site keeps its own API copy, as in the table, until the steps in
 [infra/README.md](../infra/README.md#moving-the-test-site-to-joeyy-api) are done. Testers then sign in again, start new
-cards and re-add their Wallet card. Also decided 2026-12-26, not done yet: each prod cafe gets its own chip-key pair (its own change; the code reads one pair today).
+cards and re-add their Wallet card. Also decided 2026-12-26, not done yet: each prod cafe gets its own
+chip-key pair (its own change; the code reads one pair today).
 
 The app's Tap tab reads the signed-in account's cards from these same website routes (`/v1/customer`), so it depends
 on both gaps above:
