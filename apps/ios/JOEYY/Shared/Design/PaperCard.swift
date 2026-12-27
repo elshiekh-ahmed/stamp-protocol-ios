@@ -98,7 +98,7 @@ struct PaperCard: View {
 }
 
 extension Place {
-    /// What a card says under its beans: how many are left, or that the drink is ready.
+    /// What a card says under its beans: how many are left, or that the reward is ready.
     func cardStatus(stamps: Int) -> String {
         let isFree = rewardDescription.asFreeReward != rewardDescription
         // The stamp beside it already says "FREE", and a short line keeps every card the same height.
@@ -312,14 +312,14 @@ struct BeanRow: View {
     }
 }
 
-/// One place on the card: an empty circle pressed into it, a hand-stamped bean, or the free drink at the end.
+/// One place on the card: an empty circle pressed into it, a hand-stamped punch in the business's shape, or the reward at the end.
 struct StampSpot: View {
     let index: Int
     let stamps: Int
     let target: Int
     let theme: MerchantTheme
 
-    /// The light teal of the free drink on a cafe's deep colour. Teal always means something you've earned.
+    /// The light teal of the reward on a cafe's deep colour. Teal always means something you've earned.
     static let free = Color(hex: 0x8FE8D6)
 
     var body: some View {
@@ -329,12 +329,12 @@ struct StampSpot: View {
                 if index == target - 1 {
                     let ready = stamps >= target
                     if ready { Circle().fill(Self.free) } else { pressed(Self.free, side: side) }
-                    Image(systemName: "cup.and.saucer.fill")
+                    Image(systemName: theme.punchShape.rewardSymbol)
                         .font(.system(size: side * 0.4, weight: .bold))
                         .foregroundStyle(ready ? theme.deep : Self.free)
                 } else if index < stamps {
-                    StampedBean(color: theme.solid, crease: theme.deep)
-                        .rotationEffect(.degrees([24, -18, 14, -26, 20][index % 5]))
+                    StampedPunch(shape: theme.punchShape, color: theme.solid, crease: theme.deep)
+                        .rotationEffect(theme.punchShape.tilt(index))
                 } else {
                     pressed(.white.opacity(0.42), side: side)
                 }
@@ -350,22 +350,6 @@ struct StampSpot: View {
         Circle()
             .fill(theme.deep.shadow(.inner(color: .black.opacity(0.5), radius: side * 0.05, y: side * 0.04)))
             .overlay { Circle().strokeBorder(rim, lineWidth: max(1.3, side * 0.035)) }
-    }
-}
-
-/// A coffee bean printed by a rubber stamp: flat ink that thins a little in places.
-struct StampedBean: View {
-    let color: Color
-    let crease: Color
-
-    var body: some View {
-        GeometryReader { geometry in
-            CoffeeBean().fill(color)
-                .overlay {
-                    CoffeeBeanCrease().stroke(crease, style: StrokeStyle(lineWidth: geometry.size.width * 0.07, lineCap: .round))
-                }
-                .mask { Image(uiImage: PaperTexture.ink).resizable(resizingMode: .tile) }
-        }
     }
 }
 

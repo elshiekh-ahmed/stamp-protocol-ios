@@ -20,6 +20,15 @@ struct MerchantTheme: Codable, Hashable, Sendable {
     var artwork: Artwork
     var coverURL: URL?
     var allowsMotion: Bool
+    /// The shape this business punches. Left out of cards saved before businesses could choose, which stay beans.
+    var punch: PunchShape? = nil
+
+    /// What to draw, and what the shape picker changes. A bean is saved as "no choice", so picking it again on an
+    /// older card isn't a change to publish.
+    var punchShape: PunchShape {
+        get { punch ?? .bean }
+        set { punch = newValue == .bean ? nil : newValue }
+    }
 
     func validate() throws {
         guard [lightPaper, lightInk, darkPaper, darkInk].allSatisfy({ $0 <= 0xFFFFFF }),
@@ -71,12 +80,14 @@ struct MerchantTheme: Codable, Hashable, Sendable {
             theme.darkPaper = 0x5A1429
             theme.darkInk = 0xFFDCE2
             theme.typeface = .standard
+            theme.punch = .bread
         case "book-larder":
             theme.lightPaper = 0x9CD69A
             theme.lightInk = 0x163018
             theme.darkPaper = 0x2D5A2E
             theme.darkInk = 0xE2F6D8
             theme.typeface = .standard
+            theme.punch = .book
         case "gloom-coffee":
             theme.lightPaper = 0xBDA2F7
             theme.lightInk = 0x271646

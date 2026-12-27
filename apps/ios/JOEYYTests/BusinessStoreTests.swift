@@ -325,4 +325,23 @@ final class BusinessStoreTests: XCTestCase {
         XCTAssertEqual(items["body"], body)
         XCTAssertEqual(items["labels"], "bug")
     }
+
+    func testPunchShapeIsSavedAndOlderCardsStayBeans() throws {
+        var theme = CardDesign.starter.theme
+        XCTAssertEqual(theme.punchShape, .bean)
+        // Cards saved before the choice existed have no shape, and picking the bean again isn't a change.
+        XCTAssertFalse(String(decoding: try JSONEncoder().encode(theme), as: UTF8.self).contains("punch"))
+        theme.punchShape = .bean
+        XCTAssertEqual(theme, CardDesign.starter.theme)
+        theme.punchShape = .book
+        XCTAssertNotEqual(theme, CardDesign.starter.theme)
+        let saved = String(decoding: try JSONEncoder().encode(theme), as: UTF8.self)
+        XCTAssertEqual(try JSONDecoder().decode(MerchantTheme.self, from: Data(saved.utf8)).punchShape, .book)
+        let newer = saved.replacingOccurrences(of: "\"book\"", with: "\"surfboard\"")
+        XCTAssertEqual(try JSONDecoder().decode(MerchantTheme.self, from: Data(newer.utf8)).punchShape, .bean)
+        for shape in PunchShape.allCases {
+            let square = CGRect(x: 0, y: 0, width: 40, height: 40)
+            XCTAssertTrue(square.contains(shape.body(in: square).boundingRect), "\(shape) fits its square")
+        }
+    }
 }

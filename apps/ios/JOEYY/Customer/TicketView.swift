@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The ticket for one free drink. Opening it uses nothing: holding the phone to the cafe's stand does, and the server
+/// The ticket for one reward. Opening it uses nothing: holding the phone to the cafe's stand does, and the server
 /// decides. For two minutes afterwards this is the green screen staff look for, with a moving clock that a
 /// screenshot can't copy.
 struct CouponDetailView: View {
@@ -56,7 +56,7 @@ struct CouponDetailView: View {
         }
         .background {
             if isStaffScreen {
-                Self.staffGreen.overlay { DriftingBeans(moves: !reduceMotion) }.ignoresSafeArea()
+                Self.staffGreen.overlay { DriftingPunches(shape: theme?.punchShape ?? .bean, moves: !reduceMotion) }.ignoresSafeArea()
             } else if let theme {
                 theme.paper.overlay { PaperGrain(ink: theme.ink) }.ignoresSafeArea()
             } else {
@@ -93,7 +93,7 @@ struct CouponDetailView: View {
             Button("Pretend to scan") { pretendToScan() }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This is a sample cafe with no real stand.")
+            Text("This is a sample place with no real stand.")
         }
     }
 
@@ -251,7 +251,7 @@ struct CouponDetailView: View {
                 .padding([.horizontal, .top], 12)
             VStack(spacing: 8) {
                 if forStaff || reward.asFreeReward != reward {
-                    Label(forStaff ? "Free drink confirmed" : "Free", systemImage: forStaff ? "checkmark" : "gift.fill")
+                    Label(forStaff ? "Reward confirmed" : "Free", systemImage: forStaff ? "checkmark" : "gift.fill")
                         .font(.system(.headline, design: .rounded).weight(.black))
                         .foregroundStyle(usedAt == nil ? Color.onReward : .white)
                         .padding(.horizontal, 16)
@@ -395,8 +395,9 @@ private struct StaffDoneButton: ButtonStyle {
     }
 }
 
-/// Beans floating slowly up behind the staff screen: a second sign that it's live, seen from across the counter.
-private struct DriftingBeans: View {
+/// The place's punches floating slowly up behind the staff screen: a second sign that it's live, seen from across the counter.
+private struct DriftingPunches: View {
+    let shape: PunchShape
     let moves: Bool
 
     var body: some View {
@@ -408,16 +409,12 @@ private struct DriftingBeans: View {
                     let radius = 22 + (seed * 7).truncatingRemainder(dividingBy: 14)
                     let travel = size.height + 120
                     let y = travel - (time * (26 + seed * 4) + seed * 137).truncatingRemainder(dividingBy: travel) - 60
-                    var bean = canvas
-                    bean.translateBy(x: size.width * ((seed * 0.37 + 0.08).truncatingRemainder(dividingBy: 1)), y: y)
-                    bean.rotate(by: .degrees(seed * 40 + time * 12))
-                    bean.fill(Path(ellipseIn: CGRect(x: -radius * 0.72, y: -radius, width: radius * 1.44, height: radius * 2)),
-                              with: .color(Color(hex: 0x177F73)))
-                    var crease = Path()
-                    crease.move(to: CGPoint(x: 0, y: -radius * 0.8))
-                    crease.addCurve(to: CGPoint(x: 0, y: radius * 0.8), control1: CGPoint(x: radius * 0.5, y: -radius * 0.2),
-                                    control2: CGPoint(x: -radius * 0.5, y: radius * 0.2))
-                    bean.stroke(crease, with: .color(Color(hex: 0x0B5F56)), style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                    var punch = canvas
+                    punch.translateBy(x: size.width * ((seed * 0.37 + 0.08).truncatingRemainder(dividingBy: 1)), y: y)
+                    punch.rotate(by: .degrees(seed * 40 + time * 12))
+                    let rect = CGRect(x: -radius, y: -radius, width: radius * 2, height: radius * 2)
+                    punch.fill(shape.body(in: rect), with: .color(Color(hex: 0x177F73)))
+                    punch.fill(shape.detail(in: rect), with: .color(Color(hex: 0x0B5F56)))
                 }
             }
         }
