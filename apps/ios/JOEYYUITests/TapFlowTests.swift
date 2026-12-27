@@ -90,6 +90,28 @@ final class TapFlowTests: XCTestCase {
         try auditVisibleContent(in: app, types: [.textClipped])
     }
 
+    func testTapSwitchesBetweenTheAccountAndATestCardAndRemembersIt() throws {
+        let app = launch()
+        app.tabBars.buttons["Tap"].tap()
+        XCTAssertTrue(app.buttons["tap.signIn"].waitForExistence(timeout: 5))
+        reach(app.buttons["Try without signing in"], in: app)
+        capture("Tap - offers a test card", app: app)
+        app.buttons["Try without signing in"].tap()
+        XCTAssertTrue(app.buttons["tap.startPrototype"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["tap.testMode"].exists)
+        XCTAssertFalse(app.buttons["tap.signIn"].exists)
+
+        app.terminate()
+        app.launchArguments.removeAll { $0 == "-reset-demo" }
+        app.launch()
+        app.tabBars.buttons["Tap"].tap()
+        XCTAssertTrue(app.buttons["tap.startPrototype"].waitForExistence(timeout: 10))
+        reach(app.buttons["Use my account"], in: app)
+        capture("Tap - offers the account", app: app)
+        app.buttons["Use my account"].tap()
+        XCTAssertTrue(app.buttons["tap.signIn"].waitForExistence(timeout: 5))
+    }
+
     private func reach(_ element: XCUIElement, in app: XCUIApplication) {
         let bottom = app.tabBars.firstMatch.frame.minY
         for _ in 0..<10 where !element.isHittable || element.frame.maxY > bottom {

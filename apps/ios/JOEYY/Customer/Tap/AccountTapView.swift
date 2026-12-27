@@ -33,6 +33,11 @@ struct AccountTapView: View {
                     if let message = wallet.message {
                         TapStatusMessage(message: message, identifier: "tap.walletStatus")
                     }
+                    #if JOEYY_DEV
+                    // An unanswered tap lives only on this screen, so it is settled before leaving.
+                    TapModeSwitch()
+                        .disabled(busy || store?.unanswered != nil)
+                    #endif
                 }
                 .padding(24)
                 .frame(maxWidth: 560)

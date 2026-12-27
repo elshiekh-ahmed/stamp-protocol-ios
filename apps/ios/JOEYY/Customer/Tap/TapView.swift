@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The Tap tab of the anonymous NFC prototype: a test card per phone, kept by the older /api/v1 service.
-/// Builds for the real account use `AccountTapView`.
+/// Only the dev app shows it (`TapModeSwitch`); the account's cards are in `AccountTapView`.
 struct TapView: View {
     private struct UsedTicket: Identifiable { let id: UUID }
 
@@ -57,6 +57,8 @@ struct TapView: View {
                         TapStatusMessage(message: message, identifier: "tap.walletDownloadStatus")
                     }
                     #if JOEYY_DEV
+                    TapModeSwitch()
+                        .disabled(busy || cardsBeforeScan != nil)
                     TapTestInformation(prototype: store.mode == .prototype)
                     #endif
                 }
