@@ -256,10 +256,20 @@ final class MerchantFlowTests: XCTestCase {
         scrollTo(add, in: app)
         add.tap()
         XCTAssertTrue(add.waitForNonExistence(timeout: 10))
-        XCTAssertFalse(app.buttons["detail.simulateVisit"].exists, "Stamps at a real place only come from its stand")
+        // The dev app has demo stamps, all the way to using the reward.
+        let stamp = app.buttons["detail.simulateVisit"]
+        XCTAssertTrue(stamp.waitForExistence(timeout: 10))
+        for _ in 0..<10 where stamp.exists {
+            scrollTo(stamp, in: app)
+            stamp.tap()
+        }
+        let claim = app.buttons["detail.claim"]
+        XCTAssertTrue(claim.waitForExistence(timeout: 10))
+        capture("Customer - full card", app: app)
         app.tabBars.buttons["Home"].tap()
         let added = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "card.live-")).firstMatch
-        XCTAssertTrue(added.waitForExistence(timeout: 10))
+        scrollTo(added, in: app)
+        XCTAssertTrue(added.exists)
         capture("Customer - on Home", app: app)
     }
 
