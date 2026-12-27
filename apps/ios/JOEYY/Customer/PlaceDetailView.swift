@@ -3,6 +3,8 @@ import UIKit
 
 struct PlaceDetailView: View {
     let place: Place
+    /// Set when the place was found on the server, so its card can be added.
+    var published: PublishedPlace? = nil
     @Environment(LoyaltyStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @Environment(\.reduceCardMotion) private var reduceMotion
@@ -207,22 +209,36 @@ struct PlaceDetailView: View {
     /// The cafe's name, its cut paper growing with every stamp, and the card itself.
     private var posterHero: some View {
         VStack(alignment: .leading, spacing: 18) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(place.name)
-                    .font(.system(.largeTitle, design: .rounded).weight(.black))
-                    .tracking(-0.5)
+            if theme.drawnLook == .bigName && branding.coverURL(for: place) == nil {
+                // The name is the picture.
+                CardNameplate(name: place.name, detail: place.printedLocation, theme: theme, size: 29)
+                    .accessibilityElement(children: .combine)
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier("detail.cover")
-                if !place.neighborhood.isEmpty {
-                    Text(place.printedLocation).font(.system(.subheadline, design: .rounded).weight(.bold))
+                    .padding(16)
+                    .frame(maxWidth: .infinity, minHeight: 200, alignment: .topLeading)
+                    .background { CafeArt(place: place, stamps: stamps) }
+                    .cutCard(cornerRadius: PaperCard.cornerRadius)
+                    .cardShadow()
+            } else {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(place.name)
+                        .font(.system(.largeTitle, design: theme.fontDesign).weight(.black)).fontDesign(theme.fontDesign)
+                        .tracking(-0.5)
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("detail.cover")
+                    if !place.neighborhood.isEmpty {
+                        Text(place.printedLocation).font(.system(.subheadline, design: .rounded).weight(.bold))
+                    }
                 }
+                .foregroundStyle(theme.ink)
+                .fixedSize(horizontal: false, vertical: true)
+                // The layers go up with the stamps, so a card that isn't added yet shows the finished picture.
+                CafeArt(place: place, stamps: membership == nil ? place.requiredPunches : stamps)
+                    .frame(height: 170)
+                    .cutCard(cornerRadius: PaperCard.cornerRadius)
+                    .cardShadow()
             }
-            .foregroundStyle(theme.ink)
-            .fixedSize(horizontal: false, vertical: true)
-            CafeArt(place: place, stamps: stamps)
-                .frame(height: 170)
-                .cutCard(cornerRadius: PaperCard.cornerRadius)
-                .cardShadow()
             PunchCard(place: place, stamps: stamps, stampDates: membership?.currentStampDates ?? [], showsArt: false)
                 .zIndex(1)
         }
@@ -285,7 +301,7 @@ struct PlaceDetailView: View {
                 }
             } else {
                 Button(membership == nil ? "Add card" : "Restore card") {
-                    store.join(place)
+                    if let published { store.join(published) } else { store.join(place) }
                     haptics?.fire(.cardAdded)
                 }
                     .buttonStyle(PosterButton())

@@ -155,8 +155,29 @@ final class MerchantFlowTests: XCTestCase {
         app.buttons["signIn.cancel"].tap()
     }
 
-    func testFirstTimeSetupCreatesBusiness() {
+    func testPublishingAsksToSignInAndKeepsTheCard() {
         let app = launchBusiness()
+        app.buttons["business.setup"].tap()
+        let name = app.textFields["business.name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 10))
+        name.tap()
+        name.typeText("Elm Street Books")
+        app.buttons["business.save"].tap()
+        XCTAssertTrue(app.buttons["overview.design"].waitForExistence(timeout: 10))
+        app.buttons["overview.design"].tap()
+        app.buttons["card.kind.Florist"].tap()
+        app.buttons["card.publish"].tap()
+        XCTAssertTrue(app.staticTexts["signIn.heading"].waitForExistence(timeout: 10))
+        capture("Publish - sign in", app: app)
+        app.buttons["signIn.cancel"].tap()
+        XCTAssertTrue(app.buttons["card.look.print"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["card.look.print"].isSelected, "The card is kept")
+        XCTAssertTrue(app.buttons["card.publish"].isEnabled)
+        XCTAssertFalse(app.descendants(matching: .any)["card.feedback"].exists)
+    }
+
+    func testFirstTimeSetupCreatesBusiness() {
+        let app = launchBusiness(extra: ["-signed-in-business"])
         app.buttons["business.setup"].tap()
         let name = app.textFields["business.name"]
         XCTAssertTrue(name.waitForExistence(timeout: 10))
@@ -212,6 +233,34 @@ final class MerchantFlowTests: XCTestCase {
         app.tabBars.buttons["Overview"].tap()
         XCTAssertTrue(app.buttons["overview.program"].waitForExistence(timeout: 10))
         capture("Maker - overview", app: app)
+
+        // The same card, found by a customer.
+        app.tabBars.buttons["You"].tap()
+        let setup = app.buttons["settings.setup"]
+        scrollTo(setup, in: app)
+        setup.tap()
+        app.buttons["setup.customer"].tap()
+        app.tabBars.buttons["Search"].tap()
+        let search = app.textFields["search.query"]
+        XCTAssertTrue(search.waitForExistence(timeout: 10))
+        search.tap()
+        search.typeText("norema\n")
+        let tile = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "search.live-")).firstMatch
+        XCTAssertTrue(tile.waitForExistence(timeout: 10))
+        XCTAssertTrue(tile.label.contains("Norema Cafe"))
+        capture("Customer - found", app: app)
+        tile.tap()
+        let add = app.buttons["detail.join"]
+        XCTAssertTrue(add.waitForExistence(timeout: 10))
+        capture("Customer - its page", app: app)
+        scrollTo(add, in: app)
+        add.tap()
+        XCTAssertTrue(add.waitForNonExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["detail.simulateVisit"].exists, "Stamps at a real place only come from its stand")
+        app.tabBars.buttons["Home"].tap()
+        let added = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "card.live-")).firstMatch
+        XCTAssertTrue(added.waitForExistence(timeout: 10))
+        capture("Customer - on Home", app: app)
     }
 
     func testBugButtonOpensPrefilledReport() {

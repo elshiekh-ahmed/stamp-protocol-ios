@@ -617,7 +617,7 @@ final class CustomerFlowTests: XCTestCase {
         app.buttons["Clear search"].tap()
         search.tap()
         search.typeText("Kirkland")
-        XCTAssertTrue(app.staticTexts["No matching business"].exists)
+        XCTAssertTrue(app.staticTexts["No matching business"].waitForExistence(timeout: uiTimeout))
         XCTAssertFalse(app.staticTexts["Check the name or client ID."].exists)
         app.buttons["Clear search"].tap()
         search.tap()

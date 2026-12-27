@@ -565,10 +565,55 @@ struct MemoriesView: View {
 }
 
 struct SearchView: View {
+    @Environment(LoyaltyStore.self) private var store
+    @Environment(\.businessAPI) private var api
     @State private var query = ""
+    /// Published places from the server, and the search they answer.
+    @State private var found: [PublishedPlace] = []
+    @State private var answered = ""
+    @State private var failed = false
+    @State private var attempt = 0
     @Namespace private var cardZoom
 
-    private var matches: [Place] { Place.search(query) }
+    private var trimmed: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    /// The server's places first, since they're the newest, then the ones this phone knows.
+    private var matches: [Place] {
+        let published = answered == trimmed ? found.map(\.place) : []
+        return published + Place.search(query).filter { known in !published.contains { $0.id == known.id } }
+    }
+
+    private struct Request: Equatable {
+        let query: String
+        let attempt: Int
+    }
+
+    private func search() async {
+        let query = trimmed
+        guard !query.isEmpty else {
+            found = []
+            answered = ""
+            return
+        }
+        // Coming back from a place's page shows the same results.
+        guard answered != query || failed else { return }
+        failed = false
+        answered = ""
+        do {
+            // Wait for a pause in the typing.
+            try await Task.sleep(for: .milliseconds(300))
+            // No name is longer than this.
+            let places = query.count > Business.nameLimit ? [] : try await api.places(matching: query)
+            guard !Task.isCancelled else { return }
+            store.updatePublished(places)
+            found = places
+        } catch {
+            guard !Task.isCancelled else { return }
+            found = []
+            failed = true
+        }
+        answered = query
+    }
 
     var body: some View {
         NavigationStack {
@@ -596,12 +641,25 @@ struct SearchView: View {
                             )
                         }
                     } else if matches.isEmpty {
-                        PlayfulEmptyState("No matching business", systemImage: "magnifyingglass")
+                        if answered != trimmed {
+                            ProgressView().frame(maxWidth: .infinity, minHeight: 160)
+                        } else if !failed {
+                            PlayfulEmptyState("No matching business", systemImage: "magnifyingglass")
+                        }
                     } else {
                         DiscoveryGallery(
                             title: "Matching places", places: matches,
                             identifier: "search.gallery", cardPrefix: "search"
                         )
+                    }
+                    if failed && answered == trimmed && !trimmed.isEmpty {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("Couldn't reach JOEYY to look for more places. Check your connection and try again.")
+                                .foregroundStyle(Color.muted)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .accessibilityIdentifier("search.failed")
+                            Button("Try again") { attempt += 1 }.buttonStyle(SecondaryButton())
+                        }
                     }
                 }
                 .padding(24)
@@ -609,10 +667,12 @@ struct SearchView: View {
                 .frame(maxWidth: .infinity)
             }
             .scrollDismissesKeyboard(.interactively)
+            .task(id: Request(query: trimmed, attempt: attempt)) { await search() }
             .background { AppBackground() }
             .toolbarVisibility(.hidden, for: .navigationBar)
-            .navigationDestination(for: Place.self) {
-                PlaceDetailView(place: $0).navigationTransition(.zoom(sourceID: $0.id, in: cardZoom))
+            .navigationDestination(for: Place.self) { place in
+                PlaceDetailView(place: place, published: found.first { $0.place.id == place.id })
+                    .navigationTransition(.zoom(sourceID: place.id, in: cardZoom))
             }
             .environment(\.cardZoom, cardZoom)
         }

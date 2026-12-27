@@ -75,6 +75,7 @@ struct MerchantTheme: Codable, Hashable, Sendable {
     }
 
     static func sample(for place: Place) -> Self {
+        if let published = place.theme { return published }
         var theme = sample(for: place.cardStyle)
         if let punch = place.punch { theme.punchShape = punch }
         switch place.id {

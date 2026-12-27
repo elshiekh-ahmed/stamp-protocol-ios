@@ -141,7 +141,12 @@ enum AppConfiguration {
     }
 
     private static var builtInAPIBaseURLString: String? {
-        Bundle.main.object(forInfoDictionaryKey: "JOEYY_API_BASE_URL") as? String
+        let built = Bundle.main.object(forInfoDictionaryKey: "JOEYY_API_BASE_URL") as? String
+        #if JOEYY_DEV && !targetEnvironment(simulator)
+        // "localhost" on a real iPhone is the phone itself, so a build run from Xcode uses the tap server instead.
+        if serverURL(built)?.host() == "localhost" { return Bundle.main.object(forInfoDictionaryKey: "LoyaltyAPIBaseURL") as? String }
+        #endif
+        return built
     }
 
     private static var builtInSignInBaseURLString: String? {
@@ -265,6 +270,9 @@ struct HTTPAuthAPI: AuthAPI {
 /// UI tests: no network. Google and email are on, codes are "sent", and every code is wrong, so
 /// tests can walk the screens without a server.
 struct UITestAuthAPI: AuthAPI {
+    /// "-signed-in-business": the business side starts signed in.
+    var signedIn = false
+
     func availableMethods() async throws -> [SignInMethod] { [.google, .email] }
     func signIn(role: AccountRole, proof: SignInProof) async throws -> TokenResponse {
         throw AuthError.server(code: "invalidCode", message: "That code is wrong or has expired. Ask for a new one.")
@@ -272,7 +280,10 @@ struct UITestAuthAPI: AuthAPI {
     func sendCode(_ channel: CodeChannel, to target: String) async throws -> CodeSent {
         CodeSent(expiresIn: 600, resendAfter: 30)
     }
-    func refresh(_ refreshToken: String) async throws -> TokenResponse { throw AuthError.signedOut }
+    func refresh(_ refreshToken: String) async throws -> TokenResponse {
+        guard signedIn else { throw AuthError.signedOut }
+        return TokenResponse(accessToken: "test", expiresIn: 600, refreshToken: "test")
+    }
     func signOut(_ refreshToken: String) async {}
 }
 // MARK: Storage

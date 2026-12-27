@@ -13,6 +13,8 @@ struct CardDesignerView: View {
     }
 
     @Environment(PartnerStore.self) private var store
+    @Environment(AccountStore.self) private var accounts
+    @Environment(\.businessAPI) private var api
     @Environment(\.appAccent) private var accent
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var draft = ProgramDraft.starter
@@ -23,6 +25,10 @@ struct CardDesignerView: View {
     @State private var tray = Tray.look
     @State private var previewStamps = 4
     @State private var confirmingPublish = false
+    @State private var publishing = false
+    @State private var signingIn = false
+    /// The business the account already has, while asking whether to replace it.
+    @State private var replacing: String?
     @State private var showingHistory = false
     @State private var coverItem: PhotosPickerItem?
     @State private var loadingCover = false
@@ -50,7 +56,7 @@ struct CardDesignerView: View {
         }
     }
 
-    private var canPublish: Bool { hasChanges && validationMessage == nil && !loadingCover }
+    private var canPublish: Bool { (hasChanges || store.isBehindOnline) && validationMessage == nil && !loadingCover && !publishing }
 
     private var place: Place {
         .businessPreview(
@@ -60,12 +66,12 @@ struct CardDesignerView: View {
         )
     }
 
-    private var publishTitle: String { current == nil ? "Publish card" : "Publish version \(store.nextVersionNumber)" }
+    private var publishTitle: String { current == nil || !hasChanges ? "Publish card" : "Publish version \(store.nextVersionNumber)" }
 
     /// Explains which customers keep their current rules and which get the new version.
     private var publishImpact: String {
         guard current != nil else {
-            return "Publishing makes this card available to new customers."
+            return "Customers can then find this card in Search."
         }
         let next = store.nextVersionNumber
         let impact = store.publishImpact()
@@ -138,6 +144,22 @@ struct CardDesignerView: View {
             } message: {
                 Text(publishImpact)
             }
+            // What's on screen is what's being sent.
+            .disabled(publishing)
+            .sheet(isPresented: $signingIn, onDismiss: {
+                if accounts.account(for: .partner) != nil { publish() }
+            }) {
+                SignInView(role: .partner) { signingIn = false }
+            }
+            .confirmationDialog(
+                "Replace \(replacing ?? "your other business")?",
+                isPresented: Binding(get: { replacing != nil }, set: { if !$0 { replacing = nil } }), titleVisibility: .visible
+            ) {
+                Button("Replace it", role: .destructive) { publish(replacing: true) }
+                    .accessibilityIdentifier("card.replace")
+            } message: {
+                Text("This account already has \(replacing ?? "a business") on JOEYY. Publishing changes its name, location and card to this one.")
+            }
             .alert("Couldn't update the card", isPresented: Binding(
                 get: { failure != nil },
                 set: { if !$0 { failure = nil } }
@@ -180,7 +202,7 @@ struct CardDesignerView: View {
             BugReportButton()
             Button {
                 typing = false
-                if current == nil { publish() } else { confirmingPublish = true }
+                if current == nil || !hasChanges { publish() } else { confirmingPublish = true }
             } label: {
                 Text("Publish")
                     .font(.system(.subheadline, design: .rounded).weight(.heavy))
@@ -200,7 +222,12 @@ struct CardDesignerView: View {
     /// One line that always says where the card stands.
     private var status: some View {
         Group {
-            if let feedback {
+            if publishing {
+                HStack(spacing: 8) {
+                    ProgressView()
+                    Text("Publishing…")
+                }
+            } else if let feedback {
                 Label(feedback, systemImage: "checkmark.circle.fill")
                     .foregroundStyle(accent.color)
                     .accessibilityElement(children: .combine)
@@ -209,6 +236,10 @@ struct CardDesignerView: View {
                 Text("Start with a finished card, then make it yours.")
             } else if hasChanges, let validationMessage {
                 Text(validationMessage)
+            } else if current != nil, !hasChanges, store.isBehindOnline {
+                Text(store.business?.online == nil ? "Only on this phone. Publish it so customers can find it."
+                    : "Publish to show customers your new details.")
+                    .accessibilityIdentifier("card.behind")
             } else if let current, !hasChanges {
                 Text("Version \(current.version) is live").accessibilityIdentifier("card.upToDate")
             } else {
@@ -479,14 +510,40 @@ struct CardDesignerView: View {
         hasLoaded = true
     }
 
-    private func publish() {
-        do {
-            let version = try store.publish(draft)
-            loadDraft()
-            feedback = version.version == 1 ? "Card published." : "Version \(version.version) published."
-        } catch {
-            failure = error.localizedDescription
+    private func publish(replacing replace: Bool = false) {
+        if store.isSample {
+            do { finish(try store.publish(draft)) } catch { failure = error.localizedDescription }
+            return
         }
+        guard accounts.account(for: .partner) != nil else {
+            signingIn = true
+            return
+        }
+        guard !publishing else { return }
+        publishing = true
+        Task {
+            defer { publishing = false }
+            do {
+                let token = try await accounts.accessToken(for: .partner)
+                finish(try await store.publishOnline(draft, api: api, token: token, replacing: replace), online: true)
+            } catch PartnerError.accountHasBusiness(let name) {
+                replacing = name
+            } catch AuthError.signedOut {
+                await accounts.signOut(.partner)
+                failure = "You were signed out. Press Publish to sign in again. Your card is still here."
+            } catch {
+                failure = error.localizedDescription
+            }
+        }
+    }
+
+    private func finish(_ version: ProgramVersion?, online: Bool = false) {
+        let hasPhoto = draft.design.coverJPEG != nil
+        loadDraft()
+        var text = version.map { $0.version == 1 ? "Card published." : "Version \($0.version) published." } ?? "Card published."
+        if online { text += " Customers can find it in Search." }
+        if online && hasPhoto { text += " Your photo only shows on this phone for now." }
+        feedback = text
     }
 }
 

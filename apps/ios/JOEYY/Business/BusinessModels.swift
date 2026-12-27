@@ -16,6 +16,8 @@ struct Business: Codable, Equatable, Sendable {
     var location: String
     var logoPNG: Data?
     var currentProgramVersionID: UUID?
+    /// What customers can find, as last saved on the server. Nil until the first publish.
+    var online: OnlineBusiness? = nil
 }
 
 /// Contrast-safe light and dark card colors. Every preset passes MerchantTheme's 4.5:1 check.
@@ -269,6 +271,8 @@ enum PartnerError: LocalizedError, Equatable {
     case missingBusiness, missingName, nameTooLong, locationTooLong, invalidLogo
     case invalidPunches, missingReward, rewardTooLong, invalidTheme, unchangedProgram
     case storage(String)
+    /// The account already has another business, and publishing would replace it.
+    case accountHasBusiness(String)
 
     var errorDescription: String? {
         switch self {
@@ -282,6 +286,7 @@ enum PartnerError: LocalizedError, Equatable {
         case .rewardTooLong: "Use \(ProgramDraft.rewardLimit) characters or fewer for the reward."
         case .invalidTheme: "Card colors must provide at least 4.5:1 text contrast in light and dark mode."
         case .unchangedProgram: "This matches the published card. Make a change before publishing."
+        case .accountHasBusiness(let name): "This account already has \(name) on JOEYY."
         case .storage(let message): "Couldn't save on this device: \(message)"
         }
     }

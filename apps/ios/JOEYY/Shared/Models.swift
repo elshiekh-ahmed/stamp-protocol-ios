@@ -16,6 +16,8 @@ struct Place: Identifiable, Hashable {
     let cardStyle: CardStyle
     /// The shape the business punches, when the server says. Nil for the built-in sample list.
     var punch: PunchShape? = nil
+    /// The card a business published, when this place was found on the server.
+    var theme: MerchantTheme? = nil
 
     static let punchRange = 3...12
 
@@ -76,8 +78,8 @@ struct Place: Identifiable, Hashable {
     #endif
 
     /// Every cafe the app can show: the built-in list plus the real cafes this phone has a card at (from chip
-    /// taps, see LiveCafes), so real cards appear on Home like any other.
-    static var catalog: [Place] { builtIn + LiveCafes.places }
+    /// taps, see LiveCafes, or added from Search, see PublishedPlaces), so real cards appear on Home like any other.
+    static var catalog: [Place] { builtIn + LiveCafes.places + PublishedPlaces.places }
 
     /// A real cafe from the server rather than the built-in list.
     var isLive: Bool { id.hasPrefix(LiveCafes.idPrefix) }
@@ -309,6 +311,7 @@ final class LoyaltyStore {
         self.defaults = defaults
         // Real cafes first, so their saved cards are recognised when the cards load.
         LiveCafes.load(from: defaults, reset: reset)
+        PublishedPlaces.load(from: defaults, reset: reset)
         if reset {
             resetDemo()
         } else if let data = defaults.data(forKey: key) {
@@ -411,8 +414,26 @@ final class LoyaltyStore {
         }
     }
 
+    /// Goes up when a published place's card changed, since the list of places isn't observed.
+    private(set) var placesRevision = 0
+
+    /// Keeps added cards the same as what the business has published.
+    func updatePublished(_ found: [PublishedPlace]) {
+        let before = PublishedPlaces.saved
+        for place in found where before.contains(where: { $0.id == place.id }) { PublishedPlaces.remember(place, in: defaults) }
+        if PublishedPlaces.saved != before { placesRevision += 1 }
+    }
+
+    /// Adds the card of a place found on the server.
+    func join(_ published: PublishedPlace) {
+        guard canSaveMemberships else { return }
+        PublishedPlaces.remember(published, in: defaults)
+        if let place = Place.catalog.first(where: { $0.id == published.place.id }) { join(place) }
+    }
+
     var activePlaces: [Place] {
-        memberships.filter { !$0.archived }.compactMap { member in
+        _ = placesRevision
+        return memberships.filter { !$0.archived }.compactMap { member in
             Place.catalog.first { $0.id == member.id }
         }
     }
