@@ -15,7 +15,7 @@ struct TapTestInformation: View {
             DisclosureGroup {
                 VStack(alignment: .leading, spacing: 12) {
                     if prototype {
-                        Text("This phone keeps an anonymous test card, not a verified customer account. Account setup is separate work.")
+                        Text("This phone keeps an anonymous test card, not a customer account.")
                         Text("The phone sends the encrypted chip read to the backend. The backend decrypts and verifies it before adding a stamp. Fresh physical reads keep counting; retrying the same read never counts twice.")
                         Text("After a verified scan, confirm Add to Apple Wallet once. Later scans update that same installed card. Cancelling Wallet never undoes a confirmed stamp.")
                     }
@@ -35,6 +35,28 @@ struct TapTestInformation: View {
                     .accessibilityIdentifier("tap.testInformationLabel")
             }
             .accessibilityIdentifier("tap.testInformation")
+        }
+    }
+}
+
+/// Switches the Tap tab between the account's cards and this phone's test card. The two never mix.
+struct TapModeSwitch: View {
+    static let key = "tapsWithoutAccount"
+    /// Until someone chooses, the app does what it was built for (LOYALTY_PROTOTYPE_MODE).
+    static var startsWithoutAccount: Bool { TapMode.configured == .prototype }
+    @AppStorage(Self.key) private var withoutAccount = Self.startsWithoutAccount
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(withoutAccount
+                 ? "You're using a test card. Its stamps don't show on the website and don't move to your account."
+                 : "Just testing? Use a test card. Its stamps don't show on the website and don't move to your account.")
+                .font(.footnote)
+                .foregroundStyle(Color.muted)
+                .fixedSize(horizontal: false, vertical: true)
+            Button(withoutAccount ? "Use my account" : "Try without signing in") { withoutAccount.toggle() }
+                .buttonStyle(SecondaryButton())
+                .accessibilityIdentifier("tap.switchMode")
         }
     }
 }

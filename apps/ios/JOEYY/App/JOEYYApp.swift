@@ -62,7 +62,7 @@ struct JOEYYApp: App {
         }
         _store = State(initialValue: store)
         #if JOEYY_DEV
-        _taps = State(initialValue: SampleTap.isOn ? SampleTap.store() : TapStore(mode: .configured))
+        _taps = State(initialValue: SampleTap.isOn ? SampleTap.store() : TapStore(mode: .prototype))
         #else
         _taps = State(initialValue: TapStore(mode: .configured))
         #endif
@@ -162,6 +162,9 @@ struct RootView: View {
     @State private var setupEntry: SetupEntry?
     @State private var homeEntry = UUID()
     @State private var showingMotionLab = false
+    #if JOEYY_DEV
+    @AppStorage(TapModeSwitch.key) private var tapsWithoutAccount = TapModeSwitch.startsWithoutAccount
+    #endif
 
     var body: some View {
         Group {
@@ -183,9 +186,12 @@ struct RootView: View {
                     }
                     .badge(store.redemptions.filter(\.isAvailable).count)
                     Tab("Tap", systemImage: "wave.3.right", value: .tap) {
-                        // The anonymous NFC prototype keeps its own screen and test cards; otherwise the Tap tab
-                        // shows the signed-in account's cards.
-                        if TapMode.configured == .prototype { TapView() } else { AccountTapView() }
+                        // The signed-in account's cards. The dev app can also collect on a test card without signing in.
+                        #if JOEYY_DEV
+                        if tapsWithoutAccount { TapView() } else { AccountTapView() }
+                        #else
+                        AccountTapView()
+                        #endif
                     }
                     Tab("You", systemImage: "person.crop.circle", value: .you) {
                         ProfileView(onSetup: { setupEntry = .replay })
