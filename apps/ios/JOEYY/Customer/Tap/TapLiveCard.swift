@@ -15,6 +15,8 @@ struct TapLiveCard: View {
                     .accessibilityAddTraits(.isHeader)
             }
             PunchCard(place: card.place, stamps: card.stamps)
+                // Never animates or buzzes: a new stamp is punched on the cafe's own card.
+                .id(card.stamps)
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .firstTextBaseline, spacing: 16) {
                     progress

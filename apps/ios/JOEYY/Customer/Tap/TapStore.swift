@@ -322,3 +322,46 @@ final class TapStore {
         message = (error as? TapError)?.errorDescription ?? "The loyalty service returned an unreadable response. Retry your pending tap or refresh."
     }
 }
+
+#if JOEYY_DEV
+/// "-tap-sample": a pretend stand and server, so the simulator (which has no NFC) can show and test a whole scan.
+@MainActor
+enum SampleTap {
+    static let isOn = ProcessInfo.processInfo.arguments.contains("-tap-sample")
+
+    static func store() -> TapStore {
+        TapStore(api: API(), storage: Storage(), mode: .prototype)
+    }
+
+    static func scan() async throws -> String {
+        try await Task.sleep(for: .seconds(1))
+        return "https://try.thejoeyy.site/tagtt?picc_data=sample&cmac=sample"
+    }
+
+    private final class Storage: TapSessionStorage {
+        private var session: TapSession? = TapSession(token: "sample", username: "sample", prototype: true)
+        func load() throws -> TapSession? { session }
+        func save(_ session: TapSession?) throws { self.session = session }
+    }
+
+    private final class API: TapAPI {
+        private var card = LiveCard(id: UUID(), cafeId: UUID(uuidString: "EE2026B6-A1F5-4A04-B3D4-22464CF02D8D")!, cafeName: "Sample Books",
+                                    stamps: 3, target: 8, rewardsAvailable: 0, updatedAt: "2026-12-27T00:00:00.000Z", punch: .book)
+
+        func cards(token: String) async throws -> [LiveCard] { [card] }
+
+        func tap(_ request: TapRequest, token: String) async throws -> TapResponse {
+            try await Task.sleep(for: .seconds(0.4))
+            card = LiveCard(id: card.id, cafeId: card.cafeId, cafeName: card.cafeName, stamps: card.stamps % card.target + 1, target: card.target,
+                            rewardsAvailable: 0, updatedAt: card.updatedAt, punch: card.punch)
+            return TapResponse(eventId: UUID(), card: card, duplicate: false, verification: TapVerification(verified: true, counter: 1))
+        }
+
+        func startPrototypeSession(token: String?) async throws -> TapSession { TapSession(token: "sample", username: "sample", prototype: true) }
+        func authenticate(username: String, password: String, create: Bool) async throws -> TapSession { throw TapError.unauthorized }
+        func redeem(_ request: TapRequest, token: String) async throws -> RedeemResponse { throw TapError.message("The sample stand has no rewards.") }
+        func pass(cardID: UUID, token: String) async throws -> Data { throw TapError.message("The sample stand has no Wallet pass.") }
+        func logout(token: String) async throws {}
+    }
+}
+#endif

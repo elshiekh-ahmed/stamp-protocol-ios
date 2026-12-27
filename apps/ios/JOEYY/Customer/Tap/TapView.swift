@@ -10,6 +10,9 @@ struct TapView: View {
     @Environment(CardRouter.self) private var router
     /// A tap waiting to open its cafe's card until the Wallet sheet closes.
     @State private var pendingLanding: LiveCard?
+    /// The cards as they were before the scan being handled. Shown until its cafe's card opens, so the new stamp is
+    /// punched once, there, and not here first.
+    @State private var cardsBeforeScan: [LiveCard]?
     @Environment(TapStore.self) private var store
     /// A free drink whose scan was answered here, from the retry button: staff still need to see it.
     @State private var usedTicket: UsedTicket?
@@ -31,7 +34,7 @@ struct TapView: View {
                     TapWelcomeHeader(signedIn: store.isSignedIn, prototype: store.mode == .prototype)
                     if store.isSignedIn {
                         accountControls
-                        if let verification = store.lastVerification {
+                        if store.lastVerification != nil, cardsBeforeScan == nil {
                             Label("Stamp confirmed by the stand", systemImage: "checkmark.seal.fill")
                                 .font(.subheadline)
                                 .foregroundStyle(Color.primary)
@@ -53,7 +56,7 @@ struct TapView: View {
                             .disabled(busy)
                         }
                     }
-                    if store.isBusy && store.cardLoadState != .loading {
+                    if store.isBusy && store.pending != nil && cardsBeforeScan == nil {
                         VerifyingTap()
                     }
                     if let message = store.message {
@@ -77,6 +80,10 @@ struct TapView: View {
             .scrollDismissesKeyboard(.interactively)
             .toolbarVisibility(.hidden, for: .navigationBar)
             .task {
+                if opensScanner {
+                    startScanning()
+                    return
+                }
                 await store.refresh()
                 #if JOEYY_DEV
                 // Screenshots of the collecting state: "-tap-start" starts a test card (dev server only).
@@ -84,7 +91,7 @@ struct TapView: View {
                     await store.startPrototype()
                 }
                 #endif
-                loyalty.syncLive(store.cards, unanswered: store.pending?.cardId)
+                syncCards()
                 await openIncomingLink()
             }
             // A chip link that opened the app waits in the inbox until the screen is free to use it.
@@ -96,7 +103,7 @@ struct TapView: View {
                 if scenePhase == .active && !busy {
                     Task {
                         await store.refresh()
-                        loyalty.syncLive(store.cards, unanswered: store.pending?.cardId)
+                        syncCards()
                     }
                 }
             }
@@ -128,7 +135,11 @@ struct TapView: View {
     private var prototypeControls: some View {
         VStack(alignment: .leading, spacing: 16) {
             Button(store.session == nil ? "Start collecting" : "Continue", systemImage: "wave.3.right") {
-                Task { await store.startPrototype() }
+                Task {
+                    await store.startPrototype()
+                    // Starting is asking to collect, so the scanner opens without a second press.
+                    if opensScanner { startScanning() }
+                }
             }
             .buttonStyle(PrimaryButton())
             .disabled(busy)
@@ -169,7 +180,8 @@ struct TapView: View {
                 .buttonStyle(UtilityButton())
                 .disabled(busy)
             }
-            if store.pending != nil {
+            // Still waiting for the answer isn't a failure: that only shows once the scan has really stopped.
+            if store.pending != nil && cardsBeforeScan == nil {
                 Text("Your last tap didn't go through").font(.system(.headline, design: .rounded).weight(.heavy))
                 Text("We couldn't reach the stand. Try again: it will never count twice.")
                     .font(.subheadline).foregroundStyle(Color.muted)
@@ -177,6 +189,7 @@ struct TapView: View {
                     Task {
                         wallet.message = nil
                         let reward = store.pending?.cardId != nil
+                        if !reward { cardsBeforeScan = store.cards }
                         if let card = await store.retry() {
                             if reward {
                                 usedTicket = loyalty.recordUse(at: card, on: store.lastUse ?? .now).map(UsedTicket.init)
@@ -184,8 +197,9 @@ struct TapView: View {
                                 await updateWallet(for: card, onlyIfInstalled: true)
                                 return
                             }
-                            await updateWallet(for: card, onlyIfInstalled: store.mode != .prototype)
-                            landOnCard(card)
+                            await collected(card)
+                        } else {
+                            cardsBeforeScan = nil
                         }
                     }
                 }
@@ -195,8 +209,8 @@ struct TapView: View {
                     .frame(minHeight: 44)
                     .disabled(busy)
             } else {
-                ScanButton(scanning: isScanning) { Task { await scan() } }
-                    .disabled(busy)
+                ScanButton(scanning: isScanning, checking: cardsBeforeScan != nil) { startScanning() }
+                    .disabled(busy || cardsBeforeScan != nil)
                     .frame(maxWidth: .infinity)
             }
             if isScanning {
@@ -209,8 +223,9 @@ struct TapView: View {
     }
 
     @ViewBuilder private var realCards: some View {
-        if !store.cards.isEmpty {
-            ForEach(store.cards) { card in
+        let cards = cardsBeforeScan ?? store.cards
+        if !cards.isEmpty {
+            ForEach(cards) { card in
                 TapLiveCard(card: card, busy: busy) {
                     Task { await updateWallet(for: card, onlyIfInstalled: false) }
                 }
@@ -254,25 +269,56 @@ struct TapView: View {
         password = ""
     }
 
+    /// Choosing Tap is asking to scan, so the scanner opens by itself. Not when a chip's link brought the person here
+    /// (that scan is already done), or while an earlier one still needs an answer.
+    private var opensScanner: Bool {
+        NFCTagScanner.isAvailable && store.isSignedIn && store.pending == nil && links.url == nil
+            && cardsBeforeScan == nil && !isScanning && wallet.presentation == nil
+    }
+
+    /// Not tied to the screen: opening the cafe's card leaves this tab before Wallet has been updated.
+    private func startScanning() {
+        Task {
+            await scan()
+            // Closed without a scan: show the latest balances instead.
+            if cardsBeforeScan == nil && store.message == nil {
+                await store.refresh()
+                syncCards()
+            }
+        }
+    }
+
+    /// Brings the server's cards into the app, except while a new stamp waits to be punched on its card.
+    private func syncCards() {
+        guard cardsBeforeScan == nil else { return }
+        loyalty.syncLive(store.cards, unanswered: store.pending?.cardId)
+    }
+
     private func scan() async {
-        guard !busy else { return }
+        guard !isScanning, wallet.presentation == nil else { return }
         isScanning = true
         wallet.message = nil
+        store.message = nil
         do {
             let url = try await scanner.scan()
+            // The scanner can open while the cards are still loading. That scan waits its turn, it isn't dropped.
+            while store.isBusy { try await Task.sleep(for: .milliseconds(50)) }
             isScanning = false
+            cardsBeforeScan = store.cards
             if let card = await store.submit(url: url) {
-                await updateWallet(for: card, onlyIfInstalled: store.mode != .prototype)
-                landOnCard(card)
+                await collected(card)
             } else {
+                cardsBeforeScan = nil
                 // The punch card owns the success thunk; a tap that didn't count gets a soft "nope".
                 haptics?.fire(.scanFailed)
             }
         } catch {
             isScanning = false
             let text = (error as? TapError)?.errorDescription ?? "Could not scan this tag. Please try again."
+            // Closing the scanner isn't a problem to report.
+            guard !text.hasPrefix("Scan cancelled") else { return }
             store.message = text
-            if !text.hasPrefix("Scan cancelled") { haptics?.fire(.scanFailed) }
+            haptics?.fire(.scanFailed)
         }
     }
 
@@ -281,11 +327,24 @@ struct TapView: View {
     private func openIncomingLink() async {
         guard links.url != nil, links.ticket == nil, !busy else { return }
         wallet.message = nil
+        cardsBeforeScan = store.cards
         if let card = await store.submitIncoming(from: links) {
-            await updateWallet(for: card, onlyIfInstalled: store.mode != .prototype)
+            await collected(card)
+        } else {
+            cardsBeforeScan = nil
+            if store.message != nil { haptics?.fire(.scanFailed) }
+        }
+    }
+
+    /// A scan counted: open the cafe's card right away, and update Wallet behind it. Only a place's first stamp stops
+    /// to offer Apple Wallet; after that the button on this screen does.
+    private func collected(_ card: LiveCard) async {
+        if store.mode == .prototype && loyalty.membership(for: card.place) == nil {
+            await updateWallet(for: card, onlyIfInstalled: false)
             landOnCard(card)
-        } else if store.message != nil {
-            haptics?.fire(.scanFailed)
+        } else {
+            landOnCard(card)
+            await updateWallet(for: card, onlyIfInstalled: true)
         }
     }
 
@@ -300,7 +359,8 @@ struct TapView: View {
         router.open(place)
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(0.9))
-            loyalty.syncLive(store.cards, unanswered: store.pending?.cardId)
+            cardsBeforeScan = nil
+            syncCards()
         }
     }
 
@@ -361,6 +421,8 @@ private struct VerifyingTap: View {
 /// scanning, and it presses down onto a darker lip with a thud.
 private struct ScanButton: View {
     let scanning: Bool
+    /// The stand was read and its cafe's card is about to open.
+    var checking = false
     let action: () -> Void
     @Environment(\.appAccent) private var accent
     @Environment(\.reduceCardMotion) private var reduceMotion
@@ -372,8 +434,8 @@ private struct ScanButton: View {
             VStack(spacing: 6) {
                 Image(systemName: "wave.3.right")
                     .font(.system(size: 52, weight: .heavy))
-                    .symbolEffect(.variableColor.iterative.reversing, options: .repeat(.continuous), isActive: scanning)
-                Text(scanning ? "Hold near the stand" : "Tap to scan")
+                    .symbolEffect(.variableColor.iterative.reversing, options: .repeat(.continuous), isActive: scanning || checking)
+                Text(checking ? "Adding your stamp" : scanning ? "Hold near the stand" : "Tap to scan")
                     .font(.system(.headline, design: .rounded).weight(.black))
             }
         }
