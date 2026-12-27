@@ -4,6 +4,12 @@ namespace Joeyy.Api.Infrastructure;
 public sealed class HttpError(int status, string message) : Exception(message)
 {
     public int Status { get; } = status;
+
+    /// <summary>For the app to tell problems apart, when a message alone isn't enough.</summary>
+    public string? Code { get; init; }
+
+    /// <summary>With code "alreadyUsed": when the reward was last used, if known.</summary>
+    public string? UsedAt { get; init; }
 }
 
 /// <summary>
