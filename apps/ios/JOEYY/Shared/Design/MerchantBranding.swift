@@ -236,6 +236,11 @@ actor ArtworkLoader {
         }
         try MerchantTheme.validateCoverURL(url)
         if let saved = cache.object(forKey: url as NSURL) { return saved as Data }
+        if let key = PublishedPhoto.key(from: url) {
+            let photo = try await PublishedPhoto.load(key)
+            cache.setObject(photo as NSData, forKey: url as NSURL, cost: photo.count)
+            return photo
+        }
         let (bytes, response) = try await session.bytes(for: URLRequest(
             url: url, cachePolicy: .useProtocolCachePolicy, timeoutInterval: 20
         ))

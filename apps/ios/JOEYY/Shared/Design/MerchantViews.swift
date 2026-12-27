@@ -40,6 +40,7 @@ struct MerchantCover: View {
                         .resizable()
                         .scaledToFill()
                         .frame(width: geometry.size.width, height: geometry.size.height)
+                        .allowsHitTesting(false)
                 } else {
                     CutPaper(pattern: CafePattern(placeID: place.id, artwork: theme.artwork), theme: theme, level: 5, count: 8)
                     if branding.coverURL(for: place) != nil {
@@ -391,8 +392,9 @@ private struct DiscoveryTile: View {
             } else {
                 // The cafe's card as it would look when full.
                 VStack(alignment: .leading, spacing: 0) {
-                    if theme.drawnLook != nil {
-                        CardNameplate(name: place.name, detail: place.printedLocation, theme: theme, size: 29)
+                    let hasPhoto = branding.coverURL(for: place) != nil
+                    if theme.drawnLook != nil || hasPhoto {
+                        CardNameplate(name: place.name, detail: place.printedLocation, theme: theme, size: 29, onPhoto: hasPhoto)
                             .padding(16)
                             .frame(maxWidth: .infinity, minHeight: 230, maxHeight: .infinity, alignment: .topLeading)
                             .background { CafeArt(place: place, stamps: place.requiredPunches) }
