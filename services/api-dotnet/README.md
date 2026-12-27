@@ -32,7 +32,7 @@ public JWKS (`GET /.well-known/jwks.json`) and Bearer verification (`Auth/`). In
 repo reuses `services/api/.dev/signing-key.json` so dev tokens survive restarts and match tokens from Node's
 `npm run token`.
 
-**Not ported (still Node only):** phone codes (`/v1/auth/phone/*` and `/v1/web/phone/*` answer `503 signInUnavailable`; phone is off in Azure today). The website has no Apple/Google sign-in on either backend. The iPhone app and business website still send email codes to Node until they are pointed here.
+**Not ported (still Node only):** phone codes (`/v1/auth/phone/*` and `/v1/web/phone/*` answer `503 signInUnavailable`; phone is off in Azure today). The website has no Apple/Google sign-in on either backend. The business website still sends email codes to Node until it is pointed here.
 
 ## Business owners and places (`Partner/`, `Places/`)
 
@@ -103,6 +103,22 @@ Also needs migration `0009_web_provider_sign_in` (the api refuses to start witho
 `SIGN_IN_METHODS` if that's set, and the website built with `VITE_SIGN_IN_PROVIDERS=apple`. The api checks the settings
 at startup. Data Protection keys live in the container: a restart or a second replica fails only sign-ins that were
 halfway through at Apple.
+
+
+### The iPhone app's cards (`Web/CustomerEndpoints.cs`)
+
+`/v1/customer` (a customer's token from `/v1/auth`) gives the app the same cards the website shows. It is not a second
+model: the routes run the website's own code on the website's tables, for the `customers` row whose `subject` is the
+token's. On with `WEB_ROUTES=1`, off (404) without it. Not in the Node API.
+
+| Route | Answer |
+| --- | --- |
+| `GET /v1/customer/cards` | `{ cards }`, each card as in `GET /v1/web/me/cards` |
+| `POST /v1/customer/taps` with `{ "url" }` | The chip's link, from a scan in the app or a tap that opened it. Reads `picc_data` (or `picc`), `cmac` and `enc` from the link, then answers exactly like `POST /v1/web/taps`. The same link again answers `replayed`, with `alreadyStamped` when the stamp is this account's |
+| `POST /v1/customer/cards/{cardId}/pass` | The signed `.pkpass`: the same pass the website gives for that card. `503 walletUnavailable` when `WALLET_*` isn't set |
+
+A token whose account has been deleted answers `401`. The app must sign in on this same backend (same token issuer),
+and this backend must be the one running the website's Wallet, as for `/v1/web`.
 
 ## Email sign-in codes (`SignIn/`)
 

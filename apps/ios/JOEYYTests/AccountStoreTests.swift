@@ -95,6 +95,16 @@ final class AccountStoreTests: XCTestCase {
         XCTAssertEqual(token, "partner-access-2")
     }
 
+    func testAFreshTokenIsAskedForEvenWhileTheLastOneLooksValid() async throws {
+        let api = FakeAuthAPI()
+        let accounts = makeStore(api: api)
+        try await accounts.signIn(.customer, with: .apple(identityToken: "t", nonce: "n"))
+        let cached = try await accounts.accessToken(for: .customer)
+        let fresh = try await accounts.accessToken(for: .customer, fresh: true)
+        XCTAssertEqual(cached, "customer-access-1")
+        XCTAssertEqual(fresh, "customer-access-2")
+    }
+
     func testRevokedSessionSignsOutThatSideOnly() async throws {
         let api = FakeAuthAPI()
         let keychain = MemorySecureStore()
@@ -224,78 +234,35 @@ final class AccountStoreTests: XCTestCase {
         XCTAssertEqual(AppConfiguration.builtInAPIBaseURL.absoluteString, "http://localhost:8080")
     }
 
-    func testSignInAddressPrefersOverridesThenBuildSettingThenAPIBaseURL() {
-        let node = "https://node.example.com"
-        let dotnet = "https://dotnet.example.com"
-        let apiOverride = "http://192.168.1.20:8080"
-        let signInOverride = "http://192.168.1.20:8081"
-
-        XCTAssertEqual(
-            AppConfiguration.resolveSignInBaseURL(signInOverride: nil, apiOverride: nil, builtSignIn: dotnet, builtAPI: node).absoluteString,
-            dotnet
-        )
-        XCTAssertEqual(
-            AppConfiguration.resolveSignInBaseURL(signInOverride: nil, apiOverride: nil, builtSignIn: "", builtAPI: node).absoluteString,
-            node
-        )
-        XCTAssertEqual(
-            AppConfiguration.resolveSignInBaseURL(signInOverride: nil, apiOverride: nil, builtSignIn: nil, builtAPI: nil).absoluteString,
-            "http://localhost:8080"
-        )
-        XCTAssertEqual(
-            AppConfiguration.resolveSignInBaseURL(signInOverride: nil, apiOverride: apiOverride, builtSignIn: dotnet, builtAPI: node).absoluteString,
-            apiOverride
-        )
-        XCTAssertEqual(
-            AppConfiguration.resolveSignInBaseURL(signInOverride: signInOverride, apiOverride: apiOverride, builtSignIn: dotnet, builtAPI: node).absoluteString,
-            signInOverride
-        )
-        // Debug leaves JOEYY_SIGN_IN_BASE_URL empty, so it falls back to JOEYY_API_BASE_URL (localhost).
-        XCTAssertEqual(AppConfiguration.builtInSignInBaseURL.absoluteString, "http://localhost:8080")
-    }
-
-    func testHTTPAuthAPISplitsProviderSignInAndSessionsFromMethodsAndCodes() async throws {
+    func testHTTPAuthAPISendsEverySignInRequestToItsAddress() async throws {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [AuthRoutingFixture.self]
         let session = URLSession(configuration: configuration)
-        let nodeURL = try XCTUnwrap(URL(string: "https://node.joeyy.test"))
         let dotnetURL = try XCTUnwrap(URL(string: "https://dotnet.joeyy.test"))
 
         AuthRoutingFixture.reset()
-        let splitAPI = HTTPAuthAPI(baseURL: nodeURL, signInBaseURL: dotnetURL, session: session)
-        let methods = try await splitAPI.availableMethods()
+        let api = HTTPAuthAPI(baseURL: dotnetURL, session: session)
+        let methods = try await api.availableMethods()
         XCTAssertEqual(methods, [.google, .email])
-        _ = try await splitAPI.sendCode(.email, to: "pat@example.com")
-        _ = try await splitAPI.sendCode(.phone, to: "+12065550101")
-        _ = try await splitAPI.signIn(role: .customer, proof: .code(.email, target: "pat@example.com", code: "123456"))
-        _ = try await splitAPI.signIn(role: .partner, proof: .code(.phone, target: "+12065550101", code: "654321"))
-        _ = try await splitAPI.signIn(role: .customer, proof: .google(idToken: "g-token", nonce: "nonce-123456789012"))
-        _ = try await splitAPI.signIn(role: .partner, proof: .apple(identityToken: "a-token", nonce: "nonce-123456789012"))
-        _ = try await splitAPI.refresh("r1")
-        await splitAPI.signOut("r2")
+        _ = try await api.sendCode(.email, to: "pat@example.com")
+        _ = try await api.sendCode(.phone, to: "+12065550101")
+        _ = try await api.signIn(role: .customer, proof: .code(.email, target: "pat@example.com", code: "123456"))
+        _ = try await api.signIn(role: .partner, proof: .code(.phone, target: "+12065550101", code: "654321"))
+        _ = try await api.signIn(role: .customer, proof: .google(idToken: "g-token", nonce: "nonce-123456789012"))
+        _ = try await api.signIn(role: .partner, proof: .apple(identityToken: "a-token", nonce: "nonce-123456789012"))
+        _ = try await api.refresh("r1")
+        await api.signOut("r2")
 
         XCTAssertEqual(AuthRoutingFixture.takeRecorded(), [
-            "GET node.joeyy.test/v1/auth/methods",
-            "POST node.joeyy.test/v1/auth/email/start",
-            "POST node.joeyy.test/v1/auth/phone/start",
-            "POST node.joeyy.test/v1/auth/email/verify",
-            "POST node.joeyy.test/v1/auth/phone/verify",
+            "GET dotnet.joeyy.test/v1/auth/methods",
+            "POST dotnet.joeyy.test/v1/auth/email/start",
+            "POST dotnet.joeyy.test/v1/auth/phone/start",
+            "POST dotnet.joeyy.test/v1/auth/email/verify",
+            "POST dotnet.joeyy.test/v1/auth/phone/verify",
             "POST dotnet.joeyy.test/v1/auth/google",
             "POST dotnet.joeyy.test/v1/auth/apple",
             "POST dotnet.joeyy.test/v1/auth/refresh",
             "POST dotnet.joeyy.test/v1/auth/sign-out",
-        ])
-
-        // Omitting signInBaseURL sends everything to baseURL.
-        let singleAPI = HTTPAuthAPI(baseURL: nodeURL, session: session)
-        _ = try await singleAPI.signIn(role: .customer, proof: .google(idToken: "g-token", nonce: "nonce-123456789012"))
-        _ = try await singleAPI.refresh("r1")
-        await singleAPI.signOut("r2")
-
-        XCTAssertEqual(AuthRoutingFixture.takeRecorded(), [
-            "POST node.joeyy.test/v1/auth/google",
-            "POST node.joeyy.test/v1/auth/refresh",
-            "POST node.joeyy.test/v1/auth/sign-out",
         ])
     }
 }

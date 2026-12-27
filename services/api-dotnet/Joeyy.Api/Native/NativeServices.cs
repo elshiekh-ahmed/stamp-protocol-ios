@@ -60,6 +60,10 @@ public static class NativeReadiness
         {
             throw new InvalidOperationException("Native NFC requires explicit migration 0010_native_redeem; run the migrate command as the schema owner.");
         }
+        if (!await db.QueryFirst("SELECT 1 FROM schema_migrations WHERE version='0011_native_punch'", _ => true))
+        {
+            throw new InvalidOperationException("Native NFC requires explicit migration 0011_native_punch; run the migrate command as the schema owner.");
+        }
         await db.Execute("SELECT is_prototype FROM native_customers WHERE false");
         await db.Execute(string.Join(" UNION ALL ", Tables.Select(table => $"SELECT 1 FROM {table} WHERE false")));
     }

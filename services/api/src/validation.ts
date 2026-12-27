@@ -12,6 +12,12 @@ export const REWARD_LIMIT = 60; // ProgramDraft.rewardLimit
 
 export const TYPEFACES = ["standard", "rounded", "serif", "monospaced"] as const;
 export const ARTWORKS = ["rail", "cloud", "stone"] as const;
+/** The shapes a business can punch: PunchShape in the app, PunchShapes.cs, and migration 0011. */
+export const PUNCHES = ["bean", "book", "bread", "cup", "flower", "paw", "scissors", "star", "heart", "leaf"] as const;
+
+/** How the card's picture is drawn, and how dark it is: CardLook and CardMood in the app, and PartnerValidation.cs. */
+export const LOOKS = ["slopes", "waves", "cutOut", "bigStamp", "print", "stripes", "checks", "bigName"] as const;
+export const MOODS = ["dark", "light", "bright"] as const;
 
 export interface Theme {
     lightPaper: string;
@@ -21,6 +27,12 @@ export interface Theme {
     typeface: (typeof TYPEFACES)[number];
     artwork: (typeof ARTWORKS)[number];
     allowsMotion: boolean;
+    /** Left out for a bean, like every card published before businesses could choose. */
+    punch?: (typeof PUNCHES)[number];
+    /** Left out for a card drawn by its artwork alone. */
+    look?: (typeof LOOKS)[number];
+    /** Left out for a dark card. */
+    mood?: (typeof MOODS)[number];
 }
 
 export interface BusinessInput {
@@ -136,6 +148,12 @@ export function parseTheme(value: unknown): Theme {
         throw invalid("invalidTheme", `artwork must be one of ${ARTWORKS.join(", ")}.`);
     }
     if (typeof value.allowsMotion !== "boolean") throw invalid("invalidTheme", "allowsMotion must be true or false.");
+    const punch = (value.punch ?? "bean") as (typeof PUNCHES)[number];
+    if (!PUNCHES.includes(punch)) throw invalid("invalidTheme", `punch must be one of ${PUNCHES.join(", ")}.`);
+    const look = (value.look ?? undefined) as Theme["look"];
+    if (look !== undefined && !LOOKS.includes(look)) throw invalid("invalidTheme", `look must be one of ${LOOKS.join(", ")}.`);
+    const mood = (value.mood ?? "dark") as (typeof MOODS)[number];
+    if (!MOODS.includes(mood)) throw invalid("invalidTheme", `mood must be one of ${MOODS.join(", ")}.`);
     if (value.coverURL !== undefined && value.coverURL !== null) {
         // Covers are uploaded through the API and served by short-lived URLs; clients can't set one.
         throw invalid("invalidTheme", "coverURL is set by the server. Upload a cover image instead.");
@@ -148,6 +166,10 @@ export function parseTheme(value: unknown): Theme {
         typeface: value.typeface as Theme["typeface"],
         artwork: value.artwork as Theme["artwork"],
         allowsMotion: value.allowsMotion,
+        // A bean is saved as "no choice", so choosing it on an older card isn't a change to publish.
+        ...(punch === "bean" ? {} : { punch }),
+        ...(look === undefined ? {} : { look }),
+        ...(mood === "dark" ? {} : { mood }),
     };
 }
 
@@ -184,7 +206,7 @@ export function parseProgram(body: unknown): ProgramInput {
 
 /** True when two programs would look and behave identically (publishing would change nothing). */
 export function sameProgram(a: ProgramInput, b: ProgramInput): boolean {
-    const keys: (keyof Theme)[] = ["lightPaper", "lightInk", "darkPaper", "darkInk", "typeface", "artwork", "allowsMotion"];
+    const keys: (keyof Theme)[] = ["lightPaper", "lightInk", "darkPaper", "darkInk", "typeface", "artwork", "allowsMotion", "punch"];
     return (
         a.requiredPunches === b.requiredPunches &&
         a.rewardDescription === b.rewardDescription &&

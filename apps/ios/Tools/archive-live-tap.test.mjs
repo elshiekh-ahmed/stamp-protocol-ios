@@ -67,6 +67,28 @@ test("unready or disposable endpoints cannot produce an apparently shippable arc
     assert.equal(runs, 0);
 });
 
+test("extra xcodebuild arguments come last but cannot replace the checked service settings", async () => {
+    const request = async () => Response.json({
+        status: "ok", factoryKeyTest: true, publicBaseURL: "https://joeyy.example.com",
+    });
+    let seen;
+    await archiveLiveTap("https://joeyy.example.com", {
+        request,
+        extraArgs: ["DEVELOPMENT_TEAM=TEAM123", "CURRENT_PROJECT_VERSION=101"],
+        run: (_command, args) => { seen = args; return { status: 0 }; },
+    });
+    assert.deepEqual(seen.slice(-2), ["DEVELOPMENT_TEAM=TEAM123", "CURRENT_PROJECT_VERSION=101"]);
+    let runs = 0;
+    const run = () => { runs++; return { status: 0 }; };
+    await assert.rejects(archiveLiveTap("https://joeyy.example.com", {
+        request, run, extraArgs: ["LOYALTY_API_BASE_URL=https://other.example.com"],
+    }), /checked server/);
+    await assert.rejects(archiveLiveTap("https://joeyy.example.com", {
+        request, run, extraArgs: ["LOYALTY_PROTOTYPE_MODE=YES"],
+    }), /checked server/);
+    assert.equal(runs, 0);
+});
+
 test("one-session tunnel archives require both explicit opt-in and a ready prototype server", async () => {
     const origin = "https://single-session.trycloudflare.com";
     let runs = 0;

@@ -139,7 +139,10 @@ to this contract, so the card designer preview is exactly what customers see.
     "artwork": "cloud",
     "coverKey": "businesses/<businessId>/cover/<uuid>.jpg",
     "coverURL": "https://example.invalid/signed-url",
-    "allowsMotion": true
+    "allowsMotion": true,
+    "punch": "book",
+    "look": "cutOut",
+    "mood": "light"
   },
   "publishedAt": "2026-11-09T18:00:00Z"
 }
@@ -151,6 +154,12 @@ Rules (identical to the apps):
 - `rewardDescription` is trimmed and 1–60 characters (`ProgramDraft.rewardLimit`).
 - `typeface` is `standard`, `rounded`, `serif`, or `monospaced` (`MerchantTheme.Typeface`).
 - `artwork` is `rail`, `cloud`, or `stone` (Clipped, Rounded, or Square card stock).
+- `punch` is the shape customers' stamps are drawn in: `bean`, `book`, `bread`, `cup`, `flower`, `paw`,
+  `scissors`, `star`, `heart`, or `leaf` (`PunchShape`). It's optional, and responses leave it out for a bean. Only
+  ever add shapes; an app draws one it doesn't know as a bean.
+- `look` is how the card's picture is drawn: `slopes`, `waves`, `cutOut`, `bigStamp`, `print`, `stripes`, `checks`, or
+  `bigName` (`CardLook`). `mood` is `dark`, `light`, or `bright` (`CardMood`). Both are optional: without a look the
+  card is drawn by its `artwork`, and responses leave the mood out for a dark card. Only ever add to these lists.
 - The light and dark ink/paper pairs must each meet a **4.5:1** contrast ratio
   (`MerchantTheme.validate()`). The server re-validates and rejects failures with `400`.
 - `coverKey` is the key of a cover this business uploaded (section 8.1), or `null` for the card's
@@ -344,12 +353,13 @@ customers.
 | GET | `/v1/places?query=` | Search by business name or exact client ID (not location). **No token needed** |
 | GET | `/v1/places/{placeId}` | A business and its live card configuration. **No token needed** |
 | POST | `/v1/customer/cards` | Enroll in a business (idempotent) |
-| GET | `/v1/customer/cards` | Open cards with progress, archived state, and favorites |
+| GET | `/v1/customer/cards` | The account's cards: the same ones, in the same shape, as the website's `/v1/web/me/cards`. **Built** (ASP.NET, with `WEB_ROUTES=1`). Archived state and favorites are not built |
+| POST | `/v1/customer/taps` | A chip tap from the app, `{ url }`: the same check, stamp and answers as `/v1/web/taps`. **Built** |
 | POST | `/v1/customer/cards/{cardId}/claim` | Optionally close a full card early |
 | PATCH | `/v1/customer/cards/{cardId}` | Archive or restore; favorite or unfavorite |
 | GET | `/v1/customer/rewards` | Available and used rewards (the Redeemed tab) |
 | GET, PUT, DELETE | `/v1/customer/groups[/{id}]` | Groups (unique names, 1–40 characters) |
-| POST | `/v1/customer/cards/{cardId}/pass` | A signed Wallet pass |
+| POST | `/v1/customer/cards/{cardId}/pass` | A signed Wallet pass, the one the website gives for the same card. **Built** |
 
 ### 8.2a Website diners (cookie session)
 
