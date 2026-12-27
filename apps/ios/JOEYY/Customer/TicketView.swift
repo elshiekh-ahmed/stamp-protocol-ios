@@ -163,6 +163,7 @@ struct CouponDetailView: View {
             store.syncLive(taps.cards, unanswered: taps.pending?.cardId)
             show(.alreadyUsed(date))
         case .offline: show(.offline)
+        case .unavailable: show(.unavailable)
         case .failed(let text): show(.failed(text))
         }
     }
@@ -310,11 +311,12 @@ struct CouponDetailView: View {
 
 /// Why a scan didn't use the ticket. In every case the reward is safe, or was already used once.
 private enum UseProblem: Equatable {
-    case wrongCafe(String), offline, alreadyUsed(Date?), failed(String)
+    case wrongCafe(String), offline, alreadyUsed(Date?), unavailable, failed(String)
 
     var canRetry: Bool {
         switch self {
-        case .wrongCafe, .alreadyUsed: false
+        // Trying again can't help when this server doesn't have free drinks yet.
+        case .wrongCafe, .alreadyUsed, .unavailable: false
         case .offline, .failed: true
         }
     }
@@ -324,7 +326,7 @@ private enum UseProblem: Equatable {
         case .wrongCafe: "questionmark"
         case .offline: "wifi.exclamationmark"
         case .alreadyUsed: "cup.and.saucer.fill"
-        case .failed: "exclamationmark"
+        case .unavailable, .failed: "exclamationmark"
         }
     }
 
@@ -333,6 +335,7 @@ private enum UseProblem: Equatable {
         case .wrongCafe: "This one is for \(place)"
         case .offline: "We couldn't check that"
         case .alreadyUsed: "This was already used"
+        case .unavailable: "Not ready here yet"
         case .failed: "That didn't work"
         }
     }
@@ -342,6 +345,7 @@ private enum UseProblem: Equatable {
         case .wrongCafe(let text): "\(text) Your \(offer) is still here."
         case .offline: "Your phone couldn't reach JOEYY. Try again: it can never be used twice."
         case .alreadyUsed(let date): date.map { "\($0.usedLine), at \(place)." } ?? "It was used at \(place)."
+        case .unavailable: "Free drinks can't be used in the app here yet. Your \(offer) is safe. Ask staff."
         case .failed(let text): text
         }
     }

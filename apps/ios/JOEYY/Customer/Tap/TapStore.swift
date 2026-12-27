@@ -177,7 +177,7 @@ final class TapStore {
     private(set) var lastUse: Date?
 
     enum UseOutcome {
-        case used(LiveCard, at: Date), wrongCafe(String), alreadyUsed(Date?), offline, failed(String)
+        case used(LiveCard, at: Date), wrongCafe(String), alreadyUsed(Date?), offline, unavailable, failed(String)
     }
 
     /// Uses one reward on this card with a scan of the stand. If an earlier scan for it never got its answer, that
@@ -222,6 +222,7 @@ final class TapStore {
             message = text
             switch code {
             case "wrongCafe": return .wrongCafe(text)
+            case "unsupported": return .unavailable
             case "alreadyUsed": return .alreadyUsed(usedAt.flatMap(Self.date))
             default: return .failed(text)
             }

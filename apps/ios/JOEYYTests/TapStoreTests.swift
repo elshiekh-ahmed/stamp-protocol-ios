@@ -73,7 +73,7 @@ final class TapStoreTests: XCTestCase {
         XCTAssertNil(storage.value?.pending)
         guard case .alreadyUsed(let date) = await store.useReward(cardID: api.card.id, url: "https://cafe.test/t?counter=2") else { return XCTFail("already used") }
         XCTAssertNotNil(date)
-        guard case .failed = await store.useReward(cardID: api.card.id, url: "https://cafe.test/t?counter=3") else { return XCTFail("refused") }
+        guard case .unavailable = await store.useReward(cardID: api.card.id, url: "https://cafe.test/t?counter=3") else { return XCTFail("refused") }
         XCTAssertNil(storage.value?.pending)
     }
 
