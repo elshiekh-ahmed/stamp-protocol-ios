@@ -24,8 +24,10 @@ struct LiveCard: Codable, Identifiable, Equatable, Sendable {
     let target: Int
     let rewardsAvailable: Int
     let updatedAt: String
+    /// The place's punch shape. Older servers don't send one, which is a bean.
+    var punch: PunchShape? = nil
 
-    var place: Place { LiveCafes.place(cafeId: cafeId, name: cafeName, target: target) }
+    var place: Place { LiveCafes.place(cafeId: cafeId, name: cafeName, target: target, punch: punch) }
 }
 
 struct TapRequest: Codable, Equatable, Sendable {

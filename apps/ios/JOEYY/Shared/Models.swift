@@ -14,6 +14,8 @@ struct Place: Identifiable, Hashable {
     let rewardDescription: String
     let website: String
     let cardStyle: CardStyle
+    /// The shape the business punches, when the server says. Nil for the built-in sample list.
+    var punch: PunchShape? = nil
 
     static let punchRange = 3...12
 
@@ -774,15 +776,20 @@ enum LiveCafes {
         let cafeId: UUID
         let name: String
         let target: Int
+        /// Nil in lists saved before servers sent a shape.
+        var punch: PunchShape? = nil
+
+        var place: Place { LiveCafes.place(cafeId: cafeId, name: name, target: target, punch: punch) }
     }
 
-    static func place(cafeId: UUID, name: String, target: Int) -> Place {
+    static func place(cafeId: UUID, name: String, target: Int, punch: PunchShape? = nil) -> Place {
         let styles = CardStyle.allCases
         let pick = withUnsafeBytes(of: cafeId.uuid) { $0.reduce(0) { $0 &+ Int($1) } }
         return Place(id: idPrefix + cafeId.uuidString, clientID: cafeId.uuidString, name: name,
                      neighborhood: "", address: "", requiredPunches: min(max(target, Place.punchRange.lowerBound),
                                                                          Place.punchRange.upperBound),
-                     rewardDescription: "Free drink", website: "", cardStyle: styles[pick % styles.count])
+                     rewardDescription: (punch ?? .bean).isDrink ? "Free drink" : "Free reward", website: "",
+                     cardStyle: styles[pick % styles.count], punch: punch)
     }
 
     static func load(from defaults: UserDefaults, reset: Bool) {
@@ -791,15 +798,15 @@ enum LiveCafes {
             defaults.removeObject(forKey: seenKey)
         }
         let saved = defaults.data(forKey: placesKey).flatMap { try? JSONDecoder().decode([Saved].self, from: $0) } ?? []
-        places = saved.map { place(cafeId: $0.cafeId, name: $0.name, target: $0.target) }
+        places = saved.map(\.place)
     }
 
     /// Adds (or renames) the card's cafe and remembers it.
     @discardableResult
     static func register(_ card: LiveCard, in defaults: UserDefaults) -> Place {
-        let place = place(cafeId: card.cafeId, name: card.cafeName, target: card.target)
+        let place = card.place
         var saved = defaults.data(forKey: placesKey).flatMap { try? JSONDecoder().decode([Saved].self, from: $0) } ?? []
-        let entry = Saved(cafeId: card.cafeId, name: card.cafeName, target: card.target)
+        let entry = Saved(cafeId: card.cafeId, name: card.cafeName, target: card.target, punch: card.punch)
         if let index = saved.firstIndex(where: { $0.cafeId == card.cafeId }) {
             guard saved[index] != entry else { return place }
             saved[index] = entry
@@ -807,7 +814,7 @@ enum LiveCafes {
             saved.append(entry)
         }
         defaults.set(try? JSONEncoder().encode(saved), forKey: placesKey)
-        places = saved.map { self.place(cafeId: $0.cafeId, name: $0.name, target: $0.target) }
+        places = saved.map(\.place)
         return place
     }
 

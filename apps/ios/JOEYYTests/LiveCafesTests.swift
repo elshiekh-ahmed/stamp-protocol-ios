@@ -29,6 +29,20 @@ final class LiveCafesTests: XCTestCase {
         XCTAssertEqual(store.membership(for: place)?.currentStampDates.count, 2, "Each stamp has a date")
     }
 
+    func testARealPlaceIsDrawnInTheShapeTheServerSends() throws {
+        let store = LoyaltyStore(defaults: defaults, reset: true)
+        let old = Data(#"{"id":"\#(UUID())","cafeId":"\#(cafe)","cafeName":"Elm Street Books","stamps":2,"target":8,"rewardsAvailable":0,"updatedAt":"2026-12-23T00:00:00Z"}"#.utf8)
+        var card = try JSONDecoder().decode(LiveCard.self, from: old)
+        XCTAssertEqual(MerchantTheme.sample(for: card.place).punchShape, .bean, "An older server sends no shape")
+        card.punch = .book
+        store.syncLive([card])
+        // Remembered for the next launch, before the server has answered.
+        LiveCafes.load(from: defaults, reset: false)
+        let place = try XCTUnwrap(Place.catalog.first { $0.name == "Elm Street Books" })
+        XCTAssertEqual(MerchantTheme.sample(for: place).punchShape, .book)
+        XCTAssertEqual(place.rewardDescription, "Free reward")
+    }
+
     func testSyncingAgainChangesNothingAndNewStampsAreAdded() throws {
         let store = LoyaltyStore(defaults: defaults, reset: true)
         store.syncLive([card(2)])

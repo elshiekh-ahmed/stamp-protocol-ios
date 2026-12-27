@@ -73,6 +73,7 @@ struct MerchantTheme: Codable, Hashable, Sendable {
 
     static func sample(for place: Place) -> Self {
         var theme = sample(for: place.cardStyle)
+        if let punch = place.punch { theme.punchShape = punch }
         switch place.id {
         case "saint-bread":
             theme.lightPaper = 0xFF9FB0

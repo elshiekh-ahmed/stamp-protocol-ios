@@ -58,8 +58,8 @@ Playful but clean: cut coloured card, not cartoons and not flat pastel (`PaperCa
   speckled or woody.
 - **All cards are plain bars** of the cafe's colour with a big count: no pattern, all the same height.
 - **A punch for each business** (`PunchShape`, `MerchantTheme.punchShape`): ten ready-made shapes (bean, book, bread…)
-  picked in the card designer, never uploads. Draw stamps with `StampedPunch`; never hard-code a bean. The choice is
-  only on the business's phone until the server stores it. Apple Wallet still draws beans.
+  picked in the card designer, never uploads. Draw stamps with `StampedPunch`; never hard-code a bean. A real
+  place's shape comes from the server with its card, and its Wallet pass draws the same one.
 - **You** leads with a stack of straight paper sheets, one per place (no cut edges). Customers can't pick an accent colour.
 - **Mint and teal only mean something earned.** The last spot on every card is the free drink's cup.
 - **Paper doesn't invert.** At night cards keep their colours and the page behind goes dark.
