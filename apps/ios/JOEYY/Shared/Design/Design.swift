@@ -1001,11 +1001,12 @@ struct PlaceMark: View {
 /// Marks a card as the place its page zooms out of when opened, so the card seems to grow into the page.
 private struct CardZoomSource: ViewModifier {
     let id: String
+    let cornerRadius: CGFloat
     @Environment(\.cardZoom) private var zoom
 
     func body(content: Content) -> some View {
         if let zoom {
-            content.matchedTransitionSource(id: id, in: zoom) { $0.clipShape(RoundedRectangle(cornerRadius: 14)) }
+            content.matchedTransitionSource(id: id, in: zoom) { $0.clipShape(RoundedRectangle(cornerRadius: cornerRadius)) }
         } else {
             content
         }
@@ -1013,7 +1014,9 @@ private struct CardZoomSource: ViewModifier {
 }
 
 extension View {
-    func cardZoomSource(_ id: String) -> some View { modifier(CardZoomSource(id: id)) }
+    func cardZoomSource(_ id: String, cornerRadius: CGFloat = 14) -> some View {
+        modifier(CardZoomSource(id: id, cornerRadius: cornerRadius))
+    }
 }
 
 /// The app's "nothing here yet" screen, in place of the system's grey one (DESIGN.md: no stock grey islands): a

@@ -92,8 +92,6 @@ struct HomeView: View {
                         if !store.activePlaces.contains(where: \.isLive) {
                             HowItWorks()
                         }
-                        SectionHeading(title: "All cards")
-                            .padding(.top, 6)
                     }
                     if showingSearch {
                         CollectionSearchField(
@@ -140,9 +138,9 @@ struct HomeView: View {
                         }
                     } else {
                         PlaceStack(
-                            title: collectionName,
+                            title: filter == .all && !showingSearch ? "All cards" : collectionName,
                             places: places, identifier: "home.stack", cardPrefix: "card",
-                            showsTitle: false,
+                            showsTitle: filter == .all && !showingSearch,
                             orderCollection: selectedGroup.map { .group($0.id) } ?? .home,
                             edit: selectedGroup == nil ? nil : { editingGroup = selectedGroup }
                         )

@@ -45,6 +45,20 @@ cheer for it.
 - **Respect Reduce Motion.** When it's on, swap bounces and confetti for a simple fade, and keep the vibration. Use
   `@Environment(\.accessibilityReduceMotion)` (the app also has `simulatingReducedMotion` for tests).
 
+## Paper cards
+
+A cafe's card is a thing you could pick up (`PaperCard.swift`), first used in Home's "All cards".
+
+- **Thick cream card** with the cafe's colour printed inside a cream border, never a flat coloured box.
+- **Soft, not harsh.** You notice the grain up close, not at first glance. No scratches, worn ink or rough edges.
+- **Every card in a list is the same size** with the same layout, wherever it sits.
+- **Beans are stamped by hand:** each has its own small angle. Empty spots are shallow dents.
+- **A full card gets the teal "FREE READY" stamp.** Nothing else on the card is teal except the reward spot.
+- **Tilts stay under one degree,** and there are none at the largest text sizes.
+- **Paper doesn't invert.** At night the card stays cream, just a little dimmer.
+- The zoom transition trims anything outside a card's outline, so draw its edge and shadow with `cardThickness()`,
+  outside the transition's source.
+
 ## Structure and words
 
 Checked against published guidance on 2026-12-26. Each rule is something you can look at a screen and answer yes or no.
