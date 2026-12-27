@@ -205,7 +205,7 @@ final class MerchantFlowTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["coupon.title"].waitForExistence(timeout: 10))
         app.buttons["coupon.use"].tap()
         app.alerts.buttons["Mark as used"].tap()
-        XCTAssertEqual(app.staticTexts["coupon.status"].label, "USED")
+        XCTAssertTrue(app.staticTexts["coupon.status"].label.hasPrefix("Used "))
         app.buttons["Done"].tap()
         XCTAssertEqual(progress.label, "1 of 6 stamps")
         app.tabBars.buttons["You"].tap()
@@ -232,9 +232,9 @@ final class MerchantFlowTests: XCTestCase {
         XCTAssertEqual(progress.label, "1 of 6 stamps")
         XCTAssertFalse(app.staticTexts["detail.pendingStamps"].exists)
         app.tabBars.buttons["Rewards"].tap()
-        app.segmentedControls["redeemed.collection"].buttons["Used"].tap()
+        app.buttons["redeemed.used"].tap()
         app.buttons["coupon.cloud-city.stack"].tap()
-        XCTAssertEqual(app.staticTexts["coupon.status"].label, "USED")
+        XCTAssertTrue(app.staticTexts["coupon.status"].label.hasPrefix("Used "))
         XCTAssertFalse(app.buttons["coupon.use"].exists)
     }
 
