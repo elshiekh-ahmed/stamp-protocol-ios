@@ -10,6 +10,8 @@ struct Storefront: View {
 
     private let cream = Color(hex: 0xFAF2E2)
     private let glow = Color(hex: 0xFFD98A)
+    /// The dark parts of the drawing stay dark in dark mode; the theme's text colour would turn them pale.
+    private var ink: Color { Color(hex: theme.lightInk) }
 
     var body: some View {
         GeometryReader { geometry in
@@ -26,19 +28,19 @@ struct Storefront: View {
                 // The building and its roof line.
                 Rectangle().fill(cream)
                     .frame(width: width, height: ground - top).offset(x: left, y: top)
-                Rectangle().fill(theme.ink)
+                Rectangle().fill(ink)
                     .frame(width: width + w * 0.03, height: h * 0.045).offset(x: left - w * 0.015, y: top)
 
                 // Upper windows.
                 ForEach(0..<2, id: \.self) { index in
                     RoundedRectangle(cornerRadius: 2).fill(glow.opacity(0.85))
-                        .overlay { RoundedRectangle(cornerRadius: 2).strokeBorder(theme.ink.opacity(0.8), lineWidth: max(1, h * 0.012)) }
+                        .overlay { RoundedRectangle(cornerRadius: 2).strokeBorder(ink.opacity(0.8), lineWidth: max(1, h * 0.012)) }
                         .frame(width: width * 0.16, height: h * 0.09)
                         .offset(x: left + width * (index == 0 ? 0.2 : 0.64), y: top + h * 0.075)
                 }
 
                 // The sign.
-                Rectangle().fill(theme.ink)
+                Rectangle().fill(ink)
                     .frame(width: width * 0.78, height: h * 0.085)
                     .overlay {
                         Text(sign)
@@ -56,26 +58,26 @@ struct Storefront: View {
 
                 // Shop windows and the door.
                 RoundedRectangle(cornerRadius: 2).fill(glow.opacity(0.7))
-                    .overlay { RoundedRectangle(cornerRadius: 2).strokeBorder(theme.ink.opacity(0.8), lineWidth: max(1, h * 0.012)) }
+                    .overlay { RoundedRectangle(cornerRadius: 2).strokeBorder(ink.opacity(0.8), lineWidth: max(1, h * 0.012)) }
                     .frame(width: width * 0.3, height: ground - top - h * 0.47)
                     .offset(x: left + width * 0.07, y: top + h * 0.45)
                 RoundedRectangle(cornerRadius: 2).fill(glow.opacity(0.7))
-                    .overlay { RoundedRectangle(cornerRadius: 2).strokeBorder(theme.ink.opacity(0.8), lineWidth: max(1, h * 0.012)) }
+                    .overlay { RoundedRectangle(cornerRadius: 2).strokeBorder(ink.opacity(0.8), lineWidth: max(1, h * 0.012)) }
                     .frame(width: width * 0.3, height: ground - top - h * 0.47)
                     .offset(x: left + width * 0.63, y: top + h * 0.45)
-                Rectangle().fill(theme.ink.opacity(0.9))
+                Rectangle().fill(ink.opacity(0.9))
                     .frame(width: width * 0.16, height: ground - top - h * 0.45)
                     .offset(x: left + width * 0.42, y: top + h * 0.45)
 
                 // Street lamp.
-                Rectangle().fill(theme.ink).frame(width: max(1.5, w * 0.008), height: h * 0.42)
+                Rectangle().fill(ink).frame(width: max(1.5, w * 0.008), height: h * 0.42)
                     .offset(x: w * 0.07, y: ground - h * 0.42)
                 Circle().fill(glow).frame(width: h * 0.07)
-                    .overlay { Circle().strokeBorder(theme.ink, lineWidth: max(1, h * 0.01)) }
+                    .overlay { Circle().strokeBorder(ink, lineWidth: max(1, h * 0.01)) }
                     .offset(x: w * 0.07 - h * 0.031, y: ground - h * 0.46)
 
                 // Pavement.
-                Rectangle().fill(theme.ink.opacity(0.85))
+                Rectangle().fill(ink.opacity(0.85))
                     .frame(width: w, height: h - ground).offset(y: ground)
             }
             .frame(width: w, height: h, alignment: .topLeading)
@@ -105,7 +107,7 @@ struct Storefront: View {
                 }
             }
             .frame(width: width, height: height)
-            .overlay(alignment: .bottom) { Rectangle().fill(theme.ink.opacity(0.25)).frame(height: max(1, height * 0.12)) }
+            .overlay(alignment: .bottom) { Rectangle().fill(ink.opacity(0.25)).frame(height: max(1, height * 0.12)) }
         case .cloud:
             // A solid awning with a scalloped edge.
             VStack(spacing: 0) {
@@ -123,7 +125,7 @@ struct Storefront: View {
         case .stone:
             // A flat awning with a darker trim.
             Rectangle().fill(theme.paper.mix(with: .black, by: 0.2))
-                .overlay(alignment: .bottom) { Rectangle().fill(theme.ink.opacity(0.7)).frame(height: max(1.5, height * 0.18)) }
+                .overlay(alignment: .bottom) { Rectangle().fill(ink.opacity(0.7)).frame(height: max(1.5, height * 0.18)) }
                 .frame(width: width, height: height * 0.8)
         }
     }
