@@ -535,7 +535,7 @@ struct CouponDetailView: View {
                         .foregroundStyle(usedAt == nil ? Color.onReward : .white)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 7)
-                        .background(usedAt == nil ? Color.reward : PunchCard.smallInk, in: Capsule())
+                        .background(usedAt == nil ? Color.reward : Color(hex: 0x6B5A4A), in: Capsule())
                 }
                 // Big enough to read across the counter. It stops growing before a word would have to split.
                 Text(reward)

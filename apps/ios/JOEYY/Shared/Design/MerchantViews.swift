@@ -26,8 +26,6 @@ struct MerchantCover: View {
     let place: Place
     var canRetry = true
     var poster = false
-    /// The drawn shop without its sky, printed straight onto whatever is behind it.
-    var cutout = false
     @Environment(MerchantBrandingStore.self) private var branding
     @State private var image: UIImage?
     @State private var failure: String?
@@ -47,11 +45,7 @@ struct MerchantCover: View {
                         .scaledToFill()
                         .frame(width: geometry.size.width, height: geometry.size.height)
                 } else {
-                    if poster {
-                        DiscoveryArtwork(theme: theme)
-                    } else {
-                        MerchantArtwork(theme: theme, showsSky: !cutout)
-                    }
+                    CutPaper(pattern: CafePattern(placeID: place.id, artwork: theme.artwork), theme: theme, level: 5, count: 8)
                     if branding.coverURL(for: place) != nil {
                         if failure != nil && !canRetry {
                             Text("Image unavailable")
@@ -105,42 +99,12 @@ struct MerchantCover: View {
     }
 }
 
+/// A card's art before the cafe has a photo, such as in the business side's designer.
 struct MerchantArtwork: View {
     let theme: MerchantTheme
-    var showsSky = true
-
-    /// Without a photo, a cafe shows a little illustrated storefront in its colours.
-    var body: some View {
-        Storefront(theme: theme, showsSky: showsSky)
-    }
-}
-
-private struct DiscoveryArtwork: View {
-    let theme: MerchantTheme
 
     var body: some View {
-        GeometryReader { geometry in
-            ZStack {
-                theme.paper
-                Circle()
-                    .strokeBorder(theme.ink.opacity(0.14), lineWidth: 1)
-                    .padding(geometry.size.width * 0.14)
-                Image(systemName: symbol)
-                    .font(.system(size: min(geometry.size.width, geometry.size.height) * 0.32,
-                                  weight: .light))
-                    .foregroundStyle(theme.ink)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-        }
-        .accessibilityHidden(true)
-    }
-
-    private var symbol: String {
-        switch theme.artwork {
-        case .rail: "takeoutbag.and.cup.and.straw"
-        case .stone: "books.vertical"
-        case .cloud: "cup.and.saucer"
-        }
+        CutPaper(pattern: CafePattern(artwork: theme.artwork), theme: theme, level: 5, count: 8)
     }
 }
 
@@ -207,13 +171,11 @@ struct PlaceStack: View {
             // Right under the title, so it's in view however many cards follow.
             if selecting { selectionActions }
             if places.isEmpty {
-                Text("No active places in this group").foregroundStyle(Color.muted)
+                Text("No active cafes in this group").foregroundStyle(Color.muted)
             } else {
-                LazyVStack(spacing: 20) {
-                    ForEach(Array(places.enumerated()), id: \.element.id) { index, place in
+                LazyVStack(spacing: 11) {
+                    ForEach(places) { place in
                         card(place)
-                            // Laid on the table by hand, so not perfectly straight.
-                            .rotationEffect(.degrees(typeSize.isAccessibilitySize ? 0 : [-0.7, 0.5, -0.4][index % 3]))
                     }
                 }
             }
@@ -278,14 +240,13 @@ struct PlaceStack: View {
                     if selected.contains(place.id) { selected.remove(place.id) }
                     else { selected.insert(place.id) }
                 } label: {
-                    tile(place).cardThickness()
-                        .overlay(alignment: .topTrailing) {
+                    tile(place).cardShadow(cornerRadius: PaperCard.rowRadius)
+                        .overlay(alignment: .trailing) {
                             Image(systemName: selected.contains(place.id) ? "checkmark.circle.fill" : "circle")
                                 .font(.system(size: 24))
                                 .foregroundStyle(PaperCard.ink)
                                 .frame(width: 44, height: 44)
-                                .background(Color(hex: 0xFFF8EA), in: Circle())
-                                .padding(8)
+                                .padding(.trailing, 10)
                         }
                         .accessibilityHidden(true)
                 }
@@ -295,7 +256,7 @@ struct PlaceStack: View {
                 .accessibilityIdentifier("\(cardPrefix).\(place.id)")
             } else {
                 NavigationLink(value: place) {
-                    tile(place).cardZoomSource(place.id, cornerRadius: PaperCard.cornerRadius).cardThickness()
+                    tile(place).cardZoomSource(place.id, cornerRadius: PaperCard.rowRadius).cardShadow(cornerRadius: PaperCard.rowRadius)
                 }
             }
         }
@@ -308,8 +269,8 @@ struct PlaceStack: View {
     private func tile(_ place: Place) -> some View {
         let member = store.membership(for: place)
         let stamps = member?.stamps ?? 0
-        return PaperCard(place: place, stamps: stamps)
-            .contentShape(RoundedRectangle(cornerRadius: 18))
+        return PaperCard(place: place, stamps: stamps, showsCount: !selecting)
+            .contentShape(RoundedRectangle(cornerRadius: PaperCard.rowRadius))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(place.name), \(place.rewardDescription)")
             .accessibilityValue("\(stamps) of \(place.requiredPunches) punches\(member?.isFavorite == true ? ", Favorite" : "")")
@@ -441,32 +402,38 @@ private struct DiscoveryTile: View {
                     caption.foregroundStyle(theme.ink)
                 }
             } else {
-                // A mini poster: the cafe's colour, its name big, and the card you'd collect.
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(place.name.uppercased())
-                        .font(.system(size: 44, weight: .black, design: .rounded))
-                        .tracking(-0.5)
-                        .lineLimit(3)
-                        .minimumScaleFactor(0.5)
-                    Text(place.neighborhood.uppercased())
-                        .font(.system(.caption, design: .rounded).weight(.heavy))
-                        .tracking(1)
-                    Spacer(minLength: 16)
-                    BeanStrip(stamps: 0, target: place.requiredPunches,
-                              bean: Color(hex: theme.lightPaper).mix(with: .black, by: 0.32))
-                    Label("Free \(place.rewardDescription.lowercased()) after \(place.requiredPunches) stamps",
-                          systemImage: "cup.and.saucer.fill")
-                        .font(.system(.subheadline, design: .rounded).weight(.heavy))
+                // The cafe's card as it would look when full.
+                VStack(alignment: .leading, spacing: 0) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(place.name)
+                            .font(.system(.largeTitle, design: .rounded).weight(.black))
+                            .tracking(-0.5)
+                        Text(place.printedLocation).font(.system(.subheadline, design: .rounded).weight(.bold))
+                    }
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(22)
+                    Spacer(minLength: 0)
+                    CutPaper(pattern: CafePattern(placeID: place.id, artwork: theme.artwork), theme: theme,
+                             level: Double(place.requiredPunches), count: place.requiredPunches)
+                        .frame(height: 140)
+                    Text("Collect \(place.requiredPunches) stamps for \(place.rewardDescription.asFreeReward.lowercasedFirst)")
+                        .font(.system(.headline, design: .rounded).weight(.heavy))
+                        .foregroundStyle(.white)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(20)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background { theme.deep.overlay { PaperGrain() } }
                 }
-                .foregroundStyle(theme.ink)
+                .foregroundStyle(PaperCard.ink)
                 .fontDesign(.rounded)
-                .padding(22)
                 .frame(maxWidth: .infinity, minHeight: 340, alignment: .topLeading)
-                .background { PaperGrain(ink: theme.ink) }
+                .background { theme.tint.overlay { PaperGrain() } }
             }
         }
         .background(theme.paper)
-        .clipShape(RoundedRectangle(cornerRadius: 22))
+        .cutCard(cornerRadius: PaperCard.cornerRadius)
         .overlay(alignment: .topTrailing) {
             if isAdded {
                 Image(systemName: "checkmark")
@@ -478,9 +445,8 @@ private struct DiscoveryTile: View {
                     .accessibilityHidden(true)
             }
         }
-        .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(theme.ink.opacity(0.14)))
-        .shadow(color: theme.ink.opacity(0.16), radius: 12, x: 0, y: 8)
-        .contentShape(RoundedRectangle(cornerRadius: 22))
+        .cardShadow()
+        .contentShape(RoundedRectangle(cornerRadius: PaperCard.cornerRadius))
         .scrollTransition(.interactive, axis: .horizontal) { content, phase in
             content
                 .scaleEffect(allowsMotion ? 1 - abs(phase.value) * 0.06 : 1)

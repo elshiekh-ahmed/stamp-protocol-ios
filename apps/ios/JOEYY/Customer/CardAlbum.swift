@@ -15,17 +15,14 @@ struct CardAlbum: View {
                 LazyHStack(spacing: 14) {
                     ForEach(places) { place in
                         NavigationLink(value: place) {
-                            AlbumPoster(place: place, stamps: store.membership(for: place)?.stamps ?? 0,
-                                        readyRewards: readyRewards(place))
-                                .cardZoomSource(place.id)
+                            poster(place)
                         }
                         .buttonStyle(CardPressStyle(allowsMotion: branding.theme(for: place).allowsMotion))
-                        .containerRelativeFrame(.horizontal) { width, _ in width * 0.8 }
+                        .containerRelativeFrame(.horizontal) { width, _ in width * 0.9 }
                         .scrollTransition(.interactive, axis: .horizontal) { poster, phase in
                             poster
                                 .scaleEffect(reduceMotion ? 1 : 1 - abs(phase.value) * 0.08)
-                                .rotationEffect(.degrees(reduceMotion ? 0 : phase.value * 3))
-                                .opacity(1 - abs(phase.value) * 0.25)
+                                .rotationEffect(.degrees(reduceMotion ? 0 : phase.value * 1.5))
                         }
                         .id(place.id)
                         .accessibilityIdentifier("album.\(place.id)")
@@ -56,6 +53,20 @@ struct CardAlbum: View {
         .padding(.horizontal, -24)
     }
 
+    private func poster(_ place: Place) -> some View {
+        let stamps = store.membership(for: place)?.stamps ?? 0
+        let ready = readyRewards(place)
+        let free = ready > 0 ? "\(ready) free to use" : nil
+        return PaperCard(place: place, stamps: stamps, style: .poster)
+            .cardZoomSource(place.id, cornerRadius: PaperCard.cornerRadius)
+            .cardShadow()
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(place.name)
+            .accessibilityValue(["\(stamps) of \(place.requiredPunches) stamps", place.cardStatus(stamps: stamps), free]
+                .compactMap { $0 }.joined(separator: ". "))
+            .accessibilityHint("Opens the cafe and its card.")
+    }
+
     private func readyRewards(_ place: Place) -> Int {
         store.membership(for: place)?.coupons.filter { $0.usedAt == nil }.count ?? 0
     }
@@ -63,74 +74,6 @@ struct CardAlbum: View {
     /// Your cards, most recently used first.
     static func ordered(_ places: [Place], in store: LoyaltyStore) -> [Place] {
         store.recentFirst(places)
-    }
-}
-
-/// One cafe's poster in the album: its colour, its storefront, its name big, your beans, and what's next.
-private struct AlbumPoster: View {
-    let place: Place
-    let stamps: Int
-    let readyRewards: Int
-    @Environment(MerchantBrandingStore.self) private var branding
-
-    private var theme: MerchantTheme { branding.theme(for: place) }
-    private var full: Bool { stamps >= place.requiredPunches }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            MerchantCover(place: place, canRetry: false)
-                .frame(height: 128)
-                .frame(maxWidth: .infinity)
-                .clipShape(RoundedRectangle(cornerRadius: 18))
-            Text(place.name)
-                .font(.system(size: 32, weight: .black, design: .rounded))
-                .tracking(-0.4)
-                .lineLimit(2)
-                .minimumScaleFactor(0.6)
-                .fixedSize(horizontal: false, vertical: true)
-            if !place.neighborhood.isEmpty {
-                Text(place.neighborhood.uppercased())
-                    .font(.system(.caption, design: .rounded).weight(.heavy))
-                    .tracking(1)
-            }
-            Spacer(minLength: 4)
-            BeanStrip(stamps: stamps, target: place.requiredPunches,
-                      bean: Color(hex: theme.lightPaper).mix(with: .black, by: 0.32))
-            status
-        }
-        .foregroundStyle(theme.ink)
-        .fontDesign(.rounded)
-        .padding(14)
-        .frame(maxWidth: .infinity, minHeight: 360, alignment: .topLeading)
-        .background { theme.paper.overlay { PaperGrain(ink: theme.ink) } }
-        .clipShape(RoundedRectangle(cornerRadius: 26))
-        .overlay { RoundedRectangle(cornerRadius: 26).strokeBorder(theme.ink.opacity(0.15)) }
-        .background(theme.paperEdge, in: RoundedRectangle(cornerRadius: 26).offset(y: 5))
-        .shadow(color: .black.opacity(0.14), radius: 12, y: 8)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(place.name)
-        .accessibilityValue("\(stamps) of \(place.requiredPunches) stamps. \(statusText)")
-        .accessibilityHint("Opens the cafe and its card.")
-    }
-
-    private var statusText: String {
-        if readyRewards > 0 || full { return "Your free \(place.rewardDescription.lowercased()) is ready" }
-        let toGo = place.requiredPunches - stamps
-        return "\(toGo) more \(toGo == 1 ? "stamp" : "stamps") to a free \(place.rewardDescription.lowercased())"
-    }
-
-    @ViewBuilder private var status: some View {
-        if readyRewards > 0 || full {
-            Label(statusText, systemImage: "gift.fill")
-                .font(.system(.subheadline, design: .rounded).weight(.heavy))
-                .foregroundStyle(Color.onReward)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 7)
-                .background(Color.reward, in: Capsule())
-        } else {
-            Label(statusText, systemImage: "cup.and.saucer.fill")
-                .font(.system(.subheadline, design: .rounded).weight(.heavy))
-        }
     }
 }
 

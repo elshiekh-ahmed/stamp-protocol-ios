@@ -1,227 +1,397 @@
 import SwiftUI
 
-/// A cafe's loyalty card as a thing you could pick up: thick cream card, the cafe's colour printed inside a border,
-/// and a bean stamped by hand for every visit. Every card has the same layout, so none looks more important than
-/// another just because of where it sits. The texture stays quiet: you notice it up close, not at first glance.
+/// A cafe's loyalty card as cut coloured card: its name, one piece of cut paper for every stamp in the cafe's own
+/// shape, and a deep strip with the stamped beans. In lists it's a plain bar of the cafe's colour.
 struct PaperCard: View {
+    /// `row` is the short bar in a list, `poster` the tall card at the top of Home.
+    enum Style { case row, poster }
+
     let place: Place
     let stamps: Int
+    var style: Style = .row
+    /// Off while a list is being selected, where the tick sits.
+    var showsCount = true
     @Environment(MerchantBrandingStore.self) private var branding
-    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    static let cornerRadius: CGFloat = 18
-    static let ink = Color(hex: 0x3A2A1C)
-    private static let readyInk = Color(hex: 0x0B5D57)
+    static let cornerRadius: CGFloat = 15
+    static let rowRadius: CGFloat = 13
+    /// Text on a cafe's colour.
+    static let ink = Color(hex: 0x26170F)
 
-    private var theme: MerchantTheme { branding.theme(for: place) }
-    private var full: Bool { stamps >= place.requiredPunches }
     private var large: Bool { typeSize.isAccessibilitySize }
+    private var theme: MerchantTheme { branding.theme(for: place) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            print
-            if large {
-                VStack(alignment: .leading, spacing: 12) {
-                    beans
-                    progress
-                    if full { ReadyStamp() }
-                }
-                .padding(.horizontal, 6)
-            } else {
-                HStack(spacing: 10) {
-                    VStack(alignment: .leading, spacing: 8) { beans; progress }
-                    if full { ReadyStamp().fixedSize() }
-                }
-                .padding(.horizontal, 6)
-            }
+        Group {
+            if style == .poster { poster } else { row }
         }
-        .padding(10)
-        .padding(.bottom, 4)
-        .frame(maxWidth: .infinity, alignment: .leading)
         .fontDesign(.rounded)
         .foregroundStyle(Self.ink)
-        .background { CardFace(cornerRadius: Self.cornerRadius, dimmed: colorScheme == .dark) }
-        // Paper doesn't invert: at night the card stays cream and its colours stay printed.
+        // Paper doesn't invert: at night the card keeps its colours.
         .environment(\.colorScheme, .light)
     }
 
-    /// The printed part: the cafe's colour with its name and its shop.
-    private var print: some View {
-        let layout = large
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 8))
-        return layout {
-            Text(place.name)
-                .font(.system(.title2, design: .rounded).weight(.black))
-                .multilineTextAlignment(.leading)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            MerchantCover(place: place, canRetry: false, cutout: true)
-                .frame(width: 112, height: 76)
-                .clipShape(RoundedRectangle(cornerRadius: 2))
-        }
-        .foregroundStyle(Color(hex: theme.lightInk))
-        .padding(.leading, 14)
-        .padding(.trailing, 8)
-        .padding(.vertical, 8)
-        .frame(maxWidth: .infinity, minHeight: 92)
-        .background(Color(hex: theme.lightPaper), in: RoundedRectangle(cornerRadius: 12))
-        .overlay { PaperGrain(ink: Color(hex: theme.lightInk), strength: 0.8).clipShape(RoundedRectangle(cornerRadius: 12)) }
-    }
-
-    @ViewBuilder private var beans: some View {
-        if large {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 5), spacing: 8) {
-                ForEach(0..<place.requiredPunches, id: \.self, content: slot)
+    private var poster: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(place.name)
+                    .font(.system(size: 34, weight: .black, design: .rounded))
+                    .tracking(-0.5)
+                if !place.neighborhood.isEmpty {
+                    Text(place.printedLocation).font(.system(.subheadline, design: .rounded).weight(.bold))
+                }
             }
-        } else {
-            // A short card's beans sit close together; a long one's share the width.
-            let short = place.requiredPunches <= 6
-            HStack(spacing: short ? 12 : 0) {
-                ForEach(0..<place.requiredPunches, id: \.self) { slot($0).frame(maxWidth: short ? 26 : .infinity) }
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 22)
+            .padding(.top, 24)
+            Spacer(minLength: 14)
+            CafeArt(place: place, stamps: stamps).frame(height: 132)
+            VStack(alignment: .leading, spacing: 12) {
+                BeanRow(stamps: stamps, target: place.requiredPunches, theme: theme)
+                Text(place.cardStatus(stamps: stamps))
+                    .font(.system(.headline, design: .rounded).weight(.heavy))
+                    .foregroundStyle(.white)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .frame(height: 26)
+            .padding(.horizontal, 20)
+            .padding(.top, 16)
+            .padding(.bottom, 19)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background { theme.deep.overlay { PaperGrain() }.shadow(color: .black.opacity(0.4), radius: 1.5, y: -1) }
         }
+        .frame(maxWidth: .infinity, minHeight: 366, alignment: .topLeading)
+        .background { theme.tint.overlay { PaperGrain() } }
+        .cutCard(cornerRadius: Self.cornerRadius)
     }
 
-    private func slot(_ index: Int) -> some View {
-        BeanSlot(index: index, state: state(index), bean: Color(hex: theme.lightPaper).mix(with: .black, by: 0.42))
-    }
-
-    private func state(_ index: Int) -> BeanSlot.State {
-        if index == place.requiredPunches - 1 { return full ? .rewardReady : .reward }
-        return index < stamps ? .stamped : .empty
-    }
-
-    private var progress: some View {
+    private var row: some View {
         let layout = large
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 8))
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
         return layout {
-            Text(status)
-                .foregroundStyle(full ? Self.readyInk : Self.ink)
-                // Wraps rather than cutting off a long reward or larger text.
-                .multilineTextAlignment(.leading)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            if !full {
-                Text("\(stamps) of \(place.requiredPunches)")
-                    .monospacedDigit()
+            VStack(alignment: .leading, spacing: 3) {
+                Text(place.name).font(.system(.title3, design: .rounded).weight(.black))
+                Text(place.cardStatus(stamps: stamps)).font(.system(.subheadline, design: .rounded).weight(.bold))
+            }
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(alignment: .firstTextBaseline, spacing: 0) {
+                Text("\(stamps)")
+                    .font(.system(.largeTitle, design: .rounded).weight(.black))
                     .contentTransition(.numericText(value: Double(stamps)))
                     .animation(.snappy, value: stamps)
-                    .fixedSize()
+                Text("/\(place.requiredPunches)").font(.system(.headline, design: .rounded).weight(.black))
             }
+            .monospacedDigit()
+            .fixedSize()
+            .opacity(showsCount ? 1 : 0)
         }
-        .font(.system(.subheadline, design: .rounded).weight(.heavy))
+        .padding(.horizontal, 18)
+        .padding(.vertical, 14)
+        .frame(maxWidth: .infinity, minHeight: 84, alignment: .leading)
+        .background { theme.solid.overlay { PaperGrain() } }
+        .cutCard(cornerRadius: Self.rowRadius)
     }
+}
 
-    private var status: String {
-        let reward = place.rewardDescription
-        let isFree = reward.asFreeReward != reward
+extension Place {
+    /// What a card says under its beans: how many are left, or that the drink is ready.
+    func cardStatus(stamps: Int) -> String {
+        let isFree = rewardDescription.asFreeReward != rewardDescription
         // The stamp beside it already says "FREE", and a short line keeps every card the same height.
-        if full { return isFree ? "Your \(reward.lowercasedFirst) is ready" : "Your reward is ready" }
-        return "\(place.requiredPunches - stamps) more to \(isFree ? "a free \(reward.lowercasedFirst)" : reward)"
+        if stamps >= requiredPunches {
+            return isFree ? "Your \(rewardDescription.lowercasedFirst) is ready" : "Your reward is ready"
+        }
+        return "\(requiredPunches - stamps) more to \(isFree ? "a free \(rewardDescription.lowercasedFirst)" : rewardDescription)"
+    }
+
+    /// "Seattle / Pike St" the way it's printed on a card: "Pike St, Seattle".
+    var printedLocation: String {
+        neighborhood.components(separatedBy: " / ").reversed().joined(separator: ", ")
     }
 }
 
-/// The top of the card: cream, a quiet grain and a soft highlight along the upper edge.
-private struct CardFace: View {
-    let cornerRadius: CGFloat
-    /// Under a night light: still cream, a little darker.
-    let dimmed: Bool
+extension MerchantTheme {
+    /// The cafe's colour itself, the same day and night.
+    var solid: Color { Color(hex: lightPaper) }
+    /// A pale sheet of the same colour, behind the cut shapes.
+    var tint: Color { solid.mix(with: .white, by: 0.55, in: .device) }
 
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: cornerRadius)
-        shape.fill(Color(hex: dimmed ? 0xF1E6D0 : 0xFFF8EA))
-            .overlay { PaperGrain(ink: PaperCard.ink, strength: 0.9).clipShape(shape) }
-            .overlay {
-                shape.strokeBorder(
-                    LinearGradient(colors: [.white, .white.opacity(0)], startPoint: .top, endPoint: .center), lineWidth: 1
-                )
-            }
-            .accessibilityHidden(true)
+    /// The same hue, dark enough for white text and for the cafe's own colour on top of it.
+    var deep: Color {
+        var hue: CGFloat = 0, saturation: CGFloat = 0, brightness: CGFloat = 0
+        UIColor(solid).getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: nil)
+        // Greys and creams stay quiet; anything with a colour of its own gets a rich one.
+        let rich = saturation < 0.08 ? saturation : min(0.88, 0.55 + saturation * 0.5)
+        return Color(hue: hue, saturation: rich, brightness: 0.36)
+    }
+
+    /// One layer of cut paper: the first stamps are the deepest, the last the lightest.
+    func layer(_ index: Int, of count: Int) -> Color {
+        let step = Double(index) / Double(max(1, count - 1))
+        let middle = deep.mix(with: solid, by: 0.45, in: .device)
+        return step < 0.5 ? middle.mix(with: solid, by: 0.5 + step, in: .device)
+            : solid.mix(with: .white, by: (step - 0.5) * 0.6, in: .device)
     }
 }
 
-/// The card's cut edge, with its layers showing, and the soft shadow it casts. It goes behind the card and outside
-/// the zoom transition's source, which trims everything beyond the card's own outline.
-private struct CardThickness: ViewModifier {
-    @Environment(\.colorScheme) private var colorScheme
+// MARK: - Cut paper shapes
 
-    func body(content: Content) -> some View {
-        content.background {
-            let dimmed = colorScheme == .dark
-            let shape = RoundedRectangle(cornerRadius: PaperCard.cornerRadius)
-            let layer = Color(hex: dimmed ? 0xCDBB9B : 0xE6D5B3)
-            ZStack {
-                shape.fill(Color(hex: dimmed ? 0xA8977B : 0xD3BD93)).offset(y: 5)
-                    .shadow(color: .black.opacity(dimmed ? 0.4 : 0.11), radius: 5, y: 4)
-                    .shadow(color: .black.opacity(dimmed ? 0.3 : 0.10), radius: 14, y: 10)
-                shape.fill(layer).offset(y: 3.5)
-                shape.fill(Color(hex: dimmed ? 0xF1E6D0 : 0xFFF8EA)).offset(y: 2.5)
-                shape.fill(layer).offset(y: 1.2)
-            }
-            .accessibilityHidden(true)
+/// The shape a cafe's stamps stack up in. Sample cafes have their own; others follow the artwork the cafe chose.
+enum CafePattern {
+    case tracks, puffs, stones, hills, books, peaks
+
+    init(placeID: String, artwork: MerchantTheme.Artwork) {
+        switch placeID {
+        case "saint-bread": self = .hills
+        case "book-larder": self = .books
+        case "gloom-coffee": self = .peaks
+        default: self.init(artwork: artwork)
+        }
+    }
+
+    init(artwork: MerchantTheme.Artwork) {
+        switch artwork {
+        case .rail: self = .tracks
+        case .cloud: self = .puffs
+        case .stone: self = .stones
         }
     }
 }
 
-extension View {
-    func cardThickness() -> some View { modifier(CardThickness()) }
-}
-
-/// One spot on the card: a bean stamped a little crooked, a shallow dent waiting for one, or the free drink.
-private struct BeanSlot: View {
-    enum State { case stamped, empty, reward, rewardReady }
-
-    let index: Int
-    let state: State
-    let bean: Color
+/// A cafe's art for its card: the cafe's own photo if it has one, otherwise its cut paper.
+struct CafeArt: View {
+    let place: Place
+    let stamps: Int
+    @Environment(MerchantBrandingStore.self) private var branding
+    @Environment(\.reduceCardMotion) private var reduceMotion
 
     var body: some View {
-        ZStack {
-            switch state {
-            case .stamped:
-                CoffeeBean().fill(bean)
-                    .overlay {
-                        CoffeeBeanCrease().stroke(Color(hex: 0xFFF8EA), style: StrokeStyle(lineWidth: 1.8, lineCap: .round))
-                    }
-                    // No two stamps land quite the same: each has its own angle and amount of ink.
-                    .rotationEffect(.degrees(Double((index * 37) % 50) - 25))
-                    .offset(y: CGFloat((index * 5) % 3) - 1)
-                    .opacity(1 - Double((index * 3) % 4) * 0.04)
-            case .empty:
-                Circle()
-                    .fill(Color(hex: 0xF7EDD9).shadow(.inner(color: Color(hex: 0x5A3C1E).opacity(0.22), radius: 1.5, y: 1.5)))
-                    .overlay { Circle().strokeBorder(Color(hex: 0xD3C0A0), lineWidth: 1.2) }
-            case .reward, .rewardReady:
-                let ready = state == .rewardReady
-                Circle().fill(ready ? Color.reward : .clear)
-                    .overlay { Circle().strokeBorder(Color.reward, lineWidth: 1.5) }
-                    .overlay {
-                        Image(systemName: "cup.and.saucer.fill")
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(ready ? Color.onReward : Color.reward)
-                    }
+        if branding.coverURL(for: place) != nil {
+            MerchantCover(place: place)
+        } else {
+            let theme = branding.theme(for: place)
+            CutPaper(pattern: CafePattern(placeID: place.id, artwork: theme.artwork), theme: theme,
+                     level: Double(stamps), count: place.requiredPunches)
+                // A new stamp slides its own piece of paper up into place.
+                .animation(reduceMotion || !theme.allowsMotion ? nil : .spring(response: 0.6, dampingFraction: 0.72), value: stamps)
+        }
+    }
+}
+
+/// Pieces of coloured card laid over each other, one per stamp, each with a small shadow on the one behind.
+struct CutPaper: View, @MainActor Animatable {
+    let pattern: CafePattern
+    let theme: MerchantTheme
+    var level: Double
+    let count: Int
+
+    var animatableData: Double {
+        get { level }
+        set { level = newValue }
+    }
+
+    var body: some View {
+        Canvas { context, size in
+            context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(theme.tint))
+            let pieces = Int(level.rounded(.up))
+            // Later layers sit further back, so they're drawn first. Stones and books stand side by side.
+            for index in (0..<max(0, pieces)).reversed() {
+                let hidden = 1 - min(1, max(0, level - Double(index)))
+                let path = piece(index, in: size).applying(.init(translationX: 0, y: hidden * size.height))
+                context.drawLayer { layer in
+                    layer.addFilter(.shadow(color: Color(hex: 0x321206).opacity(0.36), radius: 1.3, x: 0, y: -0.8))
+                    layer.fill(path, with: .color(theme.layer(tone(index), of: count)))
+                }
+                if pattern == .books {
+                    let spine = path.boundingRect
+                    context.fill(Path(roundedRect: CGRect(x: spine.midX - spine.width * 0.22, y: spine.minY + 15,
+                                                          width: spine.width * 0.44, height: 4), cornerRadius: 2),
+                                 with: .color(theme.deep))
+                }
             }
+        }
+        .background(theme.tint)
+        .overlay { PaperGrain() }
+        .clipped()
+        .accessibilityHidden(true)
+    }
+
+    /// Neighbouring stones and books take turns being lighter and darker, so each one shows.
+    private func tone(_ index: Int) -> Int {
+        switch pattern {
+        case .stones: [1, 4, 0, 3, 6][index % 5] * count / 10
+        case .books: [0, 3, 1, 4, 2, 3][index % 6] * count / 6
+        default: index
+        }
+    }
+
+    private func piece(_ index: Int, in size: CGSize) -> Path {
+        let w = size.width, h = size.height, step = Double(index + 1) / Double(max(1, count))
+        switch pattern {
+        case .tracks:
+            let slope = min(26, h * 0.2), y = h - step * (h - slope - 4)
+            return Path {
+                $0.move(to: CGPoint(x: 0, y: y + slope))
+                $0.addLine(to: CGPoint(x: w, y: y - slope))
+                $0.addLine(to: CGPoint(x: w, y: h * 2))
+                $0.addLine(to: CGPoint(x: 0, y: h * 2))
+                $0.closeSubpath()
+            }
+        case .puffs:
+            let across = max(2, (w / 76).rounded()), puff = w / across, rise = puff * 0.42
+            let y = h - step * (h - rise - 4), start = index.isMultiple(of: 2) ? 0 : -puff / 2
+            return Path { path in
+                for number in 0...Int(across) {
+                    path.addEllipse(in: CGRect(x: start + Double(number) * puff, y: y - rise, width: puff, height: rise * 2))
+                }
+                path.addRect(CGRect(x: 0, y: y, width: w, height: h * 2))
+            }
+        case .peaks:
+            let across = max(3, (w / 50).rounded()), peak = w / across, y = h - step * (h - 24)
+            let start = index.isMultiple(of: 2) ? 0 : -peak / 2
+            return Path { path in
+                path.move(to: CGPoint(x: start, y: y))
+                for number in 0...Int(across) {
+                    path.addLine(to: CGPoint(x: start + (Double(number) + 0.5) * peak, y: y - 20))
+                    path.addLine(to: CGPoint(x: start + Double(number + 1) * peak, y: y))
+                }
+                path.addLine(to: CGPoint(x: w + peak, y: h * 2))
+                path.addLine(to: CGPoint(x: start, y: h * 2))
+                path.closeSubpath()
+            }
+        case .hills:
+            let radius = h * (0.42 + step * 0.94)
+            return Path(ellipseIn: CGRect(x: w / 2 - radius, y: h * 1.4 - radius, width: radius * 2, height: radius * 2))
+        case .books:
+            let width = w / Double(count), height = h * [0.72, 0.94, 0.64, 0.86, 0.76, 0.98][index % 6]
+            return Path(roundedRect: CGRect(x: Double(index) * width, y: h - height, width: width - 2, height: height + 12),
+                        cornerRadius: 5)
+        case .stones:
+            // Little piles of five, one after another.
+            let piles = Double((count + 4) / 5), pile = Double(index / 5), row = index % 5
+            let height = (h - 6) / 5, slot = w / piles
+            let width = slot * [0.88, 0.74, 0.8, 0.56, 0.4][row]
+            let nudge = [0, 0.03, -0.025, 0.025, -0.01][row] * slot * (index / 5 == 0 ? 1 : -1)
+            return Path(roundedRect: CGRect(x: slot * (pile + 0.5) - width / 2 + nudge, y: h - Double(row + 1) * height - 3,
+                                            width: width, height: height - 3), cornerRadius: height / 2)
+        }
+    }
+}
+
+// MARK: - Stamps
+
+/// One row of stamps on a card's deep strip.
+struct BeanRow: View {
+    let stamps: Int
+    let target: Int
+    let theme: MerchantTheme
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        if typeSize.isAccessibilitySize {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 5), spacing: 8) { spots }
+        } else {
+            HStack(spacing: 0) {
+                ForEach(0..<target, id: \.self) { index in
+                    spot(index)
+                    if index < target - 1 { Spacer(minLength: 1) }
+                }
+            }
+            .frame(height: target > 9 ? 25 : 31)
+        }
+    }
+
+    private var spots: some View { ForEach(0..<target, id: \.self) { spot($0) } }
+
+    private func spot(_ index: Int) -> some View {
+        StampSpot(index: index, stamps: stamps, target: target, theme: theme).frame(maxWidth: 31, maxHeight: 31)
+    }
+}
+
+/// One place on the card: an empty circle pressed into it, a hand-stamped bean, or the free drink at the end.
+struct StampSpot: View {
+    let index: Int
+    let stamps: Int
+    let target: Int
+    let theme: MerchantTheme
+
+    /// The light teal of the free drink on a cafe's deep colour. Teal always means something you've earned.
+    static let free = Color(hex: 0x8FE8D6)
+
+    var body: some View {
+        GeometryReader { geometry in
+            let side = min(geometry.size.width, geometry.size.height)
+            ZStack {
+                if index == target - 1 {
+                    let ready = stamps >= target
+                    if ready { Circle().fill(Self.free) } else { pressed(Self.free, side: side) }
+                    Image(systemName: "cup.and.saucer.fill")
+                        .font(.system(size: side * 0.4, weight: .bold))
+                        .foregroundStyle(ready ? theme.deep : Self.free)
+                } else if index < stamps {
+                    StampedBean(color: theme.solid, crease: theme.deep)
+                        .rotationEffect(.degrees([24, -18, 14, -26, 20][index % 5]))
+                } else {
+                    pressed(.white.opacity(0.42), side: side)
+                }
+            }
+            .frame(width: side, height: side)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .aspectRatio(1, contentMode: .fit)
-        .frame(maxWidth: 26, maxHeight: 26)
         .accessibilityHidden(true)
+    }
+
+    private func pressed(_ rim: Color, side: CGFloat) -> some View {
+        Circle()
+            .fill(theme.deep.shadow(.inner(color: .black.opacity(0.5), radius: side * 0.05, y: side * 0.04)))
+            .overlay { Circle().strokeBorder(rim, lineWidth: max(1.3, side * 0.035)) }
     }
 }
 
-/// The rubber stamp on a full card.
-private struct ReadyStamp: View {
+/// A coffee bean printed by a rubber stamp: flat ink that thins a little in places.
+struct StampedBean: View {
+    let color: Color
+    let crease: Color
+
     var body: some View {
-        VStack(spacing: 0) {
-            Text("FREE").font(.system(size: 19, weight: .black, design: .rounded)).tracking(1)
-            Text("READY").font(.system(size: 11, weight: .black, design: .rounded)).tracking(0.8)
+        GeometryReader { geometry in
+            CoffeeBean().fill(color)
+                .overlay {
+                    CoffeeBeanCrease().stroke(crease, style: StrokeStyle(lineWidth: geometry.size.width * 0.07, lineCap: .round))
+                }
+                .mask { Image(uiImage: PaperTexture.ink).resizable(resizingMode: .tile) }
         }
-        .foregroundStyle(Color(hex: 0x0B6A61))
-        .padding(.horizontal, 10)
-        .padding(.vertical, 4)
-        .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Color(hex: 0x0B6A61), lineWidth: 2.5) }
-        .rotationEffect(.degrees(-9))
-        .accessibilityHidden(true)
+    }
+}
+
+// MARK: - The edge of the card
+
+extension View {
+    /// Trims a view to a piece of card: light on the top edge, a darker cut edge below.
+    func cutCard(cornerRadius: CGFloat) -> some View {
+        clipShape(RoundedRectangle(cornerRadius: cornerRadius))
+            .overlay {
+                RoundedRectangle(cornerRadius: cornerRadius).strokeBorder(
+                    LinearGradient(stops: [.init(color: .white.opacity(0.55), location: 0), .init(color: .clear, location: 0.12),
+                                           .init(color: .clear, location: 0.88), .init(color: .black.opacity(0.28), location: 1)],
+                                   startPoint: .top, endPoint: .bottom), lineWidth: 1.5)
+                    .allowsHitTesting(false)
+            }
+    }
+
+    /// The small shadow a card casts. Goes outside the zoom transition's source, which trims anything past the outline.
+    func cardShadow(cornerRadius: CGFloat = PaperCard.cornerRadius) -> some View {
+        background {
+            RoundedRectangle(cornerRadius: cornerRadius).fill(Color(hex: 0x3C1C0C))
+                .padding(1)
+                .shadow(color: .black.opacity(0.26), radius: 1, y: 1)
+                .shadow(color: .black.opacity(0.2), radius: 5, y: 4)
+                .accessibilityHidden(true)
+        }
     }
 }
