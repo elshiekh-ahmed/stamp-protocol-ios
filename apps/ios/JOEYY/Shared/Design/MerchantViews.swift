@@ -26,6 +26,8 @@ struct MerchantCover: View {
     let place: Place
     var canRetry = true
     var poster = false
+    /// The drawn shop without its sky, printed straight onto whatever is behind it.
+    var cutout = false
     @Environment(MerchantBrandingStore.self) private var branding
     @State private var image: UIImage?
     @State private var failure: String?
@@ -48,7 +50,7 @@ struct MerchantCover: View {
                     if poster {
                         DiscoveryArtwork(theme: theme)
                     } else {
-                        MerchantArtwork(theme: theme)
+                        MerchantArtwork(theme: theme, showsSky: !cutout)
                     }
                     if branding.coverURL(for: place) != nil {
                         if failure != nil && !canRetry {
@@ -105,10 +107,11 @@ struct MerchantCover: View {
 
 struct MerchantArtwork: View {
     let theme: MerchantTheme
+    var showsSky = true
 
     /// Without a photo, a cafe shows a little illustrated storefront in its colours.
     var body: some View {
-        Storefront(theme: theme)
+        Storefront(theme: theme, showsSky: showsSky)
     }
 }
 
@@ -180,34 +183,20 @@ struct PlaceStack: View {
     let places: [Place]
     let identifier: String
     let cardPrefix: String
-    var discovery = false
     var titleIdentifier = ""
     var showsTitle = true
     var orderCollection: CardOrderCollection = .home
     var edit: (() -> Void)?
     @Environment(LoyaltyStore.self) private var store
     @Environment(MerchantBrandingStore.self) private var branding
-    @Environment(\.reduceCardMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
-    @State private var expanded = false
     @State private var selecting = false
     @State private var selected: Set<String> = []
     @State private var showingGroups = false
     @State private var confirmingMemories = false
     @State private var failure: String?
-    @State private var page = 0
 
-    private var spread: Bool { expanded || typeSize.isAccessibilitySize }
-    /// Every card in one stack: people have a handful, and pages of three left empty space under them.
-    private var visiblePlaces: [Place] { places }
     private var selectedPlaces: [Place] { store.activePlaces.filter { selected.contains($0.id) } }
-    private var allowsMotion: Bool {
-        !reduceMotion && places.allSatisfy { branding.theme(for: $0).allowsMotion }
-    }
-    private var cardDropHandler: ((CardOrderTransfer, Int) -> Bool)? {
-        guard !selecting && !discovery else { return nil }
-        return { moveToPage($0, $1) }
-    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -215,17 +204,19 @@ struct PlaceStack: View {
                 HStack { heading; Spacer(minLength: 12); controls }
                 VStack(alignment: .leading, spacing: 8) { heading; controls }
             }
+            // Right under the title, so it's in view however many cards follow.
+            if selecting { selectionActions }
             if places.isEmpty {
                 Text("No active places in this group").foregroundStyle(Color.muted)
             } else {
-                LazyVStack(spacing: spread ? 20 : -16) {
-                    ForEach(visiblePlaces) { place in
-                        card(place, compact: selecting || typeSize.isAccessibilitySize ||
-                             (!spread && place != visiblePlaces.last))
+                LazyVStack(spacing: 20) {
+                    ForEach(Array(places.enumerated()), id: \.element.id) { index, place in
+                        card(place)
+                            // Laid on the table by hand, so not perfectly straight.
+                            .rotationEffect(.degrees(typeSize.isAccessibilitySize ? 0 : [-0.7, 0.5, -0.4][index % 3]))
                     }
                 }
             }
-            if selecting { selectionActions }
         }
         .sheet(isPresented: $showingGroups, onDismiss: finishSelection) {
             GroupMembershipView(places: selectedPlaces)
@@ -247,41 +238,26 @@ struct PlaceStack: View {
         } message: { Text(failure ?? "") }
     }
 
-    private var heading: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            if showsTitle {
-                Text(title).font(.title3.weight(.semibold))
-                    .accessibilityAddTraits(.isHeader)
-                    .accessibilityIdentifier(titleIdentifier)
-            }
-            Text("\(places.count) places")
-                .font(.caption).foregroundStyle(Color.muted)
+    @ViewBuilder private var heading: some View {
+        if showsTitle {
+            Text(title).font(.system(.title2, design: .rounded).weight(.black))
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier(titleIdentifier)
+        } else {
+            Text("\(places.count) \(places.count == 1 ? "cafe" : "cafes")")
+                .font(.system(.subheadline, design: .rounded).weight(.bold)).foregroundStyle(Color.muted)
         }
     }
 
     private var controls: some View {
         HStack(spacing: 12) {
-            if places.count > 1 && !typeSize.isAccessibilitySize {
-                Button(expanded ? "Collapse" : "Expand") {
-                    withAnimation(allowsMotion ? .spring(response: 0.32, dampingFraction: 0.88) : nil) {
-                        expanded.toggle()
-                        page = 0
-                    }
-                }
-                .frame(minHeight: 44)
-                .accessibilityLabel(expanded ? "Collapse \(title)" : "Expand \(title)")
-                .accessibilityValue(expanded ? "Expanded" : "Collapsed")
-                .accessibilityIdentifier("\(identifier).expand")
-            }
-            if !discovery && !places.isEmpty {
-                Button {
+            if !places.isEmpty {
+                Button(selecting ? "Done" : "Select") {
                     if selecting { finishSelection() }
                     else { selecting = true }
-                } label: {
-                    Image(systemName: selecting ? "checkmark.circle.fill" : "checkmark.circle")
-                        .font(.system(size: 20))
-                        .frame(width: 44, height: 44)
                 }
+                .font(.system(.body, design: .rounded).weight(.heavy))
+                .frame(minWidth: 44, minHeight: 44)
                 .accessibilityLabel(selecting ? "Done selecting cards" : "Select cards in \(title)")
                 .accessibilityIdentifier("\(identifier).select")
             }
@@ -295,21 +271,20 @@ struct PlaceStack: View {
         }
     }
 
-    private func card(_ place: Place, compact: Bool) -> some View {
-        let joined = store.membership(for: place)?.archived == false
-        return Group {
+    private func card(_ place: Place) -> some View {
+        Group {
             if selecting {
                 Button {
                     if selected.contains(place.id) { selected.remove(place.id) }
                     else { selected.insert(place.id) }
                 } label: {
-                    tile(place, compact: compact, joined: joined)
+                    tile(place).cardThickness()
                         .overlay(alignment: .topTrailing) {
                             Image(systemName: selected.contains(place.id) ? "checkmark.circle.fill" : "circle")
                                 .font(.system(size: 24))
-                                .foregroundStyle(branding.theme(for: place).ink)
+                                .foregroundStyle(PaperCard.ink)
                                 .frame(width: 44, height: 44)
-                                .background(branding.theme(for: place).paper, in: Circle())
+                                .background(Color(hex: 0xFFF8EA), in: Circle())
                                 .padding(8)
                         }
                         .accessibilityHidden(true)
@@ -319,21 +294,26 @@ struct PlaceStack: View {
                 .accessibilityAddTraits(selected.contains(place.id) ? .isSelected : [])
                 .accessibilityIdentifier("\(cardPrefix).\(place.id)")
             } else {
-                NavigationLink(value: place) { tile(place, compact: compact, joined: joined).cardZoomSource(place.id) }
+                NavigationLink(value: place) {
+                    tile(place).cardZoomSource(place.id, cornerRadius: PaperCard.cornerRadius).cardThickness()
+                }
             }
         }
         .buttonStyle(CardPressStyle(allowsMotion: branding.theme(for: place).allowsMotion))
         .accessibilityIdentifier("\(cardPrefix).\(place.id)")
         .modifier(CardOrderModifier(placeID: place.id, places: places, collection: orderCollection,
-                                    enabled: !selecting && !discovery))
+                                    enabled: !selecting))
     }
 
-    private func tile(_ place: Place, compact: Bool, joined: Bool) -> some View {
-        StackPlaceTile(
-            place: place, stamps: store.membership(for: place)?.stamps ?? 0,
-            compact: compact, discovery: discovery, isAdded: joined,
-            selecting: selecting, isFavorite: store.membership(for: place)?.isFavorite == true
-        )
+    private func tile(_ place: Place) -> some View {
+        let member = store.membership(for: place)
+        let stamps = member?.stamps ?? 0
+        return PaperCard(place: place, stamps: stamps)
+            .contentShape(RoundedRectangle(cornerRadius: 18))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(place.name), \(place.rewardDescription)")
+            .accessibilityValue("\(stamps) of \(place.requiredPunches) punches\(member?.isFavorite == true ? ", Favorite" : "")")
+            .accessibilityHint("Opens the place and its card.")
     }
 
     private var selectionActions: some View {
@@ -386,21 +366,6 @@ struct PlaceStack: View {
     private func finishSelection() {
         selecting = false
         selected = []
-    }
-
-    private func moveToPage(_ item: CardOrderTransfer, _ destination: Int) -> Bool {
-        let size = spread ? 6 : 3
-        let window = CollectionWindow(count: places.count, page: destination, size: size)
-        guard destination == window.index, item.collection == orderCollection.key,
-              places.contains(where: { $0.id == item.placeID }),
-              let target = places[window.range].first else { return false }
-        do {
-            try store.moveCard(item.placeID, to: target.id, in: orderCollection)
-            return true
-        } catch {
-            failure = error.localizedDescription
-            return false
-        }
     }
 }
 
@@ -545,76 +510,6 @@ private struct DiscoveryTile: View {
         .fixedSize(horizontal: false, vertical: true)
         .padding(24)
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-struct StackPlaceTile: View {
-    let place: Place
-    let stamps: Int
-    let compact: Bool
-    let discovery: Bool
-    let isAdded: Bool
-    var selecting = false
-    var isFavorite = false
-    @Environment(MerchantBrandingStore.self) private var branding
-    @Environment(\.dynamicTypeSize) private var typeSize
-
-    var body: some View {
-        let theme = branding.theme(for: place)
-        VStack(alignment: .leading, spacing: 0) {
-            if typeSize.isAccessibilitySize {
-                MerchantCover(place: place, canRetry: false, poster: discovery)
-                    .frame(width: 44, height: 44)
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
-                    .padding([.top, .horizontal], 20)
-            }
-            VStack(alignment: .leading, spacing: 6) {
-                Text(place.name)
-                    .font(.system(compact ? .title3 : .title, design: .rounded).weight(.black))
-                    .fixedSize(horizontal: false, vertical: true)
-                if !compact && !place.neighborhood.isEmpty {
-                    Text(place.neighborhood.uppercased())
-                        .font(.system(.caption, design: .rounded).weight(.heavy))
-                        .tracking(1)
-                }
-                if discovery || compact {
-                    Text(discovery
-                         ? "\(place.requiredPunches) stamps / \(place.rewardDescription)\(isAdded ? " / Added" : "")"
-                         : stamps == place.requiredPunches ? "Full card" : "\(stamps) of \(place.requiredPunches) punches")
-                        .font(.system(.subheadline, design: .rounded).weight(.bold).monospacedDigit())
-                        .contentTransition(.numericText(value: Double(stamps)))
-                        .animation(.snappy, value: stamps)
-                }
-            }
-            .padding(.trailing, selecting && !typeSize.isAccessibilitySize ? 44 : 0)
-            .padding(20)
-            .padding(.bottom, compact ? 16 : 0)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .foregroundStyle(theme.ink)
-            .fontDesign(.rounded)
-            if !compact && !discovery {
-                // The front card shows the beans you've collected on a strip of cream ticket.
-                BeanStrip(stamps: stamps, target: place.requiredPunches,
-                          bean: Color(hex: theme.lightPaper).mix(with: .black, by: 0.32))
-                    .padding([.horizontal, .bottom], 14)
-            } else if !compact {
-                MerchantCover(place: place, canRetry: false, poster: discovery)
-                    .frame(height: theme.stackCoverHeight)
-            }
-        }
-        .background { theme.paper.overlay { PaperGrain(ink: theme.ink) } }
-        .clipShape(RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(theme.ink.opacity(0.18)))
-        // The card's thickness: a darker paper edge just below it, like a real piece of card stock.
-        .background(theme.paperEdge, in: RoundedRectangle(cornerRadius: 14).offset(y: 4))
-        .shadow(color: .black.opacity(0.10), radius: 6, y: 5)
-        .contentShape(RoundedRectangle(cornerRadius: 14))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(place.name), \(place.rewardDescription)")
-        .accessibilityValue(discovery
-            ? "\(place.requiredPunches) stamps\(isAdded ? ", card added" : "")"
-            : "\(stamps) of \(place.requiredPunches) punches\(isFavorite ? ", Favorite" : "")")
-        .accessibilityHint("Opens the place and its card.")
     }
 }
 

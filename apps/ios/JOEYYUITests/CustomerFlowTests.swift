@@ -98,10 +98,6 @@ final class CustomerFlowTests: XCTestCase {
     private func openCard(_ id: String, in app: XCUIApplication) {
         let card = app.buttons["card.\(id)"]
         if !(card.exists && card.isHittable) { showHomeTop(in: app); showCards(in: app) }
-        if !card.exists && app.buttons["home.stack.expand"].exists {
-            reach(app.buttons["home.stack.expand"], in: app)
-            app.buttons["home.stack.expand"].tap()
-        }
         reach(card, in: app)
         card.tap()
     }
@@ -239,7 +235,7 @@ final class CustomerFlowTests: XCTestCase {
         let monorail = app.buttons["card.monorail-pike"]
         let cloud = app.buttons["card.cloud-city"]
         showCards(in: app)
-        drag(cloud, to: app.staticTexts["3 places"])
+        drag(cloud, to: app.staticTexts["All cards"])
         expectBefore(monorail, cloud)
         toggleFavorite("monorail-pike", in: app)
         toggleFavorite("cloud-city", in: app)
@@ -306,43 +302,28 @@ final class CustomerFlowTests: XCTestCase {
         XCTAssertFalse(app.staticTexts["home.stack.position"].exists)
     }
 
-    func testHomeUsesOneExpandableStackWithoutLayoutModes() {
+    func testHomeCardsAreAllTheSameSizeAndShowTheirStamps() {
         let app = launch()
         XCTAssertFalse(app.buttons["Add a business"].exists)
         XCTAssertTrue(app.tabBars.buttons["Search"].isHittable)
         XCTAssertFalse(app.segmentedControls["home.layout"].exists)
         showCards(in: app)
-        XCTAssertTrue(app.buttons["home.stack.expand"].exists)
-        XCTAssertLessThan(app.buttons["card.monorail-pike"].frame.height, 280)
-        capture("Home - collapsed stack", app: app)
-        for id in places {
-            let card = app.buttons["card.\(id)"]
-            reach(card, in: app)
-            expectCleanCard(id, card: card, in: app)
-        }
-        reach(app.buttons["home.stack.expand"], in: app)
-        app.buttons["home.stack.expand"].tap()
-        capture("Home - expanded stack", app: app)
+        XCTAssertFalse(app.buttons["home.stack.expand"].exists)
+        capture("Home - all cards", app: app)
         for tab in ["Home", "Search", "Rewards", "You"] {
             XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label == %@", tab)).firstMatch.exists)
         }
+        var heights: [CGFloat] = []
         for id in places {
             let card = app.buttons["card.\(id)"]
             reach(card, in: app)
             expectCleanCard(id, card: card, in: app)
-            XCTAssertTrue(card.isHittable)
             XCTAssertGreaterThan(card.frame.width, min(app.frame.width * 0.8, 650))
-            XCTAssertGreaterThan(card.frame.height, 140) // The front card: name, place and its bean strip
-            XCTAssertLessThan(card.frame.maxY, contentBottom(in: app))
+            XCTAssertGreaterThan(card.frame.height, 140) // Its name, its shop and its beans
+            heights.append(card.frame.height)
         }
-        XCTAssertFalse(app.staticTexts["Reward ready"].exists)
-        XCTAssertFalse(app.staticTexts["6/6"].exists)
-        let expand = app.buttons["home.stack.expand"]
-        reach(expand, in: app)
-        XCTAssertEqual(expand.value as? String, "Expanded")
-        expand.tap()
-        XCTAssertEqual(expand.value as? String, "Collapsed")
-        XCTAssertLessThan(app.buttons["card.monorail-pike"].frame.height, 280)
+        // No card looks bigger than the others because of where it sits (tilts differ by a point or two).
+        XCTAssertLessThan(heights.max()! - heights.min()!, 8)
     }
 
     func testHomeSearchIsOnDemandAndClosingRestoresTheStack() {
@@ -385,9 +366,8 @@ final class CustomerFlowTests: XCTestCase {
             try audit(app)
             capture("Card-first Home - \(mode)", app: app)
             showCards(in: app)
-            app.buttons["home.stack.expand"].tap()
             try audit(app)
-            capture("Card-first expanded stack - \(mode)", app: app)
+            capture("Card-first all cards - \(mode)", app: app)
             reach(app.buttons["home.stack.select"], in: app)
             app.buttons["home.stack.select"].tap()
             app.buttons["card.monorail-pike"].tap()
@@ -1043,6 +1023,25 @@ final class CustomerFlowTests: XCTestCase {
         }
     }
 
+    func testAllCardsAreReadableInLightAndDark() throws {
+        for mode in ["Light", "Dark"] {
+            let app = launch()
+            app.tabBars.buttons["You"].tap()
+            app.buttons["settings.appearance"].tap()
+            app.buttons[mode].tap()
+            app.tabBars.buttons["Home"].tap()
+            showCards(in: app)
+            reach(app.buttons["card.five-stones-kirkland"], in: app)
+            capture("All cards - \(mode)", app: app)
+            try audit(app)
+            app.buttons["home.stack.select"].tap()
+            app.buttons["card.cloud-city"].tap()
+            XCTAssertEqual(app.staticTexts["home.stack.selectedCount"].label, "1 selected")
+            capture("All cards, selecting - \(mode)", app: app)
+            try audit(app)
+        }
+    }
+
     func testCardsAndCouponsContrastAndTextClippingInLightAndDark() throws {
         for mode in ["Light", "Dark"] {
             let app = launch()
@@ -1165,10 +1164,6 @@ final class CustomerFlowTests: XCTestCase {
         chooseCollection("All groups", in: app)
         let stack = app.descendants(matching: .any)["home.group.Weekends"].firstMatch
         reach(stack, in: app)
-        let expand = app.buttons.matching(NSPredicate(
-            format: "identifier BEGINSWITH 'group.stack.' AND identifier ENDSWITH '.expand'"
-        )).firstMatch
-        expand.tap()
         let groupedCard = app.buttons.matching(NSPredicate(
             format: "identifier BEGINSWITH 'group.card.' AND identifier ENDSWITH '.cloud-city'"
         )).firstMatch
@@ -1283,11 +1278,6 @@ final class CustomerFlowTests: XCTestCase {
         search("064", field: "home.query", in: app)
         XCTAssertTrue(app.staticTexts["home.group.Collection 064"].exists)
         XCTAssertFalse(app.staticTexts["home.group.Collection 001"].exists)
-        let expand = app.buttons.matching(NSPredicate(
-            format: "identifier BEGINSWITH 'group.stack.' AND identifier ENDSWITH '.expand'"
-        )).firstMatch
-        reach(expand, in: app)
-        expand.tap()
         let card = app.buttons.matching(NSPredicate(
             format: "identifier BEGINSWITH 'group.card.' AND identifier ENDSWITH '.cloud-city'"
         )).firstMatch
@@ -1390,15 +1380,8 @@ final class CustomerFlowTests: XCTestCase {
         XCTAssertEqual(app.buttons["home.collection"].label, "Daily")
         XCTAssertFalse(app.buttons["card.cloud-city"].exists)
         XCTAssertTrue(app.buttons["card.five-stones-kirkland"].exists)
-        app.buttons["home.stack.expand"].tap()
-        let expanded = XCTNSPredicateExpectation(
-            predicate: NSPredicate { element, _ in
-                guard let card = element as? XCUIElement else { return false }
-                return card.frame.height > 140
-            }, object: app.buttons["card.monorail-pike"]
-        )
-        XCTAssertEqual(XCTWaiter.wait(for: [expanded], timeout: 3), .completed)
-        capture("Named group - updated members and expanded stack", app: app)
+        XCTAssertGreaterThan(app.buttons["card.monorail-pike"].frame.height, 140)
+        capture("Named group - updated members", app: app)
         app.buttons["home.stack.select"].tap()
         app.buttons["card.monorail-pike"].tap()
         chooseCollection("All places", in: app)
@@ -1503,20 +1486,24 @@ final class CustomerFlowTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["No active places in this group"].waitForExistence(timeout: uiTimeout))
     }
 
+    /// Contrast first, and each check retries only itself: the clipping check tries other text sizes, which moves the
+    /// page, and a contrast check right after that can measure the wrong spot.
     private func audit(_ app: XCUIApplication) throws {
-        settle()
-        do {
-            try performAudit(app)
-        } catch {
-            // Appearance changes cross-fade colors, and a busy runner can time out an audit (-56).
-            // Both clear once the screen is idle; a real contrast or clipping issue fails again.
-            settle(2)
-            try performAudit(app)
+        for type in [XCUIAccessibilityAuditType.contrast, .textClipped] {
+            settle()
+            do {
+                try performAudit(app, for: type)
+            } catch {
+                // Appearance changes cross-fade colors, and a busy runner can time out an audit (-56).
+                // Both clear once the screen is idle; a real contrast or clipping issue fails again.
+                settle(2)
+                try performAudit(app, for: type)
+            }
         }
     }
 
-    private func performAudit(_ app: XCUIApplication) throws {
-        try app.performAccessibilityAudit(for: [.contrast, .textClipped]) { issue in
+    private func performAudit(_ app: XCUIApplication, for type: XCUIAccessibilityAuditType) throws {
+        try app.performAccessibilityAudit(for: type) { issue in
             guard let element = issue.element else { return false }
             if issue.auditType == .contrast {
                 let underTabBar = app.tabBars.firstMatch.exists &&

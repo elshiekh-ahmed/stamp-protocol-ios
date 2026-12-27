@@ -7,6 +7,8 @@ struct Storefront: View {
     let theme: MerchantTheme
     /// The word on the sign.
     var sign = "COFFEE"
+    /// Off when the shop is printed onto a card that already has the cafe's colour.
+    var showsSky = true
 
     private let cream = Color(hex: 0xFAF2E2)
     private let glow = Color(hex: 0xFFD98A)
@@ -20,10 +22,12 @@ struct Storefront: View {
             let top = h * 0.26, ground = h * 0.88
             ZStack(alignment: .topLeading) {
                 // Sky, with a soft sun and a couple of clouds.
-                theme.paper.mix(with: .white, by: 0.38)
-                Circle().fill(.white.opacity(0.35)).frame(width: h * 0.34).position(x: w * 0.86, y: h * 0.16)
-                cloud.frame(width: w * 0.2, height: h * 0.11).position(x: w * 0.2, y: h * 0.14)
-                cloud.frame(width: w * 0.14, height: h * 0.08).position(x: w * 0.55, y: h * 0.09)
+                if showsSky {
+                    theme.paper.mix(with: .white, by: 0.38)
+                    Circle().fill(.white.opacity(0.35)).frame(width: h * 0.34).position(x: w * 0.86, y: h * 0.16)
+                    cloud.frame(width: w * 0.2, height: h * 0.11).position(x: w * 0.2, y: h * 0.14)
+                    cloud.frame(width: w * 0.14, height: h * 0.08).position(x: w * 0.55, y: h * 0.09)
+                }
 
                 // The building and its roof line.
                 Rectangle().fill(cream)
