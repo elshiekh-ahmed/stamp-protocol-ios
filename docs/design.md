@@ -56,7 +56,9 @@ introductions explain Search, Redeemed, and You without adding dashboard tiles
 or changing the card-led Home layout. Reward headings move their card count
 below the merchant name when space is tight instead of compressing the name.
 
-Tap keeps a visible Test mode label and factory-key/no-real-rewards disclosure.
+The anonymous Tap prototype keeps a visible Test mode label and
+factory-key/no-real-rewards disclosure; the signed-in account's cards are real
+and carry neither.
 Longer technical instructions are expandable, not the main visual hierarchy.
 Loading and service/Wallet messages remain explicit; visual polish never turns
 an error or a local demo stamp into a successful verified visit.

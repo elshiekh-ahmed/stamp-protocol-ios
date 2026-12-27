@@ -52,8 +52,18 @@ Where each piece stands (checked 2026-12-25):
 | App that opens from a chip | JOEYY Dev. The live file still lists both apps until the next website deploy | JOEYY. The prod app still claims `try.thejoeyy.site` until prod has an address (`LOYALTY_TAP_LINK_HOST`) |
 | Who deploys | By hand today. `deploy-web.yml` after every merge, once `WEB_DEPLOY_ENABLED` is `true` | `deploy-web.yml` on a `v*` tag or by hand, once `PROD_WEB_DEPLOY_ENABLED` is `true` |
 
-Not decided: whether the test site moves to the test app's API, cards and Wallet pass; and whether prod's stands share
-one chip-key pair or each cafe gets its own. The code reads one pair today.
+Decided 2026-12-26, not done yet: the test site moves to the test app's API and cards, and testers re-add their Wallet
+card; and each prod cafe gets its own chip-key pair (its own change; the code reads one pair today).
+
+The app's Tap tab reads the signed-in account's cards from these same website routes (`/v1/customer`), so it depends
+on both gaps above:
+
+- **Test:** the JOEYY Dev app talks to `joeyy-api` (schema `public`, website routes off), not to the test site's API
+  copy. Until the test site has moved, a stamp earned in the app does not show on `try.thejoeyy.site`, or the other
+  way round.
+- **Prod:** the JOEYY app's Tap tab only works once prod's website routes are on (`PROD_WEB_ORIGIN` and the chip
+  keys). Before that it tells the customer the server doesn't have account cards switched on yet, so set those up
+  before a prod build reaches customers.
 
 How to set up each step: "The website" in [infra/README.md](../infra/README.md).
 

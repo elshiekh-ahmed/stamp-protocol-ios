@@ -104,6 +104,22 @@ Also needs migration `0009_web_provider_sign_in` (the api refuses to start witho
 at startup. Data Protection keys live in the container: a restart or a second replica fails only sign-ins that were
 halfway through at Apple.
 
+
+### The iPhone app's cards (`Web/CustomerEndpoints.cs`)
+
+`/v1/customer` (a customer's token from `/v1/auth`) gives the app the same cards the website shows. It is not a second
+model: the routes run the website's own code on the website's tables, for the `customers` row whose `subject` is the
+token's. On with `WEB_ROUTES=1`, off (404) without it. Not in the Node API.
+
+| Route | Answer |
+| --- | --- |
+| `GET /v1/customer/cards` | `{ cards }`, each card as in `GET /v1/web/me/cards` |
+| `POST /v1/customer/taps` with `{ "url" }` | The chip's link, from a scan in the app or a tap that opened it. Reads `picc_data` (or `picc`), `cmac` and `enc` from the link, then answers exactly like `POST /v1/web/taps`. The same link again answers `replayed`, with `alreadyStamped` when the stamp is this account's |
+| `POST /v1/customer/cards/{cardId}/pass` | The signed `.pkpass`: the same pass the website gives for that card. `503 walletUnavailable` when `WALLET_*` isn't set |
+
+A token whose account has been deleted answers `401`. The app must sign in on this same backend (same token issuer),
+and this backend must be the one running the website's Wallet, as for `/v1/web`.
+
 ## Email sign-in codes (`SignIn/`)
 
 `SignInCodes` sends and checks the 6-digit email codes in `auth_codes`, the same table, hashes and limits as
