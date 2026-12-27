@@ -88,13 +88,13 @@ Resource group `joeyy-dev-rg` (westus). The Entra group `joeyy-devs` is Owner on
    - **Use a free drink:** with a ticket open, the app sends the scan to `POST /api/v1/redemptions` (`url`, `requestId`, `cardId`) instead. It takes one reward off, adds no stamp, and only works at the cafe that gave it. The same `requestId` always gets the same answer, so the app can resend an unanswered scan. This covers the `native_*` cards only, not the website's cards. **Needs migration `0010_native_redeem`: run it (dev and prod) before deploying, or `/api/v1/healthz` answers 503.** The app side is on `feature/playful-ui`.
    - **Punch shapes:** a published card's shape is `theme.punch` (no migration). A chip cafe's is `native_cafes.punch` (migration `0011_native_punch`, needed before the api that reads it), set with `npm run native:set-punch`; the app and the Wallet pass draw it. The list lives in `PunchShape.swift`, `PunchShapes.cs`, `validation.ts` and 0011: change them together.
 2. **Wallet update:** a 15-second worker rebuilds and signs the `.pkpass` and queues `native_wallet_jobs`. It sends an empty APNs push. Wallet then calls `/wallet/v1/devices/...` and `/wallet/v1/passes/...` to fetch the new pass.
-3. **Deploy:** `infra/deploy.sh` (by hand, or via `deploy-backend.yml` once enabled) signs in to Azure, runs `az acr build`, then updates the Container App.
+3. **Deploy:** `infra/deploy.sh` (run by `deploy-backend.yml`) signs in to Azure, runs `az acr build`, then updates the Container App.
 
 ## Common commands
 
 - **Node API tests:** `cd services/api && npm test` (needs Node 22.18+, local PostgreSQL via `PGHOST=127.0.0.1 …`, `openssl`, `unzip`).
 - **ASP.NET tests:** `cd services/api-dotnet && dotnet test` (needs the throwaway local Postgres, see its README).
-- **Deploy by hand:** `infra/deploy.sh` (needs a clean git tree). Add `--upload-secrets` to push certs and keys to Key Vault.
+- **Deploy by hand:** Actions → **Deploy backend** → `dev`. Don't run `infra/deploy.sh` bare: without the `DEV_*` variables it takes the test website down. `--upload-secrets` (pushes certs and keys to Key Vault) also deploys, so export them first (`infra/README.md` section 3).
 - **Database migrations** (manual, before deploying code that needs them): `cd services/api && MIGRATION_ROLE=joeyyadmin npm run migrate`.
 - **iOS TestFlight:** Actions → **TestFlight** → Run workflow (`dev` from any branch; `prod` from the `verified` tag). Build numbers are automatic (`TESTFLIGHT_BUILD_BASE` + run number). Needs the secrets `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` (App Store Connect Team API key, Admin); see `docs/how-to-update.md`. By hand on a Mac (from `apps/ios`):
   1. Bump `CURRENT_PROJECT_VERSION` in `project.yml`, then `xcodegen generate`.
