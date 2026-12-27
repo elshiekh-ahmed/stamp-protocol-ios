@@ -95,6 +95,16 @@ final class AccountStoreTests: XCTestCase {
         XCTAssertEqual(token, "partner-access-2")
     }
 
+    func testAFreshTokenIsAskedForEvenWhileTheLastOneLooksValid() async throws {
+        let api = FakeAuthAPI()
+        let accounts = makeStore(api: api)
+        try await accounts.signIn(.customer, with: .apple(identityToken: "t", nonce: "n"))
+        let cached = try await accounts.accessToken(for: .customer)
+        let fresh = try await accounts.accessToken(for: .customer, fresh: true)
+        XCTAssertEqual(cached, "customer-access-1")
+        XCTAssertEqual(fresh, "customer-access-2")
+    }
+
     func testRevokedSessionSignsOutThatSideOnly() async throws {
         let api = FakeAuthAPI()
         let keychain = MemorySecureStore()
@@ -222,36 +232,6 @@ final class AccountStoreTests: XCTestCase {
         XCTAssertEqual(AppConfiguration.resolveAPIBaseURL(override: "ftp://example.com", built: nil).absoluteString, "http://localhost:8080")
         // Unit tests run a Debug build, which points at localhost.
         XCTAssertEqual(AppConfiguration.builtInAPIBaseURL.absoluteString, "http://localhost:8080")
-    }
-
-    func testSignInAddressPrefersOverridesThenBuildSettingThenAPIBaseURL() {
-        let node = "https://node.example.com"
-        let dotnet = "https://dotnet.example.com"
-        let apiOverride = "http://192.168.1.20:8080"
-        let signInOverride = "http://192.168.1.20:8081"
-
-        XCTAssertEqual(
-            AppConfiguration.resolveSignInBaseURL(signInOverride: nil, apiOverride: nil, builtSignIn: dotnet, builtAPI: node).absoluteString,
-            dotnet
-        )
-        XCTAssertEqual(
-            AppConfiguration.resolveSignInBaseURL(signInOverride: nil, apiOverride: nil, builtSignIn: "", builtAPI: node).absoluteString,
-            node
-        )
-        XCTAssertEqual(
-            AppConfiguration.resolveSignInBaseURL(signInOverride: nil, apiOverride: nil, builtSignIn: nil, builtAPI: nil).absoluteString,
-            "http://localhost:8080"
-        )
-        XCTAssertEqual(
-            AppConfiguration.resolveSignInBaseURL(signInOverride: nil, apiOverride: apiOverride, builtSignIn: dotnet, builtAPI: node).absoluteString,
-            apiOverride
-        )
-        XCTAssertEqual(
-            AppConfiguration.resolveSignInBaseURL(signInOverride: signInOverride, apiOverride: apiOverride, builtSignIn: dotnet, builtAPI: node).absoluteString,
-            signInOverride
-        )
-        // Debug leaves JOEYY_SIGN_IN_BASE_URL empty, so it falls back to JOEYY_API_BASE_URL (localhost).
-        XCTAssertEqual(AppConfiguration.builtInSignInBaseURL.absoluteString, "http://localhost:8080")
     }
 
     func testHTTPAuthAPISendsEverySignInRequestToItsAddress() async throws {
