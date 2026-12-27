@@ -136,7 +136,7 @@ public sealed class LocalImageStore(string directory, string baseUrl, TimeSpan l
 
 public static partial class ImageStore
 {
-    [GeneratedRegex(@"^businesses/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/(logo|cover)/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\.(png|jpg)\z", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^businesses/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/(logo|cover|store)/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\.(png|jpg)\z", RegexOptions.CultureInvariant)]
     private static partial Regex KeyPattern();
 
     [GeneratedRegex(@"^[a-z0-9]{3,24}\z", RegexOptions.CultureInvariant)]
