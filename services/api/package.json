@@ -12,6 +12,7 @@
     "token": "node --env-file-if-exists=.env scripts/dev-token.ts",
     "images:cleanup": "node --env-file-if-exists=.env scripts/cleanup-images.ts",
     "native:import": "node --env-file-if-exists=.env scripts/import-native.ts",
+    "native:set-punch": "node --env-file-if-exists=.env scripts/set-native-punch.ts",
     "native:link-tag": "node --env-file-if-exists=.env scripts/link-native-tag.ts",
     "typecheck": "tsc --noEmit",
     "test": "node --env-file-if-exists=.env --test --test-concurrency=1 'test/**/*.test.ts' 'test/*.test.mjs'",

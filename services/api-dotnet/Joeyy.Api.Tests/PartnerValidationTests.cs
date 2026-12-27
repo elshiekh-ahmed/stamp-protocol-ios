@@ -44,11 +44,13 @@ public sealed class PartnerValidationTests
     public void ThemesAreNormalizedAndRejectedWhenInvalid()
     {
         Assert.Equal("#F7EFD9", Theme(("lightPaper", "#f7efd9")).LightPaper);
-        foreach (var change in new (string, object?)[] { ("lightInk", "#EEEEEE"), ("darkInk", "F7EFD9"), ("darkInk", "#F7EFD9\n"), ("typeface", "comic"), ("artwork", "paper"), ("allowsMotion", "yes"), ("coverURL", "https://example.com/a.jpg") })
+        foreach (var change in new (string, object?)[] { ("lightInk", "#EEEEEE"), ("darkInk", "F7EFD9"), ("darkInk", "#F7EFD9\n"), ("typeface", "comic"), ("artwork", "paper"), ("allowsMotion", "yes"), ("punch", "surfboard"), ("punch", 3), ("coverURL", "https://example.com/a.jpg") })
         {
             Assert.Equal("invalidTheme", Code(() => Theme(change)));
         }
         Assert.Equal("invalidTheme", Code(() => PartnerValidation.ParseTheme(Parse("plain"))));
+        foreach (var shape in PunchShapes.All) Assert.Equal(shape == "bean" ? null : shape, Theme(("punch", shape)).Punch);
+        Assert.Null(Theme(("punch", null)).Punch);
     }
 
     [Fact]

@@ -271,6 +271,14 @@ The command refuses reassignment or lowering an existing counter and does not se
 partner business. Existing physical tags/cafe are normally supplied by the SQLite
 import. Signing identities and chip keys are **never** imported.
 
+A place's stamps are beans until you choose another shape (migration `0011_native_punch`). This also redraws the
+Wallet passes already on phones:
+
+```sh
+npm run native:set-punch -- CAFE_UUID book          # dry-run
+npm run native:set-punch -- CAFE_UUID book --apply  # explicit
+```
+
 ## Local verification (never the shared Azure database)
 
 Use an explicitly named, isolated PostgreSQL 17 container with loopback-only random

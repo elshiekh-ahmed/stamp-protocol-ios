@@ -3,6 +3,7 @@
 
 export type Typeface = 'standard' | 'rounded' | 'serif' | 'monospaced';
 export type Artwork = 'rail' | 'cloud' | 'stone';
+export type Punch = 'bean' | 'book' | 'bread' | 'cup' | 'flower' | 'paw' | 'scissors' | 'star' | 'heart' | 'leaf';
 
 export interface MerchantTheme {
   lightPaper: string;
@@ -13,6 +14,8 @@ export interface MerchantTheme {
   artwork: Artwork;
   coverURL?: string;
   allowsMotion: boolean;
+  /** The shape the business punches. Left out for a bean. */
+  punch?: Punch;
 }
 
 export interface Business {

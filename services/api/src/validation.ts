@@ -12,6 +12,8 @@ export const REWARD_LIMIT = 60; // ProgramDraft.rewardLimit
 
 export const TYPEFACES = ["standard", "rounded", "serif", "monospaced"] as const;
 export const ARTWORKS = ["rail", "cloud", "stone"] as const;
+/** The shapes a business can punch: PunchShape in the app, PunchShapes.cs, and migration 0011. */
+export const PUNCHES = ["bean", "book", "bread", "cup", "flower", "paw", "scissors", "star", "heart", "leaf"] as const;
 
 export interface Theme {
     lightPaper: string;
@@ -21,6 +23,8 @@ export interface Theme {
     typeface: (typeof TYPEFACES)[number];
     artwork: (typeof ARTWORKS)[number];
     allowsMotion: boolean;
+    /** Left out for a bean, like every card published before businesses could choose. */
+    punch?: (typeof PUNCHES)[number];
 }
 
 export interface BusinessInput {
@@ -136,6 +140,8 @@ export function parseTheme(value: unknown): Theme {
         throw invalid("invalidTheme", `artwork must be one of ${ARTWORKS.join(", ")}.`);
     }
     if (typeof value.allowsMotion !== "boolean") throw invalid("invalidTheme", "allowsMotion must be true or false.");
+    const punch = (value.punch ?? "bean") as (typeof PUNCHES)[number];
+    if (!PUNCHES.includes(punch)) throw invalid("invalidTheme", `punch must be one of ${PUNCHES.join(", ")}.`);
     if (value.coverURL !== undefined && value.coverURL !== null) {
         // Covers are uploaded through the API and served by short-lived URLs; clients can't set one.
         throw invalid("invalidTheme", "coverURL is set by the server. Upload a cover image instead.");
@@ -148,6 +154,8 @@ export function parseTheme(value: unknown): Theme {
         typeface: value.typeface as Theme["typeface"],
         artwork: value.artwork as Theme["artwork"],
         allowsMotion: value.allowsMotion,
+        // A bean is saved as "no choice", so choosing it on an older card isn't a change to publish.
+        ...(punch === "bean" ? {} : { punch }),
     };
 }
 
@@ -184,7 +192,7 @@ export function parseProgram(body: unknown): ProgramInput {
 
 /** True when two programs would look and behave identically (publishing would change nothing). */
 export function sameProgram(a: ProgramInput, b: ProgramInput): boolean {
-    const keys: (keyof Theme)[] = ["lightPaper", "lightInk", "darkPaper", "darkInk", "typeface", "artwork", "allowsMotion"];
+    const keys: (keyof Theme)[] = ["lightPaper", "lightInk", "darkPaper", "darkInk", "typeface", "artwork", "allowsMotion", "punch"];
     return (
         a.requiredPunches === b.requiredPunches &&
         a.rewardDescription === b.rewardDescription &&

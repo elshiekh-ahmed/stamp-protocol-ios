@@ -38,6 +38,9 @@ test("themes are normalized and rejected when invalid", () => {
     assert.equal(code(() => parseTheme({ ...validTheme, typeface: "comic" })), "invalidTheme");
     assert.equal(code(() => parseTheme({ ...validTheme, artwork: "paper" })), "invalidTheme");
     assert.equal(code(() => parseTheme({ ...validTheme, allowsMotion: "yes" })), "invalidTheme");
+    assert.equal(code(() => parseTheme({ ...validTheme, punch: "surfboard" })), "invalidTheme");
+    assert.equal(parseTheme({ ...validTheme, punch: "book" }).punch, "book");
+    assert.deepEqual(parseTheme({ ...validTheme, punch: "bean" }), parseTheme(validTheme));
     assert.equal(code(() => parseTheme({ ...validTheme, coverURL: "https://example.com/a.jpg" })), "invalidTheme");
 });
 
