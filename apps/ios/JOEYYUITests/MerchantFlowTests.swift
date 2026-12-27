@@ -79,6 +79,13 @@ final class MerchantFlowTests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["card.preview"].waitForExistence(timeout: 10))
         capture("Business - Card designer", app: app)
 
+        let book = app.buttons["card.punch.book"]
+        scrollTo(book, in: app)
+        XCTAssertTrue(app.buttons["card.punch.bean"].isSelected)
+        book.tap()
+        XCTAssertTrue(book.isSelected)
+        capture("Business - Book punch", app: app)
+
         let stepper = app.steppers["card.punches"]
         scrollTo(stepper, in: app)
         let decrement = stepper.buttons.element(boundBy: 0)

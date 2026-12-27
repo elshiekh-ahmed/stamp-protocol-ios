@@ -103,6 +103,24 @@ struct CardDesignerView: View {
                 }
 
                 Section {
+                    PunchPicker(theme: $draft.design.theme)
+                } header: {
+                    Text("Your punch").foregroundStyle(.tint)
+                } footer: {
+                    Text("The shape customers collect, wherever your card shows up.")
+                        .foregroundStyle(Color.muted)
+                }
+
+                Section {
+                    PalettePicker(theme: $draft.design.theme)
+                } header: {
+                    Text("Your paper").foregroundStyle(.tint)
+                } footer: {
+                    Text("Colors are paired for light and dark mode with readable contrast.")
+                        .foregroundStyle(Color.muted)
+                }
+
+                Section {
                     Stepper(value: $draft.requiredPunches, in: ProgramDraft.punchRange) {
                         LabeledContent("Stamps for a reward") {
                             Text("\(draft.requiredPunches)").monospacedDigit().foregroundStyle(accent.color)
@@ -119,7 +137,6 @@ struct CardDesignerView: View {
                 }
 
                 Section {
-                    PalettePicker(theme: $draft.design.theme)
                     Picker("Typeface", selection: $draft.design.theme.typeface) {
                         ForEach(MerchantTheme.Typeface.allCases, id: \.self) {
                             Text($0.title).tag($0)
@@ -136,7 +153,7 @@ struct CardDesignerView: View {
                 } header: {
                     Text("Design").foregroundStyle(.tint)
                 } footer: {
-                    Text("Colors are paired for light and dark mode with readable contrast. Reduce Motion on a customer's device always turns motion off.")
+                    Text("Reduce Motion on a customer's device always turns motion off.")
                         .foregroundStyle(Color.muted)
                 }
 
@@ -290,13 +307,41 @@ struct CardDesignerView: View {
     }
 }
 
+/// The ready-made punch shapes. Picking one changes the card above straight away.
+private struct PunchPicker: View {
+    @Binding var theme: MerchantTheme
+    @ScaledMetric(relativeTo: .body) private var size: CGFloat = 34
+
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: size + 18), spacing: 8)], spacing: 10) {
+            ForEach(PunchShape.allCases) { shape in
+                let selected = theme.punchShape == shape
+                Button {
+                    theme.punchShape = shape
+                } label: {
+                    StampedPunch(shape: shape, color: selected ? .paper : .espresso, crease: selected ? .espresso : .paper)
+                        .frame(width: size, height: size)
+                        .frame(maxWidth: .infinity, minHeight: size + 24)
+                        .background(selected ? Color.espresso : Color.paper, in: .rect(cornerRadius: 14))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(shape.title)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+                .accessibilityIdentifier("card.punch.\(shape.rawValue)")
+            }
+        }
+        .padding(.vertical, 8)
+        .sensoryFeedback(.selection, trigger: theme.punchShape) { _, _ in Haptic.on }
+    }
+}
+
 /// Contrast-checked color pairs, shown as card swatches.
 private struct PalettePicker: View {
     @Binding var theme: MerchantTheme
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Card colors")
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 64), spacing: 12)], spacing: 16) {
                 ForEach(CardPalette.all) { palette in
                     let selected = palette.matches(theme)

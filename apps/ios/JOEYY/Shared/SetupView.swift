@@ -27,7 +27,7 @@ struct SetupView: View {
                         }
                     }
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("Fill your card.\nGet a free coffee.")
+                        Text("Fill your card.\nGet a reward.")
                             .font(.system(.largeTitle, design: .rounded).weight(.black))
                             .tracking(-0.5)
                             .accessibilityAddTraits(.isHeader)
@@ -48,7 +48,7 @@ struct SetupView: View {
                             .buttonStyle(WelcomeButton())
                             .accessibilityIdentifier("setup.customer")
                         Button(action: onBusiness) {
-                            Text("I run a cafe")
+                            Text("I run a business")
                                 .font(.system(.body, design: .rounded).weight(.heavy))
                                 .frame(maxWidth: .infinity, minHeight: 48)
                                 .contentShape(Rectangle())
@@ -69,20 +69,21 @@ struct SetupView: View {
     }
 }
 
-/// Eight beans in the cafes' colours, then the free drink.
+/// Eight punches from different kinds of business, then the reward.
 private struct WelcomeStamps: View {
     private let colors: [UInt32] = [0xFF8A4C, 0x8CCBF7, 0xFF9FB0, 0x9CD69A, 0xBDA2F7, 0xFF8A4C, 0xDDB094, 0x8CCBF7]
+    private let shapes: [PunchShape] = [.bean, .book, .flower, .leaf, .scissors, .star, .bread, .paw]
 
     var body: some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 18), count: 3), spacing: 18) {
             ForEach(0..<9, id: \.self) { index in
                 Group {
                     if index < 8 {
-                        StampedBean(color: Color(hex: colors[index]), crease: Color(hex: 0x5B230A))
-                            .rotationEffect(.degrees([24, -18, 14, -26, 20][index % 5]))
+                        StampedPunch(shape: shapes[index], color: Color(hex: colors[index]), crease: Color(hex: 0x5B230A))
+                            .rotationEffect(shapes[index].tilt(index))
                     } else {
                         Circle().fill(StampSpot.free).overlay {
-                            Image(systemName: "cup.and.saucer.fill")
+                            Image(systemName: "gift.fill")
                                 .font(.system(size: 36, weight: .bold))
                                 .foregroundStyle(Color(hex: 0x0B3F39))
                         }
