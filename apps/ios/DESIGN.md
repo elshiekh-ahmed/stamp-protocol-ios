@@ -16,7 +16,7 @@ cheer for it.
 
 ## The look
 
-- **Type:** SF Rounded everywhere (`.fontDesign(.rounded)` on the root view). Headlines heavy (`.bold` / `.heavy`),
+- **Type:** SF Rounded everywhere except printed cards (`.fontDesign(.rounded)` on the root view). Headlines heavy (`.bold` / `.heavy`),
   big and tight. Body text regular. Numbers that matter (stamps, counts) are large and bold.
 - **Colour:** saturated and confident. One bright main colour per moment, on a light, clean background. Each cafe's
   own colour is used generously on its card. Grey is for small print only, never for whole screens.
@@ -47,17 +47,19 @@ cheer for it.
 
 ## Paper cards
 
-A cafe's card is a thing you could pick up (`PaperCard.swift`), first used in Home's "All cards".
+Playful but clean: cut coloured card, not cartoons and not flat pastel (`PaperCard.swift`). Approved on 2026-12-26 as
+"W1 + A at grain 2.5".
 
-- **Thick cream card** with the cafe's colour printed inside a cream border, never a flat coloured box.
-- **Soft, not harsh.** You notice the grain up close, not at first glance. No scratches, worn ink or rough edges.
-- **Every card in a list is the same size** with the same layout, wherever it sits.
-- **Beans are stamped by hand:** each has its own small angle. Empty spots are shallow dents.
-- **A full card gets the teal "FREE READY" stamp.** Nothing else on the card is teal except the reward spot.
-- **Tilts stay under one degree,** and there are none at the largest text sizes.
-- **Paper doesn't invert.** At night the card stays cream, just a little dimmer.
-- The zoom transition trims anything outside a card's outline, so draw its edge and shadow with `cardThickness()`,
-  outside the transition's source.
+- **A shape for each cafe** (`CafePattern`): tracks, puffs, stones, hills, books, peaks. Every stamp adds one piece of
+  cut paper, deepest colour at the bottom, with a small shadow on the piece behind. Never the same wave for everyone.
+- **Three tones of one colour:** `tint` behind, `solid`, and `deep` for the strip with the stamps and white text.
+- **No yellow, mustard or yellowish cream** in our own palettes, and no storefronts, skies, suns or clouds with faces.
+- **Grain stays quiet** (`PaperGrain`): full strength on cards, about half on page backgrounds. Turn it down if it looks
+  speckled or woody.
+- **All cards are plain bars** of the cafe's colour with a big count: no pattern, all the same height.
+- **Mint and teal only mean something earned.** The last spot on every card is the free drink's cup.
+- **Paper doesn't invert.** At night cards keep their colours and the page behind goes dark.
+- The zoom transition trims anything outside a card's outline, so its shadow (`cardShadow()`) goes outside the source.
 
 ## Structure and words
 
