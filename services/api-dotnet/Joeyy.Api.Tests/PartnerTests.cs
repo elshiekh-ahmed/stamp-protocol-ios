@@ -438,6 +438,25 @@ public sealed class PartnerTests(PartnerFixture f) : IClassFixture<PartnerFixtur
     }
 
     [Fact]
+    public async Task ACardsLookAndMoodReachCustomersWhoSearchForIt()
+    {
+        var (businessId, _) = await App.BusinessWithProgram("look-owner");
+        Task<Reply> Publish(params (string, object?)[] theme) =>
+            AsOwner("look-owner", HttpMethod.Post, "/v1/partner/program/versions", Owners.Program(9, "One paperback", Owners.Theme(theme)));
+        Assert.Equal(201, (await Publish(("look", "cutOut"), ("mood", "light"), ("punch", "book"))).Code);
+        Assert.Equal("unchangedProgram", (await Publish(("look", "cutOut"), ("mood", "light"), ("punch", "book"))).Error());
+
+        var found = JsonDocument.Parse(await App.Client.GetStringAsync($"/v1/places?query={businessId}")).RootElement.GetProperty("places");
+        var theme = Assert.Single(found.EnumerateArray()).GetProperty("program").GetProperty("theme");
+        Assert.Equal(("cutOut", "light", "book"), (theme.GetProperty("look").GetString(), theme.GetProperty("mood").GetString(), theme.GetProperty("punch").GetString()));
+
+        // Dark is what a card without a mood already is, so it is left out.
+        var dark = await Publish(("look", "cutOut"), ("mood", "dark"), ("punch", "book"));
+        Assert.Equal(201, dark.Code);
+        Assert.False(dark.Json.GetProperty("theme").TryGetProperty("mood", out _));
+    }
+
+    [Fact]
     public async Task RefusesALogoAMadeUpKeyAnotherBusinesssCoverAndAClientSetCoverUrl()
     {
         await App.BusinessWithProgram("cover-a");
