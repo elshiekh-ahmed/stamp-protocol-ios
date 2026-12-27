@@ -6,7 +6,7 @@ import './styles/frame.css';
 import './styles/motion.css';
 import { createApi } from './api';
 import { interceptLinks, navigate, resolve, route } from './router';
-import { cardsScreen, legalScreen, signedInScreen, walletRestoreScreen } from './screens/cards';
+import { cardsScreen, legalScreen, rewardsScreen, signedInScreen, walletRestoreScreen } from './screens/cards';
 import { homeScreen } from './screens/home';
 import { discoverScreen } from './screens/discover';
 import { profileScreen } from './screens/profile';
@@ -29,6 +29,7 @@ async function start() {
   route('/c', (_params, query) => cardsScreen(api, query.get('open') ?? undefined));
   // A card's own address opens it in Your cards, so a card looks the same however you get to it.
   route('/c/:businessId', ({ businessId }) => navigate(`/c?open=${encodeURIComponent(businessId)}`, { replace: true }));
+  route('/rewards', () => rewardsScreen(api));
   route('/r/:intentId', ({ intentId }) => redeemScreen(api, intentId));
   route('/w/:token', ({ token }) => walletRestoreScreen(api, token));
   route('/signed-in', (_params, query) => signedInScreen(api, query));
@@ -42,8 +43,8 @@ async function start() {
   route('/business/today', async () => (await business()).todayScreen());
   route('/business/card', async () => (await business()).cardScreen());
   route('/business/stands', async () => (await business()).standsScreen());
-  route('/privacy', () => legalScreen(api, 'privacy'));
-  route('/terms', () => legalScreen(api, 'terms'));
+  route('/privacy', () => legalScreen('privacy'));
+  route('/terms', () => legalScreen('terms'));
 
   interceptLinks();
   void resolve();

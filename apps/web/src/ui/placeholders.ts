@@ -3,14 +3,14 @@ import { el, svg } from './dom';
 // Waiting and empty moments: grey card shapes while cards load, and a small drawing with one
 // action when there's nothing to show yet.
 
-/** Card-shaped placeholders in the shape of the page that's coming. */
-export function skeletonCards(count = 3) {
+/** The shape of the page that's coming: a headline and a card. index.html draws the same first. */
+export function skeleton() {
   return el(
     'div',
     { class: 'skeleton', 'aria-hidden': 'true' },
     el('span', { class: 'skeleton-line is-title' }),
     el('span', { class: 'skeleton-line is-short' }),
-    el('div', { class: 'skeleton-stack' }, ...Array.from({ length: count }, () => el('span', { class: 'skeleton-card' }))),
+    el('span', { class: 'skeleton-card' }),
   );
 }
 

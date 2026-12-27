@@ -1,10 +1,8 @@
 import { ApiError, type CardState, type RedeemIntent, type Reward, type StampApi } from '../api';
 import { header, notice, openSheet } from '../ui/components';
 import { announce, busy, countdown, el, svg } from '../ui/dom';
-import { pageStyle } from '../ui/passport';
-import { applyMerchantTheme } from '../ui/theme';
 import { navigate } from '../router';
-import { accountSlot, footer, loading, messagePage, mount } from './shared';
+import { footer, loading, messagePage, mount } from './shared';
 import { staffScreen } from './staff';
 
 // Web redemption: a page can't run its own NFC scan on iPhone, so "Use now" opens a
@@ -34,14 +32,14 @@ export function startRedeem(api: StampApi, state: CardState, reward: Reward) {
         'div',
         { class: 'sheet-body' },
         el('h2', { class: 'sheet-title' }, 'Use your reward now?'),
-        el('p', { class: 'sheet-reward', style: pageStyle(state) }, reward.rewardDescription),
+        el('p', { class: 'sheet-reward' }, reward.rewardDescription),
         el(
           'ol',
           { class: 'steps' },
-          el('li', {}, 'Tap your phone on the stand.'),
+          el('li', {}, 'Hold your phone near the stand.'),
           el('li', {}, 'Show the screen that opens to the staff.'),
         ),
-        el('p', { class: 'sheet-text' }, `Do this at the counter at ${state.business.name}. You’ll have 2 minutes to tap.`),
+        el('p', { class: 'sheet-text' }, `Do this at the counter at ${state.business.name}. You’ll have 2 minutes.`),
         start,
         el('button', { class: 'button button-quiet', type: 'button', onclick: close }, 'Not now'),
       );
@@ -85,15 +83,14 @@ export async function redeemScreen(api: StampApi, intentId: string) {
       return;
     }
   } catch {
-    messagePage({ api, drawing: 'page', headline: 'This reward screen has closed', message: 'Open your card to see your rewards.', action: { label: 'Open your cards', href: '/c' } });
+    messagePage({ drawing: 'page', headline: 'This reward screen has closed', message: 'Open your card to see your rewards.', action: { label: 'Open your cards', href: '/c' } });
     return;
   }
 
-  applyMerchantTheme(state.program.theme);
   const total = 120_000;
   const expires = Date.parse(intent.expiresAt);
   // role="timer" lets a screen reader read the time on request; it's also spoken at 30 and 10 seconds.
-  const timeText = el('p', { class: 'countdown-time', role: 'timer', 'aria-label': 'Time left to tap' }, countdown(expires - Date.now()));
+  const timeText = el('p', { class: 'countdown-time', role: 'timer', 'aria-label': 'Time left' }, countdown(expires - Date.now()));
   const dial = ring((expires - Date.now()) / total);
   const ringSlot = el('div', { class: 'countdown' }, dial.root, timeText);
   const reward = state.rewardsAvailable.find((r) => r.rewardId === intent.rewardId)?.rewardDescription;
@@ -121,12 +118,12 @@ export async function redeemScreen(api: StampApi, intentId: string) {
     el(
       'main',
       { class: 'page page-redeem' },
-      header({ account: accountSlot(api) }),
+      header(),
       el(
         'section',
         { class: 'hero' },
         el('p', { class: 'place' }, el('span', { class: 'place-name' }, state.business.name)),
-        el('h1', { class: 'headline' }, 'Tap the stand'),
+        el('h1', { class: 'headline' }, 'Hold near the stand'),
         el('p', { class: 'subline' }, 'Hold the top of your phone on the JOEYY stand to use your reward. Then show your screen to the staff.'),
       ),
       ringSlot,
@@ -135,7 +132,7 @@ export async function redeemScreen(api: StampApi, intentId: string) {
       footer(),
     ),
   );
-  announce('Tap the stand within 2 minutes to use your reward.');
+  announce('Hold near the stand within 2 minutes to use your reward.');
 
   // The tap usually opens in a new tab. This tab watches the intent so either one can show the staff screen.
   const warned = new Set<number>();
@@ -157,7 +154,6 @@ export async function redeemScreen(api: StampApi, intentId: string) {
       clearInterval(tick);
       done = true;
       messagePage({
-        api,
         drawing: 'page',
         headline: 'Time ran out',
         message: 'Your reward wasn’t used. It’s still on your card whenever you’re ready.',

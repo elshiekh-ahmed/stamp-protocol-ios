@@ -5,7 +5,6 @@ import { notice, openSheet, toast, wordmark } from '../ui/components';
 import { announce, busy, countdown, el, haptic } from '../ui/dom';
 import { icon, panelTitle } from '../ui/icons';
 import { logoMark } from '../ui/sections';
-import { clearMerchantTheme } from '../ui/theme';
 import { createPartnerApi, PartnerError, type Activity, type Dashboard, type LiveProgram, type PartnerApi, type PartnerBusiness, type Stand, type Stands } from './api';
 import { draftFrom, ideas, LIMITS, lookFields, preview, programInput, stepper, textField, type Draft } from './card-form';
 
@@ -84,7 +83,6 @@ function bizFooter() {
 }
 
 function page(account: Account | null, current: Section | undefined, ...children: (Node | null)[]) {
-  clearMerchantTheme();
   mount(el('main', { class: `page page-business${current ? ` is-${current}` : ''}` }, bizHeader(account, current), ...children, bizFooter()));
 }
 
@@ -123,7 +121,7 @@ export async function landingScreen() {
     el('div', { class: 'biz-split' },
       el('section', { class: 'hero biz-hero' },
         el('h1', { class: 'headline' }, 'A stamp card that lives on your counter.'),
-        el('p', { class: 'subline' }, 'Diners tap a JOEYY stand after they pay. The stamp lands on their phone. No app to download, no paper cards to print.'),
+        el('p', { class: 'subline' }, 'Diners hold their phone near your JOEYY stand after they pay, and the stamp lands. No app to download, no paper cards to print.'),
         el('a', { class: 'button button-primary biz-cta', href: '/business/sign-in' }, 'Make your card'),
         el('p', { class: 'biz-aside' }, 'Already set up? ', el('a', { href: '/business/sign-in' }, 'Sign in'))),
       preview(sample).root),
@@ -132,7 +130,7 @@ export async function landingScreen() {
       el('ol', { class: 'biz-steps' },
         el('li', {}, el('strong', {}, 'Make your card. '), 'Your name, your reward, your colours.'),
         el('li', {}, el('strong', {}, 'Link your stand. '), 'Hold your phone on the stand from your kit, once.'),
-        el('li', {}, el('strong', {}, 'Diners tap after they pay. '), 'Each visit shows up on your Today page as it happens.'))),
+        el('li', {}, el('strong', {}, 'Diners collect stamps. '), 'Each visit shows up on your Today page as it happens.'))),
     el('section', { class: 'block panel', 'aria-labelledby': 'trust-title' },
       panelTitle('person', 'Fair to your regulars', 'trust-title'),
       el('p', { class: 'panel-note' }, 'Every stamp is checked against the stand’s signature, so a screenshot or a shared link can’t add one. Each reward can be used once. Diners don’t sign up to collect, and you never see who they are.')),
@@ -333,7 +331,7 @@ export async function setupScreen(query: URLSearchParams) {
     });
   } else if (step === 'look') {
     question = 'How should it look?';
-    lede = 'Pick a paper and lettering close to your shop. You can change it any time.';
+    lede = 'Pick a picture, a colour and a stamp that feel like your shop. You can change it any time.';
     fields = lookFields(current, () => card.update());
     next.textContent = 'Publish card';
     next.addEventListener('click', async () => {
@@ -359,7 +357,7 @@ export async function setupScreen(query: URLSearchParams) {
     return;
   }
 
-  const form = el('div', { class: 'setup' },
+  const form = el('div', { class: `setup is-${step}` },
       el('div', { class: 'setup-head' },
         progress(step, account),
         el('p', { class: 'setup-kicker' }, `Step ${index + 1} of 4`),
@@ -441,7 +439,7 @@ function standLinker(account: Account, onDone: () => void, heading: 'h1' | 'h2' 
   };
 
   const waiting = (expires: number) => {
-    const time = el('p', { class: 'linker-time', role: 'timer', 'aria-label': 'Time left to tap' }, countdown(expires - Date.now()));
+    const time = el('p', { class: 'linker-time', role: 'timer', 'aria-label': 'Time left' }, countdown(expires - Date.now()));
     const cancel = el('button', { class: 'button button-quiet', type: 'button' }, 'Cancel');
     cancel.addEventListener('click', async () => {
       stop();
