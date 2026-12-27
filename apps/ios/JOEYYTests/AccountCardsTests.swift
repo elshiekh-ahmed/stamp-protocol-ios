@@ -64,7 +64,7 @@ final class AccountCardsTests: XCTestCase {
 
     func testCardsLoadAndATapUpdatesTheCardForThatCafe() async {
         let fake = FakeAccountCardsAPI()
-        let store = AccountTapStore(api: fake) { "token-1" }
+        let store = AccountTapStore(api: fake) { _ in "token-1" } signOut: {}
         XCTAssertEqual(store.cardLoadState, .notLoaded)
         await store.refresh()
         XCTAssertEqual(store.cardLoadState, .loaded)
@@ -84,7 +84,7 @@ final class AccountCardsTests: XCTestCase {
 
     func testATapWithNoAnswerIsKeptAndTryingAgainSendsTheSameLink() async {
         let fake = FakeAccountCardsAPI()
-        let store = AccountTapStore(api: fake) { "token-1" }
+        let store = AccountTapStore(api: fake) { _ in "token-1" } signOut: {}
         fake.failure = TapError.message("Couldn't reach JOEYY. Check your connection and try again.")
         let first = await store.submit(url: chipLink)
         XCTAssertNil(first)
@@ -101,7 +101,7 @@ final class AccountCardsTests: XCTestCase {
 
     func testATapThatKeepsFailingNeverBlocksTheNextTap() async {
         let fake = FakeAccountCardsAPI()
-        let store = AccountTapStore(api: fake) { "token-1" }
+        let store = AccountTapStore(api: fake) { _ in "token-1" } signOut: {}
         fake.failure = TapError.message("This server doesn't have account cards switched on yet.")
         _ = await store.submit(url: chipLink)
         _ = await store.retry()
@@ -120,7 +120,7 @@ final class AccountCardsTests: XCTestCase {
     func testAnAnswerThatChangesNoCardStillClearsTheTap() async {
         let fake = FakeAccountCardsAPI()
         fake.answer = AccountTapResult(card: nil, message: "That isn't a JOEYY stand.")
-        let store = AccountTapStore(api: fake) { "token-1" }
+        let store = AccountTapStore(api: fake) { _ in "token-1" } signOut: {}
         let result = await store.submit(url: chipLink)
         XCTAssertNil(result)
         XCTAssertNil(store.unanswered)
@@ -130,7 +130,7 @@ final class AccountCardsTests: XCTestCase {
     func testAFailedLoadIsNotAnEmptyListAndAFailedRefreshKeepsTheCards() async {
         let fake = FakeAccountCardsAPI()
         fake.failure = TapError.message("Couldn't reach JOEYY. Check your connection and try again.")
-        let store = AccountTapStore(api: fake) { "token-1" }
+        let store = AccountTapStore(api: fake) { _ in "token-1" } signOut: {}
         await store.refresh()
         XCTAssertEqual(store.cardLoadState, .failed)
 
@@ -146,7 +146,7 @@ final class AccountCardsTests: XCTestCase {
         let unreachable = "Couldn't reach JOEYY. Check your connection and try again."
         let fake = FakeAccountCardsAPI()
         fake.failure = TapError.message(unreachable)
-        let store = AccountTapStore(api: fake) { "token-1" }
+        let store = AccountTapStore(api: fake) { _ in "token-1" } signOut: {}
         await store.refresh()
         XCTAssertEqual(store.message, unreachable)
 
@@ -168,14 +168,98 @@ final class AccountCardsTests: XCTestCase {
 
     func testASignedOutAccountIsToldToSignIn() async {
         let fake = FakeAccountCardsAPI()
-        let store = AccountTapStore(api: fake) { throw AuthError.signedOut }
+        let store = AccountTapStore(api: fake) { _ in throw AuthError.signedOut } signOut: {}
         await store.refresh()
         XCTAssertEqual(store.message, "You were signed out. Sign in again.")
+        XCTAssertTrue(store.sessionEnded)
         XCTAssertTrue(fake.tokens.isEmpty)
     }
 
+    // MARK: A token the server refuses
+
+    /// A store whose first token is "old" and whose fresh one is "new", counting the sign-outs it asks for.
+    private func store(_ fake: FakeAccountCardsAPI, fresh: Result<String, AuthError> = .success("new"),
+                       signOuts: @escaping () -> Void = {}) -> AccountTapStore {
+        AccountTapStore(api: fake) { wantsFresh in wantsFresh ? try fresh.get() : "old" } signOut: { signOuts() }
+    }
+
+    func testARefusedTokenIsTriedOnceMoreWithAFreshOneAndNobodyIsSignedOut() async {
+        let fake = FakeAccountCardsAPI()
+        fake.refused = ["old"]
+        var signOuts = 0
+        let store = store(fake) { signOuts += 1 }
+
+        let card = await store.submit(url: chipLink)
+
+        XCTAssertEqual(card, fake.card)
+        XCTAssertEqual(fake.tokens, ["old", "new"])
+        XCTAssertEqual(store.message, "Stamp added.")
+        XCTAssertNil(store.unanswered)
+        XCTAssertFalse(store.sessionEnded)
+        XCTAssertEqual(signOuts, 0)
+    }
+
+    func testATokenRefusedTwiceSignsTheAppOutAndKeepsTheTap() async {
+        let fake = FakeAccountCardsAPI()
+        fake.refused = ["old", "new"]
+        var signOuts = 0
+        let store = store(fake) { signOuts += 1 }
+
+        let card = await store.submit(url: chipLink)
+
+        XCTAssertNil(card)
+        XCTAssertEqual(fake.tokens, ["old", "new"])
+        XCTAssertEqual(signOuts, 1)
+        XCTAssertTrue(store.sessionEnded)
+        XCTAssertEqual(store.message, "You were signed out. Sign in again.")
+        XCTAssertEqual(store.unanswered, chipLink)
+    }
+
+    func testLoadingCardsAndAPassAlsoSignOutWhenRefusedTwice() async {
+        let fake = FakeAccountCardsAPI()
+        fake.refused = ["old", "new"]
+        var signOuts = 0
+        let store = store(fake) { signOuts += 1 }
+
+        await store.refresh()
+        let pass = await store.passData(for: fake.card)
+
+        XCTAssertNil(pass)
+        XCTAssertEqual(signOuts, 2)
+        XCTAssertTrue(store.sessionEnded)
+    }
+
+    func testBeingOfflineOrAServerErrorNeverSignsAnyoneOut() async {
+        let fake = FakeAccountCardsAPI()
+        var signOuts = 0
+        let store = store(fake) { signOuts += 1 }
+        for failure in ["You're offline. Reconnect, then try again.", "Something went wrong (HTTP 503). Try again."] {
+            fake.failure = TapError.message(failure)
+            await store.refresh()
+            _ = await store.submit(url: chipLink)
+            XCTAssertEqual(store.message, failure)
+        }
+        XCTAssertEqual(fake.tokens, ["old", "old", "old", "old"], "no second try with a fresh token")
+        XCTAssertEqual(signOuts, 0)
+        XCTAssertFalse(store.sessionEnded)
+    }
+
+    func testARefusedTokenWithNoConnectionForAFreshOneKeepsTheSignIn() async {
+        let fake = FakeAccountCardsAPI()
+        fake.refused = ["old"]
+        var signOuts = 0
+        let store = store(fake, fresh: .failure(.network)) { signOuts += 1 }
+
+        _ = await store.submit(url: chipLink)
+
+        XCTAssertEqual(store.message, AuthError.network.errorDescription)
+        XCTAssertEqual(store.unanswered, chipLink)
+        XCTAssertEqual(signOuts, 0)
+        XCTAssertFalse(store.sessionEnded)
+    }
+
     func testATapSentAsTheSignInEndsWaitsWithTheTappedLinks() async throws {
-        let store = AccountTapStore(api: FakeAccountCardsAPI()) { throw AuthError.signedOut }
+        let store = AccountTapStore(api: FakeAccountCardsAPI()) { _ in throw AuthError.signedOut } signOut: {}
         _ = await store.submit(url: chipLink)
         XCTAssertEqual(store.unanswered, chipLink)
 
@@ -199,11 +283,14 @@ private final class FakeAccountCardsAPI: AccountCardsAPI {
                         rewardsAvailable: 0, updatedAt: "2026-12-24T10:00:00.000Z")
     var answer: AccountTapResult?
     var failure: (any Error)?
+    /// Tokens the server answers with a 401.
+    var refused: Set<String> = []
     var tokens: [String] = []
     var taps: [String] = []
 
     func cards(token: String) async throws -> [LiveCard] {
         tokens.append(token)
+        if refused.contains(token) { throw TapError.unauthorized }
         if let failure { throw failure }
         return [card]
     }
@@ -211,11 +298,13 @@ private final class FakeAccountCardsAPI: AccountCardsAPI {
     func tap(url: String, token: String) async throws -> AccountTapResult {
         tokens.append(token)
         taps.append(url)
+        if refused.contains(token) { throw TapError.unauthorized }
         if let failure { throw failure }
         return answer ?? AccountTapResult(card: card, message: "Stamp added.")
     }
 
     func pass(cardID: UUID, token: String) async throws -> Data {
+        if refused.contains(token) { throw TapError.unauthorized }
         if let failure { throw failure }
         return Data()
     }

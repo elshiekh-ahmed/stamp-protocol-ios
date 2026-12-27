@@ -149,13 +149,36 @@ final class AccountTapStore {
     var message: String?
     /// The message a failed load of the cards left, so the next load that works can take it away.
     @ObservationIgnored private var loadError: String?
+    /// The sign-in ended while this store was in use: its last message says so, and stays up beside the sign-in button.
+    private(set) var sessionEnded = false
     @ObservationIgnored private let api: any AccountCardsAPI
-    @ObservationIgnored private let accessToken: () async throws -> String
+    @ObservationIgnored private let accessToken: (_ fresh: Bool) async throws -> String
+    @ObservationIgnored private let signOut: () async -> Void
 
-    /// - Parameter accessToken: the signed-in customer's access token (`AccountStore.accessToken(for: .customer)`).
-    init(api: any AccountCardsAPI, accessToken: @escaping () async throws -> String) {
+    /// - Parameters:
+    ///   - accessToken: the signed-in customer's access token (`AccountStore.accessToken(for: .customer, fresh:)`).
+    ///   - signOut: signs the customer out on this device (`AccountStore.signOut(.customer)`).
+    init(api: any AccountCardsAPI, accessToken: @escaping (_ fresh: Bool) async throws -> String,
+         signOut: @escaping () async -> Void) {
         self.api = api
         self.accessToken = accessToken
+        self.signOut = signOut
+    }
+
+    /// Makes one request with the account's token. If the server refuses the token, it is tried once more with a
+    /// fresh one; refused again, the server no longer accepts this sign-in, so the app signs out. A request that
+    /// fails any other way (offline, a server error) never signs anyone out.
+    private func signedIn<Answer>(_ request: (String) async throws -> Answer) async throws -> Answer {
+        do {
+            return try await request(accessToken(false))
+        } catch TapError.unauthorized {
+            do {
+                return try await request(accessToken(true))
+            } catch TapError.unauthorized {
+                await signOut()
+                throw TapError.unauthorized
+            }
+        }
     }
 
     func refresh() async {
@@ -164,7 +187,7 @@ final class AccountTapStore {
         defer { isBusy = false }
         if cards.isEmpty { cardLoadState = .loading }
         do {
-            cards = try await api.cards(token: accessToken())
+            cards = try await signedIn { try await api.cards(token: $0) }
             cardLoadState = .loaded
             if loadError != nil, message == loadError { message = nil }
             loadError = nil
@@ -181,7 +204,7 @@ final class AccountTapStore {
         isBusy = true
         defer { isBusy = false }
         do {
-            let result = try await api.tap(url: url, token: accessToken())
+            let result = try await signedIn { try await api.tap(url: url, token: $0) }
             unanswered = nil
             message = result.message
             guard let card = result.card else { return nil }
@@ -208,7 +231,7 @@ final class AccountTapStore {
         guard !isBusy else { return nil }
         isBusy = true
         defer { isBusy = false }
-        do { return try await api.pass(cardID: card.id, token: accessToken()) }
+        do { return try await signedIn { try await api.pass(cardID: card.id, token: $0) } }
         catch {
             report(error)
             return nil
@@ -218,7 +241,9 @@ final class AccountTapStore {
     private func report(_ error: Error) {
         loadError = nil
         switch error {
-        case TapError.unauthorized, AuthError.signedOut: message = "You were signed out. Sign in again."
+        case TapError.unauthorized, AuthError.signedOut:
+            message = "You were signed out. Sign in again."
+            sessionEnded = true
         case let error as TapError: message = error.errorDescription
         case let error as AuthError: message = error.errorDescription
         default: message = "Something went wrong. Try again."
