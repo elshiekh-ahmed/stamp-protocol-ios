@@ -6,6 +6,8 @@ import type { Business, ProgramVersion } from '../../src/api/types';
 interface DemoBusiness {
   business: Business;
   program: ProgramVersion;
+  /** Its owner paused the card on the business site: no stamps. */
+  paused?: boolean;
 }
 
 interface DemoTag {

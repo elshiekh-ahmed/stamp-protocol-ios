@@ -43,7 +43,11 @@ export function registerPartners() {
     if (!partner.business || !partner.program) continue;
     const { id, name, location } = partner.business;
     const { coverKey: _noUploadsInDemo, coverURL: _none, ...theme } = partner.program.theme;
-    BUSINESSES[id] = { business: { id, name, location }, program: { ...partner.program, theme } };
+    BUSINESSES[id] = {
+      business: { id, name, location },
+      program: { ...partner.program, theme, minMinutesBetweenStamps: partner.program.minMinutesBetweenStamps ?? undefined },
+      paused: partner.paused,
+    };
     for (const stand of partner.stands) TAGS[stand.tagKey] = { businessId: id, status: stand.status };
   }
 }
@@ -205,13 +209,18 @@ export function publish(partner: Partner, body: Record<string, unknown>) {
   const theme = parseTheme(body.theme);
   const owned = business(partner);
   const live = partner.program;
+  // Left out keeps the live wait; null clears it.
+  const minutes = body.minMinutesBetweenStamps === undefined ? live?.minMinutesBetweenStamps ?? null : body.minMinutesBetweenStamps;
+  if (minutes !== null && (typeof minutes !== 'number' || !Number.isInteger(minutes) || minutes < 1 || minutes > 1440)) {
+    throw invalid('invalidMinMinutes', 'Choose between 1 and 1440 minutes, or no limit.');
+  }
   const keys = ['lightPaper', 'lightInk', 'darkPaper', 'darkInk', 'typeface', 'artwork', 'allowsMotion', 'coverKey', 'punch', 'look', 'mood'] as const;
-  if (live && live.requiredPunches === punches && live.rewardDescription === reward && keys.every((key) => live.theme[key] === theme[key])) {
+  if (live && live.requiredPunches === punches && live.rewardDescription === reward && (live.minMinutesBetweenStamps ?? null) === minutes && keys.every((key) => live.theme[key] === theme[key])) {
     throw new PartnerError(409, 'unchangedProgram', 'This matches the published card. Make a change before publishing.');
   }
   const version = (live?.version ?? 0) + 1;
   partner.program = {
-    versionId: `${owned.id}-v${version}`, version, requiredPunches: punches, rewardDescription: reward, theme,
+    versionId: `${owned.id}-v${version}`, version, requiredPunches: punches, rewardDescription: reward, theme, minMinutesBetweenStamps: minutes,
     publishedAt: new Date().toISOString(),
   };
   owned.currentProgramVersionId = partner.program.versionId;
@@ -233,6 +242,8 @@ export function stands(partner: Partner): Stands {
   return {
     stands: partner.stands.map(({ tagKey, ...stand }) => ({ ...stand, lastTapAt: lastTap(tagKey) })),
     pairing: open ? { expiresAt: new Date(partner.pairingUntil!).toISOString() } : null,
+    request: partner.standRequest ?? null,
+    paused: partner.paused ?? false,
   };
 }
 
@@ -246,6 +257,22 @@ export function startPairing(partner: Partner) {
 
 export function cancelPairing(partner: Partner) {
   partner.pairingUntil = undefined;
+  return stands(partner);
+}
+
+export function requestStand(partner: Partner, body: Record<string, unknown>) {
+  business(partner);
+  const address = typeof body.address === 'string' ? body.address.trim() : '';
+  if (!address) throw invalid('missingAddress', 'Enter the address for your stand.');
+  if (characters(address) > 200) throw invalid('addressTooLong', 'Use 200 characters or fewer for the address.');
+  partner.standRequest = { address, requestedAt: new Date().toISOString() };
+  return stands(partner);
+}
+
+export function setPaused(partner: Partner, paused: boolean) {
+  business(partner);
+  partner.paused = paused;
+  registerPartners();
   return stands(partner);
 }
 
@@ -295,11 +322,15 @@ function range(query: URLSearchParams) {
 }
 
 export function dashboard(partner: Partner, query: URLSearchParams): Dashboard {
-  const { id } = business(partner);
+  const { id, timeZone } = business(partner);
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone });
   const inRange = range(query);
-  const figures: Dashboard = { enrolledCardholders: 0, punches: 0, rewardsEarned: 0, rewardsRedeemed: 0, rewardsWaiting: 0, customersWithStackedRewards: 0 };
+  const figures: Dashboard = { enrolledCardholders: 0, punches: 0, rewardsEarned: 0, rewardsRedeemed: 0, rewardsWaiting: 0, customersWithStackedRewards: 0, returningCardholders: 0, oneStampAway: 0 };
   for (const customer of Object.values(state.customers)) {
     if (customer.cards.some((card) => card.businessId === id)) figures.enrolledCardholders += 1;
+    if (customer.cards.some((card) => card.businessId === id && card.status === 'active' && card.punches === card.requiredPunches - 1)) figures.oneStampAway += 1;
+    const days = customer.visits.filter((visit) => visit.businessId === id).map((visit) => day.format(new Date(visit.at)));
+    if (new Set(days).size > 1) figures.returningCardholders += 1;
     figures.punches += customer.visits.filter((visit) => visit.businessId === id && inRange(new Date(visit.at).toISOString())).length;
     const rewards = customer.rewards.filter((reward) => reward.businessId === id);
     figures.rewardsEarned += rewards.filter((reward) => inRange(reward.earnedAt)).length;

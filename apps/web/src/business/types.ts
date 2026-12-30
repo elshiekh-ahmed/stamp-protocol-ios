@@ -59,6 +59,8 @@ export interface ApiTheme extends Omit<MerchantTheme, 'coverURL'> {
 /** GET /v1/partner/program and POST /v1/partner/program/versions. */
 export interface ApiProgram extends Omit<ProgramVersion, 'theme' | 'minMinutesBetweenStamps'> {
   theme: ApiTheme;
+  /** How long a customer waits before the next stamp, 1–1440. Null: no wait. */
+  minMinutesBetweenStamps: number | null;
   publishedAt: string;
 }
 
@@ -70,6 +72,8 @@ export interface ProgramInput {
   requiredPunches: number;
   rewardDescription: string;
   theme: Omit<MerchantTheme, 'coverURL'> & { coverKey: string | null };
+  /** Always sent: leaving it out keeps the live wait, null clears it. */
+  minMinutesBetweenStamps: number | null;
 }
 
 export interface Stand {
@@ -85,6 +89,10 @@ export interface Stand {
 export interface Stands {
   stands: Stand[];
   pairing: { expiresAt: string } | null;
+  /** The owner's last request for a stand (PUT /v1/partner/stands/request). */
+  request: { address: string; requestedAt: string } | null;
+  /** The owner paused their card (PUT and DELETE /v1/partner/pause): no stand stamps. */
+  paused: boolean;
 }
 
 /** GET /v1/partner/dashboard?from&to (backend-spec §8.4). Range counts use from <= t < to. */
@@ -95,6 +103,10 @@ export interface Dashboard {
   rewardsRedeemed: number;
   rewardsWaiting: number;
   customersWithStackedRewards: number;
+  /** All-time: people with stamps on more than one day, by the business's own clock. */
+  returningCardholders: number;
+  /** Open cards that need one more stamp. */
+  oneStampAway: number;
 }
 
 /** GET /v1/partner/activity?from&to: newest first, at most 50. Never says who. */

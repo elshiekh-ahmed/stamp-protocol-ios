@@ -52,7 +52,7 @@ public sealed class StandTests(WebFixture web) : IClassFixture<WebFixture>
         Assert.Equal(401, (await App.Get("/v1/partner/stands")).Code);
         Assert.Equal("businessNotFound", (await AsOwner("owner-none", HttpMethod.Get, "/v1/partner/stands")).Error());
         await App.Partner("owner-draft", HttpMethod.Put, "/v1/partner/business", new { name = "Draft", location = "Seattle" });
-        JsonAssert.Equal(new { stands = Array.Empty<object>(), pairing = (object?)null }, (await AsOwner("owner-draft", HttpMethod.Get, "/v1/partner/stands")).Json);
+        JsonAssert.Equal(new { stands = Array.Empty<object>(), pairing = (object?)null, request = (object?)null, paused = false }, (await AsOwner("owner-draft", HttpMethod.Get, "/v1/partner/stands")).Json);
         var refused = await AsOwner("owner-draft", HttpMethod.Post, "/v1/partner/stands/pairing");
         Assert.Equal(409, refused.Code);
         JsonAssert.Equal(new { error = "noLiveProgram", message = "Publish your card before linking a stand." }, refused.Json);
@@ -144,6 +144,87 @@ public sealed class StandTests(WebFixture web) : IClassFixture<WebFixture>
         var body = (await AsOwner("owner-many", HttpMethod.Post, "/v1/dev/stands/touch")).Json;
         Assert.Equal(["Counter stand", "Stand 2"], body.GetProperty("stands").EnumerateArray().Select(stand => stand.GetProperty("label").GetString()));
         Assert.Equal(JsonValueKind.Null, body.GetProperty("pairing").ValueKind);
+    }
+
+    [Fact]
+    public async Task AskingForAStandSavesTheAddressAndAskingAgainReplacesIt()
+    {
+        await App.Partner("owner-ask", HttpMethod.Put, "/v1/partner/business", new { name = "Ask", location = "Seattle" });
+        Task<Reply> Ask(object body) => App.Partner("owner-ask", HttpMethod.Put, "/v1/partner/stands/request", body);
+        Assert.Equal("missingAddress", (await Ask(new { address = "  " })).Error());
+        Assert.Equal("missingAddress", (await Ask(new { })).Error());
+        Assert.Equal("addressTooLong", (await Ask(new { address = new string('a', 201) })).Error());
+
+        Assert.Equal(200, (await Ask(new { address = " 1 Pine St, Seattle " })).Code);
+        var again = (await Ask(new { address = "2 Pike St, Seattle" })).Json.GetProperty("request");
+        Assert.Equal("2 Pike St, Seattle", again.GetProperty("address").GetString());
+        Assert.True(DateTimeOffset.Parse(again.GetProperty("requestedAt").GetString()!) > DateTimeOffset.UtcNow.AddMinutes(-1));
+
+        // Another owner never sees it.
+        await App.BusinessWithProgram("owner-ask-other");
+        Assert.Equal(JsonValueKind.Null, (await AsOwner("owner-ask-other", HttpMethod.Get, "/v1/partner/stands")).Json.GetProperty("request").ValueKind);
+        Assert.Equal(401, (await App.Send(HttpMethod.Put, "/v1/partner/stands/request", json: new { address = "x" })).Code);
+    }
+
+    [Fact]
+    public async Task APausedCardStampsNothingButARewardStillWorks()
+    {
+        var (_, tag) = await BusinessWithStand("owner-pause", 3);
+        var diner = new TestBrowser(App);
+        for (var i = 0; i < 3; i++) await diner.Tap(tag, Next());
+
+        Assert.True((await AsOwner("owner-pause", HttpMethod.Put, "/v1/partner/pause")).Json.GetProperty("paused").GetBoolean());
+        var refused = await diner.Tap(tag, Next());
+        Assert.Equal("tagNotActive", Outcome(refused));
+        Assert.True(refused.GetProperty("paused").GetBoolean());
+        var card = (await diner.Get("/me/cards")).Json.GetProperty("cards")[0];
+        Assert.Equal(3, card.GetProperty("card").GetProperty("punches").GetInt32());
+
+        var rewardId = card.GetProperty("rewardsAvailable")[0].GetProperty("rewardId").GetGuid();
+        Assert.Equal(200, (await diner.Post("/redeem-intents", new { rewardId })).Code);
+        Assert.Equal("redeemed", Outcome(await diner.Tap(tag, Next())));
+
+        Assert.False((await AsOwner("owner-pause", HttpMethod.Delete, "/v1/partner/pause")).Json.GetProperty("paused").GetBoolean());
+        Assert.Equal("stamped", Outcome(await diner.Tap(tag, Next())));
+    }
+
+    [Fact]
+    public async Task PublishingWithoutMentioningTheWaitKeepsItAndNullClearsIt()
+    {
+        await App.BusinessWithProgram("owner-wait");
+        async Task<JsonElement> Publish(string reward, params (string, object?)[] extra)
+        {
+            var body = Owners.Program(reward: reward);
+            foreach (var (name, value) in extra) body[name] = value;
+            var reply = await App.Partner("owner-wait", HttpMethod.Post, "/v1/partner/program/versions", body);
+            Assert.True(reply.Code == 201, reply.Body);
+            return reply.Json.GetProperty("minMinutesBetweenStamps");
+        }
+        Assert.Equal(120, (await Publish("One drink", ("minMinutesBetweenStamps", 120))).GetInt32());
+        Assert.Equal(120, (await Publish("Two drinks")).GetInt32());
+        Assert.Equal(JsonValueKind.Null, (await Publish("Two drinks", ("minMinutesBetweenStamps", null))).ValueKind);
+    }
+
+    [Fact]
+    public async Task TheDashboardCountsPeopleWhoCameBackAnotherDayAndCardsOneStampAway()
+    {
+        var (businessId, tag) = await BusinessWithStand("owner-back", 3);
+        await App.Partner("owner-back", HttpMethod.Put, "/v1/partner/business", new { name = "Back", location = "Seattle", timeZone = "America/Los_Angeles" });
+        async Task Visits(params string[] at)
+        {
+            var browser = new TestBrowser(App);
+            foreach (var instant in at)
+            {
+                await browser.Tap(tag, Next());
+                await web.Db.Execute("UPDATE punches SET occurred_at = $2::timestamptz WHERE business_id = $1 AND occurred_at > now() - interval '1 minute'", businessId, instant);
+            }
+        }
+        // Two days in UTC, but one evening in Seattle: not a return.
+        await Visits("2026-11-03T23:30:00Z", "2026-11-04T01:00:00Z");
+        await Visits("2026-11-03T18:00:00Z", "2026-11-05T18:00:00Z", "2026-11-06T18:00:00Z");
+        await Visits("2026-11-03T18:00:00Z");
+        var counts = (await AsOwner("owner-back", HttpMethod.Get, "/v1/partner/dashboard?to=2026-12-01T00:00:00Z")).Json;
+        Assert.Equal((3, 1, 1), (counts.GetProperty("enrolledCardholders").GetInt32(), counts.GetProperty("returningCardholders").GetInt32(), counts.GetProperty("oneStampAway").GetInt32()));
     }
 
     [Fact]

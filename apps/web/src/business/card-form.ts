@@ -1,4 +1,4 @@
-import type { CardState, MerchantTheme, Mood, Typeface } from '../api/types';
+import type { CardState, Look, MerchantTheme, Mood, Punch, Typeface } from '../api/types';
 import { stampCard } from '../ui/card';
 import { cardArt, LOOKS, lookOf, withLook } from '../ui/card-art';
 import { cardColors, fontFor, themeStyle } from '../ui/card-colors';
@@ -7,9 +7,9 @@ import { PUNCHES, punchMark, punchOf } from '../ui/punch';
 import type { LiveProgram } from './api';
 import type { PartnerBusiness, ProgramInput } from './types';
 
-// The card an owner is making, and the controls that change it. Setup asks for it one step at a
-// time; the Card page shows it all at once. Both draw the preview with the diner's own
-// stampCard, so what the owner sees is exactly what a diner gets.
+// The card an owner is making, and the controls that change it. Setup and the Card page
+// ask the same questions. Both draw the preview with the customer's own
+// stampCard, so what the owner sees is exactly what a customer gets.
 
 export interface Draft {
   name: string;
@@ -19,6 +19,10 @@ export interface Draft {
   theme: MerchantTheme;
   /** The live card's cover, set in the partner app. Publishing from here keeps it. */
   coverKey: string | null;
+  /** Minutes a customer waits between stamps. Null: no wait. Undefined: the owner hasn't been asked yet. */
+  wait?: number | null;
+  /** The kind of place it started from, by its number in PLACES. */
+  place?: number;
 }
 
 /** The API's limits (backend-spec §3.1). */
@@ -47,28 +51,50 @@ const MOODS: { value: Mood; name: string }[] = [
   { value: 'bright', name: 'Bright' },
 ];
 
+/** Kinds of place an owner can start from: each is a finished card they can change. */
+export const PLACES: { name: string; reward: string; color: string; look: Look; punch: Punch; typeface?: Typeface }[] = [
+  { name: 'Coffee shop', reward: 'A free coffee', color: 'Orange', look: 'stripes', punch: 'bean' },
+  { name: 'Bakery', reward: 'A free pastry', color: 'Latte', look: 'checks', punch: 'bread' },
+  { name: 'Tea room', reward: 'A free pot of tea', color: 'Green', look: 'waves', punch: 'cup' },
+  { name: 'Juice or salad bar', reward: 'A free juice', color: 'Green', look: 'cutOut', punch: 'leaf' },
+  { name: 'Bookshop', reward: 'Any paperback', color: 'Sky', look: 'print', punch: 'book', typeface: 'serif' },
+  { name: 'Flower shop', reward: 'A free bunch', color: 'Pink', look: 'bigStamp', punch: 'flower' },
+  { name: 'Barber or salon', reward: 'A free trim', color: 'Violet', look: 'stripes', punch: 'scissors' },
+  { name: 'Pet shop', reward: 'A free bag of treats', color: 'Sky', look: 'slopes', punch: 'paw' },
+];
+
+export function placeTheme(place: (typeof PLACES)[number]): MerchantTheme {
+  const color = COLORS.find((item) => item.name === place.color)!.theme;
+  return withLook({ ...color, typeface: place.typeface ?? 'rounded', artwork: 'rail', allowsMotion: true, punch: place.punch }, place.look);
+}
+
+/** A new owner's card before they touch anything: a finished coffee shop card with no name on it. */
+export const firstDraft = (): Draft => ({ name: '', location: '', reward: PLACES[0].reward, punches: 8, theme: placeTheme(PLACES[0]), coverKey: null, place: 0 });
+
 export const REWARD_IDEAS = ['A free coffee', 'A free pastry', 'Any drink on the menu', 'A free bowl'];
 
-export function draftFrom(business: PartnerBusiness | null, program: LiveProgram | null): Draft {
+/** The live card, ready to change. */
+export function draftFrom(business: PartnerBusiness, program: LiveProgram): Draft {
   return {
-    name: business?.name ?? '',
-    location: business?.location ?? '',
-    reward: program?.rewardDescription ?? '',
-    punches: program?.requiredPunches ?? 8,
-    theme: program?.theme ?? { ...COLORS[0].theme, typeface: 'rounded', artwork: 'rail', allowsMotion: true },
-    coverKey: program?.coverKey ?? null,
+    name: business.name,
+    location: business.location,
+    reward: program.rewardDescription,
+    punches: program.requiredPunches,
+    theme: program.theme,
+    coverKey: program.coverKey,
+    wait: program.minMinutesBetweenStamps ?? null,
   };
 }
 
 /** The draft's card as POST /v1/partner/program/versions takes it. */
 export function programInput(draft: Draft): ProgramInput {
   const { coverURL: _shownOnly, ...theme } = draft.theme;
-  return { requiredPunches: draft.punches, rewardDescription: draft.reward.trim(), theme: { ...theme, coverKey: draft.coverKey } };
+  return { requiredPunches: draft.punches, rewardDescription: draft.reward.trim(), theme: { ...theme, coverKey: draft.coverKey }, minMinutesBetweenStamps: draft.wait ?? null };
 }
 
-/** The draft as a diner's card a few visits in, for the preview. */
-function previewState(draft: Draft): CardState {
-  const shown = Math.min(5, draft.punches - 1);
+/** The draft as a customer's card, a few visits in unless `stamps` says how many. */
+export function previewState(draft: Draft, stamps = 5): CardState {
+  const shown = Math.min(stamps, draft.punches - 1);
   const day = 86_400_000;
   return {
     business: { id: draft.name || 'preview', name: draft.name || 'Your place', location: draft.location || 'Your neighbourhood' },
@@ -81,7 +107,7 @@ function previewState(draft: Draft): CardState {
 
 /** The live card. `update()` redraws it from the draft. */
 export function preview(draft: Draft) {
-  const root = el('figure', { class: 'preview', 'aria-label': 'Your card as diners see it' });
+  const root = el('figure', { class: 'preview', 'aria-label': 'Your card as customers see it' });
   const update = () => root.replaceChildren(stampCard(previewState(draft)).root);
   update();
   return { root, update };
@@ -119,26 +145,31 @@ export function ideas(input: () => HTMLInputElement | null, onPick: (value: stri
     }, idea)));
 }
 
-export function stepper(label: string, value: number, onChange: (value: number) => void) {
-  const out = el('output', { class: 'stepper-value', 'aria-live': 'polite' }, String(value));
-  const { min, max } = LIMITS.punches;
-  let current = value;
-  const set = (next: number) => {
-    current = Math.min(max, Math.max(min, next));
+/** A number with minus and plus. `help` is the line under it, worked out from the number. */
+export function stepper(options: { label: string; value: number; min: number; max: number; unit: string; help?: (value: number) => string; onChange: (value: number) => void }) {
+  const { label, min, max, unit } = options;
+  let current = Math.min(max, Math.max(min, options.value));
+  const out = el('output', { class: 'stepper-value', 'aria-live': 'polite' });
+  const help = options.help ? el('p', { class: 'field-help' }) : null;
+  const less = el('button', { class: 'stepper-button', type: 'button', 'aria-label': `Fewer ${unit}`, onclick: () => set(current - 1) }, '−');
+  const more = el('button', { class: 'stepper-button', type: 'button', 'aria-label': `More ${unit}`, onclick: () => set(current + 1) }, '+');
+  const draw = () => {
     out.textContent = String(current);
+    if (help) help.textContent = options.help!(current);
     less.disabled = current <= min;
     more.disabled = current >= max;
-    haptic(6);
-    onChange(current);
   };
-  const less = el('button', { class: 'stepper-button', type: 'button', 'aria-label': 'Fewer stamps', onclick: () => set(current - 1) }, '−');
-  const more = el('button', { class: 'stepper-button', type: 'button', 'aria-label': 'More stamps', onclick: () => set(current + 1) }, '+');
-  less.disabled = current <= min;
-  more.disabled = current >= max;
+  const set = (next: number) => {
+    current = next;
+    draw();
+    haptic(6);
+    options.onChange(current);
+  };
+  draw();
   return el('div', { class: 'biz-field' },
     el('span', { class: 'field-label' }, label),
     el('div', { class: 'stepper', role: 'group', 'aria-label': label }, less, out, more),
-    el('p', { class: 'field-help' }, 'Most places pick 6 to 10. Fewer stamps bring people back sooner.'));
+    help);
 }
 
 /** A row of radio buttons drawn as swatches or chips. */

@@ -23,6 +23,10 @@
   --ok-lip: #0a5d57;
   --ok-wash: #d7f0ec;
   --shade: 50 18 6;
+  /* A marked placeholder for something the team hasn't decided. */
+  --draft-rule: #a8780a;
+  --draft-wash: #fff3c4;
+  --draft-ink: #5c4100;
 
   --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .2 0 0 0 0 .1 0 0 0 0.055 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 
