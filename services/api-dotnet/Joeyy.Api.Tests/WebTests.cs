@@ -21,6 +21,8 @@ public sealed class TestImages : IImageStore
 public sealed class WebFixture : IAsyncLifetime
 {
     public const string Origin = "https://joeyy.test";
+    /// <summary>The test server has no client address, so every test's requests would share one address limit.</summary>
+    public static TapLimits Unlimited => new(1_000_000, 1_000_000);
     private const string Theme = """{"lightPaper":"#F7EFD9","lightInk":"#2F241E","darkPaper":"#2F241E","darkInk":"#F7EFD9","typeface":"serif","artwork":"cloud","allowsMotion":true}""";
 
     public TestDatabase Db { get; private set; } = null!;
@@ -30,7 +32,7 @@ public sealed class WebFixture : IAsyncLifetime
     public async Task InitializeAsync()
     {
         Db = await TestDatabase.Create();
-        App = await Start(new WebServices { Tags = new StandTags(true), Origins = [Origin], ClaimUnknownStands = true });
+        App = await Start(new WebServices { Tags = new StandTags(true), Origins = [Origin], ClaimUnknownStands = true, TapLimits = Unlimited });
     }
 
     public Task<TestApp> Start(WebServices web, TimeProvider? time = null) => TestApp.Start(Db.Pool, null, web: web, time: time, images: Images);
@@ -286,6 +288,29 @@ public sealed class WebTests(WebFixture web) : IClassFixture<WebFixture>
         // Used once: the next tap stamps.
         Assert.Equal("completed", Outcome(await browser.Tap(cafe.Tag, 7)));
         Assert.Equal(404, (await browser.Post("/redeem-intents", new { rewardId })).Code);
+    }
+
+    [Fact]
+    public async Task TapsAndRedeemWindowsAreLimitedPerDinerAndPerAddress()
+    {
+        var cafe = await web.Cafe();
+        await using var app = await web.Start(new WebServices { Tags = new StandTags(true), TapLimits = new TapLimits(perDiner: 2, perAddress: 4) });
+        var browser = new TestBrowser(app);
+        // The first tap has no session yet, so only the address counts it.
+        for (var i = 1; i <= 3; i++) Assert.Equal("stamped", Outcome(await browser.Tap(cafe.Tag, i)));
+        var refused = await browser.Post("/taps", new { picc = $"{cafe.Tag}.4", cmac = "dev" });
+        Assert.Equal(429, refused.Code);
+        JsonAssert.Equal(new { error = "tooManyRequests", code = "tooManyRequests", message = "Too many tries. Wait a bit and try again." }, refused.Json);
+        Assert.NotNull(refused.Header("Retry-After"));
+        Assert.Equal(3, await web.Db.Scalar<long>("SELECT count(*) FROM punches WHERE business_id = $1", cafe.Id));
+        // A fifth request from the same address is refused whoever sends it.
+        Assert.Equal(429, (await new TestBrowser(app).Post("/taps", new { picc = $"{cafe.Tag}.5", cmac = "dev" })).Code);
+
+        await using var redeemApp = await web.Start(new WebServices { Tags = new StandTags(true), TapLimits = new TapLimits(perDiner: 1) });
+        var diner = new TestBrowser(redeemApp);
+        await diner.Tap(cafe.Tag, 6);
+        Assert.Equal(404, (await diner.Post("/redeem-intents", new { rewardId = Guid.NewGuid() })).Code);
+        Assert.Equal(429, (await diner.Post("/redeem-intents", new { rewardId = Guid.NewGuid() })).Code);
     }
 
     [Fact]

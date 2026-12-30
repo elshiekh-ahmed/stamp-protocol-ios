@@ -20,32 +20,12 @@ public static partial class Migrator
     public static async Task<List<string>> Migrate(NpgsqlDataSource source, string? directory = null, string? role = null, Action<string>? log = null)
     {
         log ??= _ => { };
-        var files = Directory.GetFiles(directory ?? DefaultDirectory)
-            .Select(Path.GetFileName)
-            .OfType<string>()
-            .Where(name => MigrationFile().IsMatch(name))
-            .Order(StringComparer.Ordinal)
-            .ToList();
-
-        var applied = new HashSet<string>();
-        await using (var connection = await source.OpenConnectionAsync())
-        {
-            var exists = await connection.QueryFirst("SELECT to_regclass('schema_migrations')::text", reader => reader.IsDBNull(0) ? null : reader.GetString(0));
-            if (exists is not null)
-            {
-                foreach (var version in await connection.QueryAll("SELECT version FROM schema_migrations", reader => reader.GetString(0)))
-                {
-                    applied.Add(version);
-                }
-            }
-        }
-
+        directory ??= DefaultDirectory;
         var ran = new List<string>();
-        foreach (var file in files)
+        foreach (var version in await Pending(source, directory))
         {
-            var version = Path.GetFileNameWithoutExtension(file);
-            if (applied.Contains(version)) continue;
-            var sql = await File.ReadAllTextAsync(Path.Combine(directory ?? DefaultDirectory, file));
+            var file = version + ".sql";
+            var sql = await File.ReadAllTextAsync(Path.Combine(directory, file));
             try
             {
                 await source.Transaction(async connection =>
@@ -69,6 +49,25 @@ public static partial class Migrator
         }
         if (ran.Count == 0) log("database is up to date");
         return ran;
+    }
+
+    /// <summary>The versions in <paramref name="directory"/> that schema_migrations doesn't list yet, in the order they'd run.</summary>
+    public static async Task<List<string>> Pending(NpgsqlDataSource source, string? directory = null)
+    {
+        var versions = Directory.GetFiles(directory ?? DefaultDirectory)
+            .Select(Path.GetFileName)
+            .OfType<string>()
+            .Where(name => MigrationFile().IsMatch(name))
+            .Order(StringComparer.Ordinal)
+            .Select(Path.GetFileNameWithoutExtension)
+            .OfType<string>()
+            .ToList();
+
+        await using var connection = await source.OpenConnectionAsync();
+        var exists = await connection.QueryFirst("SELECT to_regclass('schema_migrations')::text", reader => reader.IsDBNull(0) ? null : reader.GetString(0));
+        if (exists is null) return versions;
+        var applied = (await connection.QueryAll("SELECT version FROM schema_migrations", reader => reader.GetString(0))).ToHashSet();
+        return versions.Where(version => !applied.Contains(version)).ToList();
     }
 
     public static string QuoteIdentifier(string name) => $"\"{name.Replace("\"", "\"\"")}\"";

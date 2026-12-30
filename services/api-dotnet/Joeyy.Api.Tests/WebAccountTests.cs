@@ -53,7 +53,7 @@ public sealed class SignInFixture : IAsyncLifetime
     {
         var email = new MemoryCodeSender();
         var app = await TestApp.Start(Db.Pool, null, logs: logs,
-            web: new WebServices { Tags = new StandTags(true), Origins = [WebFixture.Origin], ClaimUnknownStands = true },
+            web: new WebServices { Tags = new StandTags(true), Origins = [WebFixture.Origin], ClaimUnknownStands = true, TapLimits = WebFixture.Unlimited },
             images: Web.Images, settings: settings, services: services => services.AddSingleton<ICodeSender>(email));
         return (app, email);
     }
