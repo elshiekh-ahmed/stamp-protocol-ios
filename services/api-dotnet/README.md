@@ -34,6 +34,11 @@ repo reuses `services/api/.dev/signing-key.json` so dev tokens survive restarts 
 
 **Not ported (still Node only):** phone codes (`/v1/auth/phone/*` and `/v1/web/phone/*` answer `503 signInUnavailable`; phone is off in Azure today). The website has no Apple/Google sign-in on either backend. The business website still sends email codes to Node until it is pointed here.
 
+**Kept in step with Node** by the "API parity" check (`.github/workflows/api-parity.yml`): `npm run parity` in
+`services/api` starts both backends on a throwaway PostgreSQL and compares their answers to the same 110 requests.
+Answers that differ on purpose (features only this api has) are listed in `services/api/scripts/parity.mjs`. The plan
+for switching Node off is `docs/node-to-dotnet-cutover.md`.
+
 ## Business owners and places (`Partner/`, `Places/`)
 
 `/v1/partner/*` (an owner's token) and `/v1/places` (no sign-in) are always on, like in the Node API: same paths,
