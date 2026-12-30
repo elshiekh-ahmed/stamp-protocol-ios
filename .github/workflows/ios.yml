@@ -97,7 +97,9 @@ jobs:
       - uses: actions/cache/save@v4
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         with:
-          path: apps/ios/DerivedData/CompilationCache.noindex
+          path: |
+            apps/ios/DerivedData/CompilationCache.noindex
+            apps/ios/DerivedData/ModuleCache.noindex
           key: ${{ steps.setup.outputs.cache-key }}
       - uses: actions/upload-artifact@v4
         if: always()
