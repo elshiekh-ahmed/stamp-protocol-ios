@@ -8,7 +8,7 @@ public sealed record ProcessedImage(byte[] Data, string ContentType, string Exte
 /// <summary>Image rules (docs/backend-spec.md sections 8.1 and 10). Mirrors processImage in services/api/src/images.ts.</summary>
 public static class ImageProcessing
 {
-    public static readonly string[] Kinds = ["logo", "cover"];
+    public static readonly string[] Kinds = ["logo", "cover", "store"];
     /// <summary>The largest upload the API accepts.</summary>
     public const int MaxUploadBytes = 5 * 1024 * 1024;
     /// <summary>Refuses decompression bombs: a small file that decodes to an enormous bitmap.</summary>
@@ -21,7 +21,7 @@ public static class ImageProcessing
     /// <summary>
     /// Checks that the bytes really are a PNG or JPEG (the Content-Type header is not trusted), then re-encodes them.
     /// Re-encoding applies the camera's rotation, converts to sRGB, scales oversized images down to fit 1024 (logo)
-    /// or 2048 (cover) pixels, and drops all metadata (EXIF, including GPS location), so nothing but pixels is stored.
+    /// or 2048 (photos) pixels, and drops all metadata (EXIF, including GPS location), so nothing but pixels is stored.
     /// </summary>
     public static async Task<ProcessedImage> Process(byte[] data, string kind)
     {

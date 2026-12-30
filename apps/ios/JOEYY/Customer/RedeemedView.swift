@@ -1,52 +1,64 @@
 import SwiftUI
 
+/// The Rewards tab: every reward you can use, each with its ticket one press away. Used ones are a page further in.
 struct RedeemedView: View {
-    @State private var showingMemories = false
-    @State private var collection = CardHistoryCollection.Kind.available
+    @Environment(LoyaltyStore.self) private var store
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 28) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        ViewThatFits(in: .horizontal) {
-                            HStack { PageTitle(text: "Redeemed"); Spacer(); memoriesButton }
-                            VStack(alignment: .leading, spacing: 12) {
-                                PageTitle(text: "Redeemed")
-                                memoriesButton
-                            }
+                VStack(alignment: .leading, spacing: 24) {
+                    let ready = store.redemptions.filter(\.isAvailable).count
+                    VStack(alignment: .leading, spacing: 6) {
+                        PageTitle(text: "Rewards")
+                        if ready > 0 {
+                            Text("\(ready) ready to use")
+                                .font(.system(.headline, design: .rounded).weight(.bold))
+                                .contentTransition(.numericText())
+                                .accessibilityIdentifier("redeemed.summary")
                         }
-                        Text("Your rewards, collected in one place.")
-                            .font(.subheadline)
-                            .foregroundStyle(Color.muted)
                     }
-                    Picker("Rewards", selection: $collection) {
-                        Text("Available").tag(CardHistoryCollection.Kind.available)
-                        Text("Used").tag(CardHistoryCollection.Kind.used)
+                    JustUsedBanner()
+                    CardHistoryCollection(collection: .available)
+                    if store.redemptions.contains(where: { $0.coupon?.usedAt != nil }) {
+                        NavigationLink {
+                            UsedRewardsView()
+                        } label: {
+                            HStack(spacing: 6) {
+                                Text("Used rewards")
+                                Image(systemName: "chevron.right").font(.caption.weight(.black))
+                            }
+                            .font(.system(.headline, design: .rounded).weight(.heavy))
+                            .foregroundStyle(.tint)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("redeemed.used")
                     }
-                    .pickerStyle(.segmented)
-                    .accessibilityIdentifier("redeemed.collection")
-                    CardHistoryCollection(collection: collection)
-                        .id(collection)
                 }
-                .padding(24)
+                .padding(20)
                 .frame(maxWidth: 620)
                 .frame(maxWidth: .infinity)
             }
             .background { AppBackground() }
             .toolbarVisibility(.hidden, for: .navigationBar)
-            .sheet(isPresented: $showingMemories) { MemoriesView() }
         }
     }
+}
 
-    private var memoriesButton: some View {
-        Button("Memories", systemImage: "rectangle.stack") { showingMemories = true }
-            .foregroundStyle(Color.primary)
-            .fixedSize(horizontal: true, vertical: false)
-            .frame(minHeight: 44)
-            .accessibilityIdentifier("redeemed.memories")
+struct UsedRewardsView: View {
+    var body: some View {
+        ScrollView {
+            CardHistoryCollection(collection: .used)
+                .padding(20)
+                .frame(maxWidth: 620)
+                .frame(maxWidth: .infinity)
+        }
+        .background { AppBackground() }
+        .appNavigationTitle("Used rewards")
+        .toolbar(.visible, for: .navigationBar)
     }
-
 }
 
 struct CardHistoryCollection: View {
@@ -61,19 +73,25 @@ struct CardHistoryCollection: View {
     @State private var page = 0
     @State private var failure: String?
 
-    private var entries: [CardMemory] {
+    private var included: [CardMemory] {
         store.memories.filter {
-            let included: Bool
             switch collection {
-            case .memories: included = true
-            case .available: included = $0.redemption?.isAvailable == true
-            case .used: included = $0.redemption?.coupon?.usedAt != nil
+            case .memories: true
+            case .available: $0.redemption?.isAvailable == true
+            case .used: $0.redemption?.coupon?.usedAt != nil
             }
-            let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
-            return included && ($0.place.matchesCollectionSearch(query) ||
-                                $0.reward.localizedCaseInsensitiveContains(query))
         }
     }
+
+    private var entries: [CardMemory] {
+        let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return included.filter {
+            $0.place.matchesCollectionSearch(query) || $0.reward.localizedCaseInsensitiveContains(query)
+        }
+    }
+
+    /// A handful of rewards fits on one screen, so searching them only gets in the way.
+    private var searchable: Bool { collection == .memories || included.count > 6 }
 
     private var places: [Place] {
         var seen: Set<String> = []
@@ -89,33 +107,36 @@ struct CardHistoryCollection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
-            CollectionSearchField(prompt: "Find a place", query: $query, identifier: "\(prefix).query")
+            if searchable {
+                CollectionSearchField(prompt: "Find a place", query: $query, identifier: "\(prefix).query")
+            }
             if places.isEmpty {
-                ContentUnavailableView(
-                    query.isEmpty ? emptyTitle : "No matching cards", systemImage: "rectangle.stack"
+                PlayfulEmptyState(
+                    query.isEmpty ? emptyTitle : "No matching cards",
+                    systemImage: collection == .memories ? "rectangle.stack" : "gift",
+                    description: query.isEmpty && collection == .available
+                        ? Text("Fill a card and your reward shows up here.") : nil
                 )
             }
-            let window = CollectionWindow(count: places.count, page: page, size: 3)
-            ForEach(Array(places[window.range])) { place in
+            // Every place in one list; no pages of three.
+            ForEach(places) { place in
                 let cards = entries.filter { $0.place == place }
                 if let first = cards.first {
                     NavigationLink {
                         CardHistoryStack(place: place, cards: cards)
                     } label: {
-                        MemoryStackCover(memory: first, count: cards.count)
+                        cover(first, count: cards.count)
                             .accessibilityElement(children: .ignore)
                             .accessibilityHidden(true)
                     }
                     .buttonStyle(CardPressStyle(allowsMotion: branding.theme(for: place).allowsMotion))
-                    .accessibilityLabel("\(place.name), \(cards.count) \(cards.count == 1 ? "card" : "cards")")
+                    .accessibilityLabel(label(first, count: cards.count))
                     .accessibilityValue(summary(first))
                     .accessibilityIdentifier("\(prefix).\(place.id).stack")
                     .modifier(CardOrderModifier(placeID: place.id, places: places, collection: .redeemed,
                                                 enabled: collection != .memories))
                 }
             }
-            CollectionPager(page: $page, count: places.count, size: 3, identifier: prefix,
-                            onCardDrop: cardDropHandler)
         }
         .onChange(of: query) { page = 0 }
         .alert("Couldn't reorder cards", isPresented: Binding(
@@ -123,6 +144,20 @@ struct CardHistoryCollection: View {
         )) {
             Button("OK") { failure = nil }
         } message: { Text(failure ?? "") }
+    }
+
+    @ViewBuilder private func cover(_ memory: CardMemory, count: Int) -> some View {
+        switch collection {
+        case .memories: MemoryStackCover(memory: memory, count: count)
+        case .available: ReadyRewardCard(memory: memory, count: count)
+        case .used: UsedRewardRow(memory: memory, count: count)
+        }
+    }
+
+    private func label(_ memory: CardMemory, count: Int) -> String {
+        if collection == .memories { return "\(memory.place.name), \(count) \(count == 1 ? "card" : "cards")" }
+        let reward = "\(memory.reward.asFreeReward), \(memory.place.name)"
+        return count == 1 ? "\(reward), use it" : "\(reward), use one of \(count)"
     }
 
     private func moveToPage(_ item: CardOrderTransfer, _ destination: Int) -> Bool {
@@ -140,6 +175,8 @@ struct CardHistoryCollection: View {
     }
 
     private func summary(_ memory: CardMemory) -> String {
+        if collection == .available { return "Ready to use" }
+        if let usedAt = memory.redemption?.coupon?.usedAt, collection == .used { return usedAt.usedLine }
         guard let stamps = memory.stamps, let target = memory.target else { return memory.status }
         return "\(memory.status), \(stamps) of \(target) punches"
     }
@@ -147,9 +184,95 @@ struct CardHistoryCollection: View {
     private var emptyTitle: String {
         switch collection {
         case .memories: "No memories yet"
-        case .available: "No available rewards"
-        case .used: "No used rewards"
+        case .available: "No rewards ready yet"
+        case .used: "No used rewards yet"
         }
+    }
+}
+
+extension Date {
+    /// "Used Dec 26 at 5:30 PM", so staff and customers can tell when a ticket was spent.
+    var usedLine: String {
+        "Used \(formatted(.dateTime.month(.abbreviated).day())) at \(formatted(.dateTime.hour().minute()))"
+    }
+}
+
+/// A reward you can use now: what it is, where, and one big button to its ticket. The whole card is the button.
+private struct ReadyRewardCard: View {
+    let memory: CardMemory
+    let count: Int
+    @Environment(MerchantBrandingStore.self) private var branding
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let theme = branding.theme(for: memory.place)
+        let shape = RoundedRectangle(cornerRadius: 24)
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(spacing: 14))
+        VStack(alignment: .leading, spacing: 14) {
+            layout {
+                MerchantCover(place: memory.place, canRetry: false)
+                    .frame(width: 96, height: 84)
+                    .clipShape(RoundedRectangle(cornerRadius: 16))
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(memory.reward.asFreeReward)
+                        .font(.system(.title2, design: .rounded).weight(.black))
+                    Text(memory.place.name)
+                        .font(.system(.body, design: .rounded).weight(.bold))
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            Label(count == 1 ? "Use it" : "Use one of \(count)", systemImage: "gift.fill")
+                .font(.system(.headline, design: .rounded).weight(.black))
+                .foregroundStyle(Color.onReward)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.vertical, 16)
+                .frame(maxWidth: .infinity)
+                .background(Color.reward, in: Capsule())
+                .background(Color.reward.mix(with: .black, by: 0.3), in: Capsule().offset(y: 5))
+                .padding(.bottom, 5)
+        }
+        .fontDesign(.rounded)
+        .foregroundStyle(theme.ink)
+        .padding(14)
+        .background { theme.paper.overlay { PaperGrain(ink: theme.ink) } }
+        .clipShape(shape)
+        .background(theme.paperEdge, in: shape.offset(y: 5))
+        .padding(.bottom, 5)
+        .contentShape(shape)
+    }
+}
+
+/// A reward already spent: quiet, with when it was used and no button.
+private struct UsedRewardRow: View {
+    let memory: CardMemory
+    let count: Int
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(spacing: 14))
+        layout {
+            MerchantCover(place: memory.place, canRetry: false)
+                .frame(width: 68, height: 60)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(memory.reward.asFreeReward).font(.system(.headline, design: .rounded).weight(.heavy))
+                Text(memory.place.name).font(.system(.subheadline, design: .rounded).weight(.semibold))
+                if let usedAt = memory.redemption?.coupon?.usedAt {
+                    Text(count == 1 ? usedAt.usedLine : "\(count) used, last \(usedAt.formatted(.dateTime.month(.abbreviated).day()))")
+                        .font(.system(.footnote, design: .rounded).weight(.medium))
+                        .foregroundStyle(Color.muted)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Image(systemName: "chevron.right").font(.footnote.weight(.black)).foregroundStyle(Color.muted)
+        }
+        .foregroundStyle(Color.espresso)
+        .padding(14)
+        .chunkySurface()
     }
 }
 
@@ -165,7 +288,7 @@ private struct MemoryStackCover: View {
             ? AnyShape(TicketShape())
             : AnyShape(RoundedRectangle(cornerRadius: 16))
         let name = Text(memory.place.name)
-            .font(.system(.headline, design: theme.fontDesign))
+            .font(.system(.headline, design: theme.fontDesign)).fontDesign(theme.fontDesign)
         let countLabel = Label("\(count)", systemImage: "rectangle.stack")
             .font(.subheadline.monospacedDigit())
             .fixedSize(horizontal: true, vertical: false)
@@ -192,6 +315,15 @@ private struct MemoryStackCover: View {
                     }
                     countLabel
                 }
+            }
+            if memory.redemption?.isAvailable == true {
+                Label("Ready to claim", systemImage: "gift.fill")
+                    .font(.system(.caption, design: .rounded).weight(.heavy)).fontDesign(.rounded)
+                    .foregroundStyle(Color.onReward)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(Color.reward, in: Capsule())
+                    .accessibilityHidden(true)
             }
             if let stamps = memory.stamps, let target = memory.target {
                 PunchCard(place: memory.place, stamps: stamps, compact: true,
@@ -227,6 +359,7 @@ private struct CardHistoryStack: View {
     @State private var page = 0
     @State private var failure: String?
     @Environment(LoyaltyStore.self) private var store
+    @Environment(MerchantBrandingStore.self) private var branding
 
     init(place: Place, cards: [CardMemory]) {
         self.place = place
@@ -240,10 +373,12 @@ private struct CardHistoryStack: View {
 
     var body: some View {
         let window = CollectionWindow(count: cards.count, page: page, size: 1)
+        let isTicket = cards[window.range].first?.redemption?.coupon != nil
         Group {
             if let memory = cards[window.range].first {
                 if let redemption = memory.redemption, redemption.coupon != nil {
-                    CouponDetailView(couponID: redemption.id)
+                    // A fresh screen for each ticket, so one's scan or problem never shows on the next.
+                    CouponDetailView(couponID: redemption.id).id(redemption.id)
                 } else {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 24) {
@@ -277,17 +412,18 @@ private struct CardHistoryStack: View {
                     .background { AppBackground() }
                 }
             } else {
-                ContentUnavailableView("Card not found", systemImage: "rectangle.stack")
+                PlayfulEmptyState("Card not found", systemImage: "rectangle.stack")
             }
         }
         .safeAreaInset(edge: .top) {
             if cards.count > 1 {
                 CollectionPager(page: $page, count: cards.count, size: 1, identifier: "history")
                     .padding(.horizontal, 24)
-                    .background(Color.paper)
+                    .foregroundStyle(isTicket ? branding.theme(for: place).ink : Color.espresso)
+                    .background(isTicket ? branding.theme(for: place).paper : Color.paper)
             }
         }
-        .appNavigationTitle(place.name)
+        .appNavigationTitle(isTicket ? "" : place.name)
         .toolbar(.visible, for: .navigationBar)
         .alert("Couldn't return card", isPresented: Binding(
             get: { failure != nil }, set: { if !$0 { failure = nil } }
@@ -295,94 +431,4 @@ private struct CardHistoryStack: View {
             Button("OK") { failure = nil }
         } message: { Text(failure ?? "") }
     }
-}
-
-struct CouponDetailView: View {
-    let couponID: UUID
-    @Environment(LoyaltyStore.self) private var store
-    @Environment(MerchantBrandingStore.self) private var branding
-    @State private var confirmingUse = false
-    @State private var failure: String?
-
-    private var redemption: Redemption? { store.redemptions.first { $0.id == couponID } }
-
-    var body: some View {
-        ScrollView {
-            if let entry = redemption, let coupon = entry.coupon {
-                VStack(alignment: .leading, spacing: 26) {
-                    VStack(alignment: .leading, spacing: 24) {
-                        HStack {
-                            Eyebrow(text: coupon.usedAt == nil ? "Available" : "Used")
-                                .accessibilityIdentifier("coupon.status")
-                            Spacer()
-                            PlaceMark(place: entry.place, size: 34)
-                        }
-                        if let cost = entry.event.stampCost {
-                            PunchCard(
-                                place: entry.place, stamps: cost,
-                                reward: entry.event.rewardTitle, target: cost,
-                                rewardIdentifier: "coupon.title"
-                            )
-                        } else {
-                            Text(entry.event.rewardTitle ?? "Reward")
-                                .font(.title2)
-                                .accessibilityIdentifier("coupon.title")
-                            Text("The original punch count was not recorded.")
-                                .font(.subheadline)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        Text(coupon.usedAt ?? entry.event.date,
-                             format: .dateTime.month(.abbreviated).day().year())
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(branding.theme(for: entry.place).ink)
-                            .background(branding.theme(for: entry.place).paper)
-                    }
-                    .padding(24)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .foregroundStyle(branding.theme(for: entry.place).ink)
-                    .background {
-                        TicketShape()
-                            .fill(branding.theme(for: entry.place).paper)
-                            .shadow(color: .black.opacity(0.12), radius: 8, x: 0, y: 5)
-                    }
-                    .overlay(TicketShape().stroke(branding.theme(for: entry.place).ink.opacity(0.2)))
-
-                    if coupon.usedAt == nil {
-                        Button("Mark as used") { confirmingUse = true }
-                            .buttonStyle(PrimaryButton())
-                            .accessibilityIdentifier("coupon.use")
-                    }
-                }
-                .padding(24)
-                .frame(maxWidth: 620)
-                .frame(maxWidth: .infinity)
-            } else {
-                ContentUnavailableView("Coupon not found", systemImage: "ticket")
-            }
-        }
-        .background { AppBackground() }
-        .appNavigationTitle(redemption?.place.name ?? "Coupon")
-        .toolbar(.visible, for: .navigationBar)
-        .alert("Mark this coupon as used?", isPresented: $confirmingUse) {
-            Button("Mark as used") {
-                do {
-                    try store.useCoupon(couponID)
-                } catch {
-                    failure = error.localizedDescription
-                }
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("This ticket will move to Used and cannot be used again.")
-        }
-        .alert("Unable to use coupon", isPresented: Binding(
-            get: { failure != nil },
-            set: { if !$0 { failure = nil } }
-        )) {
-            Button("OK") { failure = nil }
-        } message: {
-            Text(failure ?? "")
-        }
-    }
-
 }

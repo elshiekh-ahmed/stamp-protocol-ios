@@ -275,15 +275,14 @@ final class BusinessStoreTests: XCTestCase {
         XCTAssertEqual(Set(CardPalette.all.map(\.name)).count, CardPalette.all.count)
     }
 
-    func testPreviewPlaceUsesTheDraftsRulesAndCardStock() throws {
+    func testPreviewPlaceUsesTheDraftsRules() throws {
         let store = makeStore()
         let business = try store.saveBusiness(name: "Norema Cafe", location: "Seattle, WA", logoPNG: nil)
-        let place = Place.businessPreview(business: business, requiredPunches: 8, reward: "Latte", artwork: .stone)
+        let place = Place.businessPreview(name: business.name, location: business.location, requiredPunches: 8, reward: "Latte")
         XCTAssertEqual(place.name, "Norema Cafe")
         XCTAssertEqual(place.requiredPunches, 8)
         XCTAssertEqual(place.rewardDescription, "Latte")
-        XCTAssertEqual(place.cardStyle, .stone)
-        XCTAssertEqual(Place.businessPreview(business: nil, requiredPunches: 40, reward: "", artwork: .rail).requiredPunches, 12)
+        XCTAssertEqual(Place.businessPreview(name: "", location: "", requiredPunches: 40, reward: "").requiredPunches, 12)
         XCTAssertEqual(ProgramDraft.punchRange, Place.punchRange)
     }
 
@@ -324,5 +323,86 @@ final class BusinessStoreTests: XCTestCase {
         XCTAssertEqual(items["title"], "Stepper + wallet?")
         XCTAssertEqual(items["body"], body)
         XCTAssertEqual(items["labels"], "bug")
+    }
+
+    func testLooksAndMoodsAreSavedAndOlderCardsStayTheSame() throws {
+        var theme = CardDesign.starter.theme
+        XCTAssertEqual(theme.cardLook, .slopes)
+        XCTAssertEqual(theme.cardMood, .dark)
+        theme.cardLook = .slopes
+        theme.cardMood = .dark
+        XCTAssertEqual(theme, CardDesign.starter.theme, "Picking what a card already has isn't a change")
+        var stones = theme
+        stones.artwork = .stone
+        XCTAssertNil(stones.cardLook)
+        for look in CardLook.allCases {
+            for mood in CardMood.allCases {
+                theme.cardLook = look
+                theme.cardMood = mood
+                let saved = try JSONDecoder().decode(MerchantTheme.self, from: JSONEncoder().encode(theme))
+                XCTAssertEqual(saved.cardLook, look)
+                XCTAssertEqual(saved.cardMood, mood)
+            }
+        }
+        theme.cardLook = .print
+        let newer = String(decoding: try JSONEncoder().encode(theme), as: UTF8.self)
+            .replacingOccurrences(of: "\"print\"", with: "\"hologram\"").replacingOccurrences(of: "\"bright\"", with: "\"neon\"")
+        let read = try JSONDecoder().decode(MerchantTheme.self, from: Data(newer.utf8))
+        XCTAssertNil(read.drawnLook, "Falls back to the original cut paper")
+        XCTAssertEqual(read.cardMood, .dark)
+    }
+
+    func testTextIsReadableOnEveryColorAndMood() {
+        func luminance(_ color: Color) -> Double {
+            var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0
+            UIColor(color).getRed(&red, green: &green, blue: &blue, alpha: nil)
+            let linear = [red, green, blue].map { $0 <= 0.04045 ? $0 / 12.92 : pow(($0 + 0.055) / 1.055, 2.4) }
+            return linear[0] * 0.2126 + linear[1] * 0.7152 + linear[2] * 0.0722
+        }
+        func contrast(_ first: Color, _ second: Color) -> Double {
+            let values = [luminance(first), luminance(second)].sorted()
+            return (values[1] + 0.05) / (values[0] + 0.05)
+        }
+        for palette in CardPalette.all {
+            var theme = CardDesign.starter.theme
+            palette.apply(to: &theme)
+            XCTAssertGreaterThanOrEqual(contrast(PaperCard.ink, theme.solid), 4.5, "Name on \(palette.name)")
+            for mood in CardMood.allCases {
+                theme.cardMood = mood
+                XCTAssertGreaterThanOrEqual(contrast(theme.panelInk, theme.panel), 4.5, "Text on \(palette.name) \(mood)")
+                XCTAssertGreaterThanOrEqual(contrast(theme.rewardInk, theme.panel), 4.5, "Reward on \(palette.name) \(mood)")
+                XCTAssertGreaterThanOrEqual(contrast(theme.stampInk, theme.panel), 2, "Stamps on \(palette.name) \(mood)")
+            }
+        }
+    }
+
+    func testEveryKindOfBusinessStartsWithAFinishedCard() throws {
+        for kind in BusinessKind.all {
+            var draft = ProgramDraft.starter
+            kind.apply(to: &draft)
+            XCTAssertTrue(CardPalette.all.contains { $0.name == kind.palette && $0.matches(draft.design.theme) }, kind.name)
+            XCTAssertEqual(draft.design.theme.punchShape, kind.punch)
+            XCTAssertEqual(draft.design.theme.cardLook, kind.look)
+            if kind.name != "Other" { XCTAssertNoThrow(try draft.validated(), kind.name) }
+        }
+    }
+
+    func testPunchShapeIsSavedAndOlderCardsStayBeans() throws {
+        var theme = CardDesign.starter.theme
+        XCTAssertEqual(theme.punchShape, .bean)
+        // Cards saved before the choice existed have no shape, and picking the bean again isn't a change.
+        XCTAssertFalse(String(decoding: try JSONEncoder().encode(theme), as: UTF8.self).contains("punch"))
+        theme.punchShape = .bean
+        XCTAssertEqual(theme, CardDesign.starter.theme)
+        theme.punchShape = .book
+        XCTAssertNotEqual(theme, CardDesign.starter.theme)
+        let saved = String(decoding: try JSONEncoder().encode(theme), as: UTF8.self)
+        XCTAssertEqual(try JSONDecoder().decode(MerchantTheme.self, from: Data(saved.utf8)).punchShape, .book)
+        let newer = saved.replacingOccurrences(of: "\"book\"", with: "\"surfboard\"")
+        XCTAssertEqual(try JSONDecoder().decode(MerchantTheme.self, from: Data(newer.utf8)).punchShape, .bean)
+        for shape in PunchShape.allCases {
+            let square = CGRect(x: 0, y: 0, width: 40, height: 40)
+            XCTAssertTrue(square.contains(shape.body(in: square).boundingRect), "\(shape) fits its square")
+        }
     }
 }

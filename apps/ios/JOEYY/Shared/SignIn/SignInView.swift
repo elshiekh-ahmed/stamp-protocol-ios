@@ -71,8 +71,11 @@ struct SignInView: View {
 
                     Notice(
                         symbol: "iphone",
-                        title: "Your data stays on this device for now",
-                        message: "Signing in doesn't move or change what's on this phone yet."
+                        title: role == .partner ? "Publishing saves your card to your account" : "Your data stays on this device for now",
+                        message: role == .partner
+                            ? (AppConfiguration.sharesPhotos ? "Customers can then find it. Activity and your logo stay on this phone for now."
+                                : "Customers can then find it. Activity, your logo and photos stay on this phone for now.")
+                            : "Signing in doesn't move or change what's on this phone yet."
                     )
                 }
                 .padding(24)
@@ -320,7 +323,7 @@ struct AccountButton: View {
             }
         } message: {
             Text(role == .partner
-                ? "Your business data stays on this device for now."
+                ? "A card you published stays in customer search. Other business data stays on this device for now."
                 : "Your cards stay on this device for now.")
         }
     }

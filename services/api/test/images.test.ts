@@ -170,6 +170,28 @@ describe("logo on the business", () => {
         assert.deepEqual([removed.body.logoKey, removed.body.logoURL], [null, null]);
     });
 
+    test("a store photo is saved, shown to customers and removed apart from the logo", async () => {
+        const { businessId } = await businessWithProgram(ctx, "store-owner");
+        const base = { name: "Store Cafe", location: "Seattle" };
+        const logo = await uploadImage(ctx, "store-owner", "logo", await picture("png"));
+        const photo = await uploadImage(ctx, "store-owner", "store", await picture("jpeg"), "image/jpeg");
+        const keys = { logoKey: logo.body.key, storePhotoKey: photo.body.key };
+        const set = await asPartner(ctx, "store-owner", "PUT", "/v1/partner/business", { ...base, ...keys });
+        assert.deepEqual([set.body.logoKey, set.body.storePhotoKey], [logo.body.key, photo.body.key]);
+
+        const place = (await ctx.app.inject({ url: `/v1/places/${businessId}` })).json();
+        assert.deepEqual([place.logoKey, place.storePhotoKey, place.program.version], [logo.body.key, photo.body.key, 1]);
+        assert.equal((await download(ctx, place.storePhotoURL)).statusCode, 200);
+
+        // Leaving a key out keeps that picture, and a logo can't be used as the store photo.
+        const kept = await asPartner(ctx, "store-owner", "PUT", "/v1/partner/business", { ...base, logoKey: null });
+        assert.deepEqual([kept.body.logoKey, kept.body.storePhotoKey], [null, photo.body.key]);
+        const wrong = await asPartner(ctx, "store-owner", "PUT", "/v1/partner/business", { ...base, storePhotoKey: logo.body.key });
+        assert.deepEqual([wrong.status, wrong.body.error], [400, "unknownImage"]);
+        const removed = await asPartner(ctx, "store-owner", "PUT", "/v1/partner/business", { ...base, storePhotoKey: null });
+        assert.deepEqual([removed.body.storePhotoKey, removed.body.storePhotoURL], [null, null]);
+    });
+
     test("refuses a cover, a made-up key, and another business's logo, and changes nothing", async () => {
         await businessWithProgram(ctx, "logo-a");
         const { businessId: businessB } = await businessWithProgram(ctx, "logo-b");

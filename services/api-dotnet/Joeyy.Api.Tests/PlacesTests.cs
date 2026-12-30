@@ -54,7 +54,7 @@ public sealed class PlacesTests(PlacesFixture f) : IClassFixture<PlacesFixture>
         var places = reply.Json.GetProperty("places");
         Assert.Equal(["Norema Cafe", "Little Norema 100%"], places.EnumerateArray().Select(place => place.GetProperty("name").GetString()));
         var first = places[0];
-        Assert.Equal(["id", "clientId", "name", "location", "logoKey", "logoURL", "timeZone", "currentProgramVersionId", "program"], first.EnumerateObject().Select(p => p.Name));
+        Assert.Equal(["id", "clientId", "name", "location", "logoKey", "logoURL", "storePhotoKey", "storePhotoURL", "timeZone", "currentProgramVersionId", "program"], first.EnumerateObject().Select(p => p.Name));
         Assert.Equal((f.Norema, f.Norema), (first.GetProperty("id").GetGuid(), first.GetProperty("clientId").GetGuid()));
         Assert.Equal("Capitol Hill, Seattle", first.GetProperty("location").GetString());
         var program = first.GetProperty("program");

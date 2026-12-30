@@ -75,7 +75,7 @@ struct BusinessSettingsView: View {
                 } header: {
                     Text("Appearance").foregroundStyle(.tint)
                 } footer: {
-                    Text("Shared with the customer side. Your customers' card colors are set in Card.")
+                    Text("Changes the business side only. Your customers' card colors are set in Card.")
                         .foregroundStyle(Color.muted)
                 }
 
@@ -123,10 +123,10 @@ struct BusinessSettingsView: View {
                     Text(AppConfiguration.isDevBuild ? "Sample data" : "Business data").foregroundStyle(.tint)
                 } footer: {
                     #if JOEYY_DEV
-                    Text("Business preview \(versionLabel). Business data stays on this device. Live customer activity and Wallet passes aren't connected yet. Norema Cafe activity is fictional.")
+                    Text("Business preview \(versionLabel). Your published card is saved to your account. Other business data stays on this device. Live customer activity and Wallet passes aren't connected yet. Norema Cafe activity is fictional.")
                         .foregroundStyle(Color.muted)
                     #else
-                    Text("Business preview \(versionLabel). Business data stays on this device. Live customer activity and Wallet passes aren't connected yet.")
+                    Text("Business preview \(versionLabel). Your published card is saved to your account. Other business data stays on this device. Live customer activity and Wallet passes aren't connected yet.")
                         .foregroundStyle(Color.muted)
                     #endif
                 }
@@ -148,7 +148,7 @@ struct BusinessSettingsView: View {
             .confirmationDialog("Start over?", isPresented: $confirmingStartOver, titleVisibility: .visible) {
                 Button("Delete business and activity", role: .destructive) { store.startOver() }
             } message: {
-                Text("Removes the business, card versions, and activity from this device. Customer cards and appearance settings stay.")
+                Text("Removes the business, card versions, and activity from this device. Customer cards and appearance settings stay. A card you published can still be found by customers.")
             }
         }
     }
