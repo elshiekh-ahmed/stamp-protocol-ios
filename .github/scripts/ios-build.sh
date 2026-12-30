@@ -1,6 +1,10 @@
 #!/bin/bash
 # Picks an iPhone simulator, boots it while the app builds, and builds for testing.
 # Run from apps/ios. Writes udid=<id> to $GITHUB_OUTPUT. Exits non-zero only if the build fails.
+#   ios-build.sh               build for testing into DerivedData (products + .xctestrun)
+#   ios-build.sh --boot-only   only boot a simulator, for a job that tests an already built app
+# Xcode's compilation cache is on (DerivedData/CompilationCache.noindex): CI restores it from an
+# earlier run, so unchanged files aren't compiled again.
 set -uo pipefail
 SECONDS=0
 
@@ -27,13 +31,16 @@ xcrun simctl boot "$UDID" 2>/dev/null || true
     && sleep 20 && xcrun simctl terminate "$UDID" com.apple.Preferences ) > bootstatus.log 2>&1 &
 BOOT_PID=$!
 
-SECONDS=0
-xcodebuild build-for-testing -project JOEYY.xcodeproj -scheme JOEYY \
-  -destination "id=$UDID" -derivedDataPath DerivedData \
-  COMPILER_INDEX_STORE_ENABLE=NO > build.log 2>&1
-status=$?
-grep -E "error:|warning: .*(Swift 6|concurren|Sendable)|\*\* " build.log | head -80
-echo "Build took ${SECONDS}s"
+status=0
+if [ "${1:-}" != --boot-only ]; then
+  SECONDS=0
+  xcodebuild build-for-testing -project JOEYY.xcodeproj -scheme JOEYY \
+    -destination "id=$UDID" -derivedDataPath DerivedData \
+    COMPILER_INDEX_STORE_ENABLE=NO COMPILATION_CACHE_ENABLE_CACHING=YES > build.log 2>&1
+  status=$?
+  grep -E "error:|warning: .*(Swift 6|concurren|Sendable)|\*\* " build.log | head -80
+  echo "Build took ${SECONDS}s"
+fi
 
 SECONDS=0
 wait "$BOOT_PID" || tail -5 bootstatus.log
