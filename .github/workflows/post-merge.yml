@@ -135,6 +135,7 @@ jobs:
         id: quarantine
         if: always() && steps.build.outcome == 'success' && needs.plan.outputs.quarantine == 'true'
         continue-on-error: true
+        timeout-minutes: 15
         env:
           UDID: ${{ steps.build.outputs.udid }}
         run: bash ../../.github/scripts/ios-test.sh quarantine-shard-${{ matrix.shard }} shard ${{ matrix.shard }} --only-quarantine
