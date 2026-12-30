@@ -127,6 +127,25 @@ test("native readiness returns 503 when the private verifier is down", async () 
     } finally { await verifierDown.close(); }
 });
 
+test("taps are limited per customer, before the verifier is called", async () => {
+    const limited = buildApp({ pool: ctx.pool, auth: ctx.signer.config, images: ctx.images, native: { ...services, tapLimit: 2 } });
+    try {
+        const send = (token: string) => limited.inject({
+            method: "POST", url: "/api/v1/taps", headers: { authorization: `Bearer ${token}` }, payload: tap("invalid"),
+        });
+        const { token } = await account("tap-limit-a");
+        const before = verified;
+        assert.equal((await send(token)).statusCode, 422);
+        assert.equal((await send(token)).statusCode, 422);
+        const refused = await send(token);
+        assert.equal(refused.statusCode, 429);
+        assert.deepEqual(refused.json(), { error: "Too many requests. Try again later." });
+        assert.equal(verified, before + 2);
+        // Another customer on the same address isn't held up.
+        assert.equal((await send((await account("tap-limit-b")).token)).statusCode, 422);
+    } finally { await limited.close(); }
+});
+
 test("configuration fails explicitly before startup with missing settings; factory keys require two explicit gates", async () => {
     assert.equal(await nativeConfigFromEnv({}), undefined);
     assert.equal(await nativeConfigFromEnv({ NATIVE_NFC_ENABLED: "0" }), undefined);

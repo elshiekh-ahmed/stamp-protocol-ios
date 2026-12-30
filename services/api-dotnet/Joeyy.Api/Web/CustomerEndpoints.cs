@@ -51,10 +51,12 @@ public static class CustomerEndpoints
         // alreadyStamped when the stamp it made is this account's.
         customer.MapPost("/taps", async (HttpContext context, ClaimsPrincipal user) =>
         {
+            services.TapLimits.Address(context);
             var body = await Json.ReadBody(context.Request);
             var url = (body is { ValueKind: JsonValueKind.Object } value ? WebEndpoints.Text(value, "url") : null)
                 ?? throw ApiError.Invalid("invalidBody", "Send the chip's link as url.");
             var diner = await Diner(pool, user);
+            services.TapLimits.Diner(context, diner.CustomerId);
             if (Read(services.Tags, url) is not { } tap) return WebJson.Send(new WebTapResult("invalidTag"));
             var (answer, _, stamped) = await taps.Tap(tap, diner);
             // Not awaited: the worker works out the pushes, and Apple's answer mustn't slow the diner's.

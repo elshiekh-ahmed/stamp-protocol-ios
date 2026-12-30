@@ -105,7 +105,7 @@ public sealed class WebAppleSignInTests(WebFixture web) : IClassFixture<WebFixtu
         var publicKey = ECDsa.Create(key.ExportParameters(false));
         apple = new FakeAppleTokenEndpoint(publicKey);
         return TestApp.Start(web.Db.Pool, null, logs: logs, time: time, images: web.Images, settings: settings ?? Settings(),
-            web: new WebServices { Tags = new StandTags(true), Origins = [WebFixture.Origin], ClaimUnknownStands = true },
+            web: new WebServices { Tags = new StandTags(true), Origins = [WebFixture.Origin], ClaimUnknownStands = true, TapLimits = WebFixture.Unlimited },
             services: services =>
             {
                 kit.UseFakeNetwork(services);

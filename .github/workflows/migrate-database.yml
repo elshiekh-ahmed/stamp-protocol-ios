@@ -5,6 +5,7 @@ name: Migrate database
 # Prod needs a reviewer's approval (the "production" environment) and a commit that passed post-merge
 # validation. Migrations must keep the running version working (add first, remove in a later release), because
 # the app keeps serving while they run.
+# Both jobs run infra/migrate.sh, which infra/deploy.sh also runs before switching versions (DEPLOY_MIGRATE=apply).
 # One-time setup: the deploy identity needs a database login in the joeyyadmin role (infra/README.md).
 on:
   workflow_dispatch:
@@ -14,6 +15,10 @@ on:
         type: choice
         options: [dev, prod]
         default: dev
+      check:
+        description: Only list the migrations that would run
+        type: boolean
+        default: false
 
 permissions:
   id-token: write
@@ -40,24 +45,15 @@ jobs:
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
       - name: Migrate
-        working-directory: services/api-dotnet
         env:
-          PGHOST: joeyy-dev-pg.postgres.database.azure.com
-          PGDATABASE: joeyyRewards
           PGUSER: joeyy-github-deployer
-          AZURE_TOKEN_CREDENTIALS: dev
-          MIGRATION_ROLE: joeyyadmin
-        run: dotnet run --project Joeyy.Api -c Release -- migrate
+        run: infra/migrate.sh ${{ inputs.check && '--check' || '' }}
 
   prod:
     if: inputs.target == 'prod'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: production
-    env:
-      RG: joeyy-prod-rg
-      SERVER: joeyy-prod-pg
-      RULE: github-migrate-${{ github.run_id }}
     steps:
       - uses: actions/checkout@v4
       - name: Migrate only a verified commit
@@ -78,21 +74,10 @@ jobs:
           client-id: ${{ vars.PROD_AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-      # The prod database only accepts Azure services, so open it to this runner for the length of the job.
-      - name: Let this runner reach the database
-        run: |
-          IP=$(curl -fsS https://api.ipify.org)
-          az postgres flexible-server firewall-rule create -g "$RG" -n "$SERVER" -r "$RULE" \
-            --start-ip-address "$IP" --end-ip-address "$IP" --only-show-errors -o none
       - name: Migrate
-        working-directory: services/api-dotnet
         env:
-          PGHOST: joeyy-prod-pg.postgres.database.azure.com
-          PGDATABASE: joeyyRewards
+          ENV_NAME: prod
           PGUSER: joeyy-prod-github-deployer
-          AZURE_TOKEN_CREDENTIALS: dev
-          MIGRATION_ROLE: joeyyadmin
-        run: dotnet run --project Joeyy.Api -c Release -- migrate
-      - name: Close the database again
-        if: always()
-        run: az postgres flexible-server firewall-rule delete -g "$RG" -n "$SERVER" -r "$RULE" --yes --only-show-errors -o none || true
+          # The prod database only accepts Azure services, so it's opened to this runner for the length of the run.
+          OPEN_FIREWALL: '1'
+        run: infra/migrate.sh ${{ inputs.check && '--check' || '' }}

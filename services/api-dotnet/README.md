@@ -221,8 +221,8 @@ A wrong value in either stops the server from starting. With `AUTH_MODE=live`, a
 
 **Where this differs from Node, on purpose:**
 - `TRUST_PROXY=true` uses the address Azure's proxy added (the rightmost `X-Forwarded-For` entry); Node's Fastify uses the
-  leftmost, which a client can fake. A whole number means proxy hops here; Node passes it to Fastify as text, which
-  reads it as an IP address (`1` = `0.0.0.1`), so `TRUST_PROXY=1` on `joeyy-api-node` most likely trusts no proxy.
+  leftmost, which a client can fake. A whole number means proxy hops in both (Node turns it into a hop count for
+  Fastify, which would otherwise read `1` as the address `0.0.0.1`), so use `TRUST_PROXY=1` on both.
 - In `AUTH_MODE=dev` with nothing set, Node turns on Google without a client ID and assumes Apple's audience is
   `com.joeyy.customer`. Here a method needs its client IDs, and `/methods` hides Apple without them too.
 - `/methods` never lists `phone`, even when `SIGN_IN_METHODS` includes it (Node lists it), because its routes aren't
@@ -283,6 +283,19 @@ cd services/api-dotnet
 PGHOST=joeyy-dev-pg.postgres.database.azure.com PGDATABASE=<database> PGUSER=<your Entra login> \
 AZURE_TOKEN_CREDENTIALS=dev MIGRATION_ROLE=joeyyadmin dotnet run --project Joeyy.Api -- migrate
 ```
+
+Add `--check` after `migrate` to only list the ones not applied yet (exit code 3 if there are any). `infra/migrate.sh`
+does the same for one environment, and `infra/deploy.sh` runs it before switching versions (see `infra/README.md`).
+
+## Rate limits on taps and redemptions
+
+Each tap or redemption checks a chip and writes in a transaction, so they have their own in-memory limits (per replica):
+
+- `/api/v1/taps` and `/api/v1/redemptions`: 30 a minute per customer (`NativeServices.TapLimit`), checked before the
+  verifier is called, on top of the 120 requests a minute per address every native route has.
+- `/v1/web/taps`, `POST /v1/web/redeem-intents` and `/v1/customer/taps`: 30 a minute per diner, and 300 a minute per
+  address, because a café's Wi-Fi puts every phone at the counter behind one address (`Web/TapLimits.cs`; Node has the
+  same in `src/routes/web.ts`). Refused: `429 tooManyRequests` with `Retry-After`.
 
 ## Deploying
 
