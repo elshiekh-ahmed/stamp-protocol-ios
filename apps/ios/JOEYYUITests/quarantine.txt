@@ -2,8 +2,10 @@
 # https://github.com/elshiekh-ahmed/stamp-protocol-ios/issues/9
 #
 # The pull request gate and post-merge validation skip these, so they can't block a merge or trigger
-# a rollback. The nightly run still runs them. Fix a test, confirm it passes nightly (or in a manual
-# Post-merge validation run with "Include quarantined tests"), then remove it here and from the issue.
+# a rollback. The nightly run runs them in a separate, report-only step (they never turn it red) and
+# lists them in its summary as still failing or passing. Fix a test, confirm it passes there (or in a
+# manual Post-merge validation run with "Also run the quarantined tests"), then remove it here and
+# from the issue.
 
 CustomerFlowTests/testCardsAndCouponsContrastAndTextClippingInLightAndDark
 CustomerFlowTests/testLargestTextSizeCanClaimAndUseCoupon
