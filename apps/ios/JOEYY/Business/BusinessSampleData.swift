@@ -13,10 +13,10 @@ enum SampleData {
         let day: TimeInterval = 86_400
         let version = ProgramVersion(
             id: noremaVersionID, businessID: noremaBusinessID, version: 1,
-            requiredPunches: 10, rewardDescription: "One handcrafted drink",
+            requiredPunches: 10, rewardDescription: "Handcrafted drink",
             design: CardDesign(
                 theme: MerchantTheme(
-                    lightPaper: 0xF7EFD9, lightInk: 0x2F241E, darkPaper: 0x2F241E, darkInk: 0xF7EFD9,
+                    lightPaper: 0x6DB58A, lightInk: 0x0F2E20, darkPaper: 0x163C2B, darkInk: 0xD2E8D9,
                     typeface: .serif, artwork: .cloud, allowsMotion: true
                 ),
                 coverJPEG: nil

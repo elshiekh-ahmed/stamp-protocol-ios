@@ -1,5 +1,7 @@
 import SwiftUI
 
+#if JOEYY_DEV
+/// Test builds only: customers never see this.
 struct TapTestInformation: View {
     var prototype = false
 
@@ -36,3 +38,4 @@ struct TapTestInformation: View {
         }
     }
 }
+#endif

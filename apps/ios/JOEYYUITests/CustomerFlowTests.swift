@@ -49,6 +49,8 @@ final class CustomerFlowTests: XCTestCase {
         let bottom = contentBottom(in: app)
         let navigationBar = app.navigationBars.firstMatch
         let top = navigationBar.exists ? navigationBar.frame.maxY : app.frame.minY + 60
+        // Lists load rows lazily, so a row further down may not exist until scrolled to.
+        for _ in 0..<8 where !element.exists { app.swipeUp() }
         for _ in 0..<10 where !element.isHittable || element.frame.maxY > bottom {
             if element.frame.minY < top { app.swipeDown() }
             else { app.swipeUp() }
@@ -57,14 +59,45 @@ final class CustomerFlowTests: XCTestCase {
         XCTAssertLessThanOrEqual(element.frame.maxY, bottom)
     }
 
-    private func openCard(_ id: String, in app: XCUIApplication) {
-        let heading = app.buttons["home.collection"]
-        for _ in 0..<6 where !heading.isHittable { app.swipeDown() }
-        let card = app.buttons["card.\(id)"]
-        if !card.exists && app.buttons["home.stack.expand"].exists {
-            reach(app.buttons["home.stack.expand"], in: app)
-            app.buttons["home.stack.expand"].tap()
+    /// Scrolls by an exact distance: holding still at the end stops the page gliding on.
+    private func scroll(by distance: CGFloat, in app: XCUIApplication) {
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: distance > 0 ? 0.7 : 0.3))
+        start.press(forDuration: 0.02, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -distance)),
+                    withVelocity: .fast, thenHoldForDuration: 0.15)
+    }
+
+    /// Home opens with the album; the "All cards" stack is below it and loads only when scrolled to.
+    private func showCards(in app: XCUIApplication) {
+        XCTAssertTrue(app.buttons["home.collection"].waitForExistence(timeout: uiTimeout))
+        let controls = app.buttons["home.stack.select"]
+        let top = app.frame.minY + 110
+        for _ in 0..<10 {
+            guard controls.exists else { scroll(by: app.frame.height * 0.35, in: app); continue }
+            let before = controls.frame.minY
+            guard before - top > 40 else { break }
+            scroll(by: min(before - top, app.frame.height * 0.4), in: app)
+            if controls.exists && abs(controls.frame.minY - before) < 8 { break } // The end of the page
         }
+        XCTAssertTrue(controls.waitForExistence(timeout: 3))
+    }
+
+    /// Back to the top of Home, where the title menu and the search button are.
+    private func showHomeTop(in app: XCUIApplication) {
+        let heading = app.buttons["home.collection"]
+        for _ in 0..<8 where !(heading.exists && heading.isHittable) { app.swipeDown() }
+        XCTAssertTrue(heading.isHittable)
+    }
+
+    /// Picks a collection from Home's title menu ("All places", "Favorites", a group) and shows its cards.
+    private func chooseCollection(_ name: String, in app: XCUIApplication) {
+        showHomeTop(in: app)
+        app.buttons["home.collection"].tap()
+        app.buttons[name].tap()
+    }
+
+    private func openCard(_ id: String, in app: XCUIApplication) {
+        let card = app.buttons["card.\(id)"]
+        if !(card.exists && card.isHittable) { showHomeTop(in: app); showCards(in: app) }
         reach(card, in: app)
         card.tap()
     }
@@ -96,6 +129,7 @@ final class CustomerFlowTests: XCTestCase {
     }
 
     private func toggleFavorite(_ id: String, in app: XCUIApplication) {
+        showCards(in: app)
         let select = app.buttons["home.stack.select"]
         reach(select, in: app)
         select.tap()
@@ -109,10 +143,34 @@ final class CustomerFlowTests: XCTestCase {
     }
 
     private func manageGroups(in app: XCUIApplication) {
-        let collection = app.buttons["home.collection"]
-        reach(collection, in: app)
-        collection.tap()
+        showHomeTop(in: app)
+        app.buttons["home.collection"].tap()
         app.buttons["home.groups"].tap()
+    }
+
+    /// Used rewards are a page inside the Rewards tab.
+    private func openUsedRewards(in app: XCUIApplication) {
+        let used = app.buttons["redeemed.used"]
+        reach(used, in: app)
+        used.tap()
+        XCTAssertTrue(app.navigationBars["Used rewards"].waitForExistence(timeout: uiTimeout))
+    }
+
+    /// Old cards live in Memories, in Home's title menu.
+    private func openMemories(in app: XCUIApplication) {
+        app.tabBars.buttons["Home"].tap()
+        showHomeTop(in: app)
+        app.buttons["home.collection"].tap()
+        app.buttons["home.memories"].tap()
+    }
+
+    private func expectTicket(used: Bool, in app: XCUIApplication) {
+        let status = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "label BEGINSWITH %@", used ? "Used " : "Works once"),
+            object: app.staticTexts["coupon.status"]
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [status], timeout: uiTimeout), .completed)
+        XCTAssertEqual(app.buttons["coupon.use"].exists, !used)
     }
 
     private func expectCleanCard(_ id: String, card: XCUIElement, in app: XCUIApplication) {
@@ -120,6 +178,11 @@ final class CustomerFlowTests: XCTestCase {
         XCTAssertFalse(app.buttons["card.options.\(id)"].exists)
         XCTAssertFalse(app.staticTexts["Organize"].exists)
         XCTAssertFalse(app.buttons["favorite.\(id)"].exists)
+    }
+
+    /// Picks a card up, carries it slowly and holds still before letting go, so the drop registers.
+    private func drag(_ card: XCUIElement, to target: XCUIElement) {
+        card.press(forDuration: 0.8, thenDragTo: target, withVelocity: .slow, thenHoldForDuration: 0.6)
     }
 
     private func expectBefore(_ first: XCUIElement, _ second: XCUIElement) {
@@ -133,7 +196,8 @@ final class CustomerFlowTests: XCTestCase {
         let app = launch()
         let monorail = app.buttons["card.monorail-pike"]
         let cloud = app.buttons["card.cloud-city"]
-        cloud.press(forDuration: 0.8, thenDragTo: monorail)
+        showCards(in: app)
+        drag(cloud, to: monorail)
         expectBefore(cloud, monorail)
         monorail.tap()
         expectProgress("5 of 8 stamps", in: app)
@@ -146,23 +210,22 @@ final class CustomerFlowTests: XCTestCase {
         for id in places { toggle("group.place.\(id)", in: app) }
         app.buttons["group.save"].tap()
         app.buttons["Done"].tap()
-        app.buttons["home.collection"].tap()
-        app.buttons["My order"].tap()
+        chooseCollection("My order", in: app)
         expectBefore(monorail, cloud)
-        cloud.press(forDuration: 0.8, thenDragTo: monorail)
+        drag(cloud, to: monorail)
         expectBefore(cloud, monorail)
-        monorail.press(forDuration: 0.8, thenDragTo: cloud)
+        drag(monorail, to: cloud)
         expectBefore(monorail, cloud)
-        app.buttons["home.collection"].tap()
-        app.buttons["All places"].tap()
+        chooseCollection("All places", in: app)
+        showCards(in: app)
         expectBefore(cloud, monorail)
 
         app.terminate()
         app.launchArguments = ["-ui-testing", "-skip-welcome"]
         app.launch()
+        showCards(in: app)
         expectBefore(cloud, monorail)
-        app.buttons["home.collection"].tap()
-        app.buttons["My order"].tap()
+        chooseCollection("My order", in: app)
         expectBefore(monorail, cloud)
         capture("Independent saved card order", app: app)
     }
@@ -171,17 +234,17 @@ final class CustomerFlowTests: XCTestCase {
         let app = launch()
         let monorail = app.buttons["card.monorail-pike"]
         let cloud = app.buttons["card.cloud-city"]
-        cloud.press(forDuration: 0.8, thenDragTo: app.staticTexts["3 places"])
+        showCards(in: app)
+        drag(cloud, to: app.staticTexts["All cards"])
         expectBefore(monorail, cloud)
         toggleFavorite("monorail-pike", in: app)
         toggleFavorite("cloud-city", in: app)
-        app.buttons["home.collection"].tap()
-        app.buttons["Favorites"].tap()
+        chooseCollection("Favorites", in: app)
         expectBefore(monorail, cloud)
-        monorail.press(forDuration: 0.8, thenDragTo: cloud)
+        drag(monorail, to: cloud)
         expectBefore(cloud, monorail)
-        app.buttons["home.collection"].tap()
-        app.buttons["All places"].tap()
+        chooseCollection("All places", in: app)
+        showCards(in: app)
         expectBefore(cloud, monorail)
         app.buttons["home.stack.select"].tap()
         monorail.tap()
@@ -194,11 +257,11 @@ final class CustomerFlowTests: XCTestCase {
 
     func testNativeRedeemedDraggingKeepsTicketStacksAndPersists() {
         let app = launch()
-        app.tabBars.buttons["Redeemed"].tap()
+        app.tabBars.buttons["Rewards"].tap()
         let monorail = app.buttons["coupon.monorail-pike.stack"]
         let cloud = app.buttons["coupon.cloud-city.stack"]
         reach(cloud, in: app)
-        cloud.press(forDuration: 0.8, thenDragTo: monorail)
+        drag(cloud, to: monorail)
         expectBefore(cloud, monorail)
         cloud.tap()
         XCTAssertTrue(app.buttons["coupon.use"].waitForExistence(timeout: 3))
@@ -206,7 +269,7 @@ final class CustomerFlowTests: XCTestCase {
         app.terminate()
         app.launchArguments = ["-ui-testing", "-skip-welcome"]
         app.launch()
-        app.tabBars.buttons["Redeemed"].tap()
+        app.tabBars.buttons["Rewards"].tap()
         expectBefore(cloud, monorail)
         capture("Saved reward ticket order", app: app)
         for card in [monorail, cloud] {
@@ -215,16 +278,14 @@ final class CustomerFlowTests: XCTestCase {
             let use = app.buttons["coupon.use"]
             reach(use, in: app)
             use.tap()
-            app.alerts.buttons["Mark as used"].tap()
+            app.alerts.buttons["Pretend to scan"].tap()
             app.navigationBars.buttons.firstMatch.tap()
         }
-        let used = app.segmentedControls["redeemed.collection"].buttons["Used"]
-        reach(used, in: app)
-        used.tap()
+        openUsedRewards(in: app)
         expectBefore(cloud, monorail)
     }
 
-    func testNativeDraggingCanMoveACardToAnotherPage() {
+    func testHomeShowsEveryCardInOneStackWithoutPages() {
         let app = launch()
         app.tabBars.buttons["Search"].tap()
         app.buttons["discover.saint-bread"].tap()
@@ -232,64 +293,37 @@ final class CustomerFlowTests: XCTestCase {
         reach(join, in: app)
         join.tap()
         app.tabBars.buttons["Home"].tap()
-        let saint = app.buttons["card.saint-bread"]
-        let next = app.buttons["home.stack.next"]
-        reach(next, in: app)
-        saint.press(forDuration: 0.8, thenDragTo: next)
-        XCTAssertEqual(app.staticTexts["home.stack.position"].value as? String, "2 of 2")
-        XCTAssertTrue(saint.waitForExistence(timeout: 3))
-        XCTAssertFalse(app.buttons["card.monorail-pike"].exists)
-        saint.press(forDuration: 0.8, thenDragTo: app.buttons["home.stack.previous"])
-        XCTAssertEqual(app.staticTexts["home.stack.position"].value as? String, "1 of 2")
-        expectBefore(saint, app.buttons["card.monorail-pike"])
-        reach(next, in: app)
-        saint.press(forDuration: 0.8, thenDragTo: next)
-        app.buttons["home.stack.previous"].tap()
-        XCTAssertFalse(saint.exists)
-        app.terminate()
-        app.launchArguments = ["-ui-testing", "-skip-welcome"]
-        app.launch()
-        XCTAssertFalse(saint.exists)
-        app.buttons["home.stack.next"].tap()
-        XCTAssertTrue(saint.waitForExistence(timeout: 3))
+        // A fourth card no longer goes to a second page: every card is in the one stack.
+        showCards(in: app)
+        for id in ["monorail-pike", "cloud-city", "five-stones-kirkland", "saint-bread"] {
+            XCTAssertTrue(app.buttons["card.\(id)"].waitForExistence(timeout: 3), id)
+        }
+        XCTAssertFalse(app.buttons["home.stack.next"].exists)
+        XCTAssertFalse(app.staticTexts["home.stack.position"].exists)
     }
 
-    func testHomeUsesOneExpandableStackWithoutLayoutModes() {
+    func testHomeCardsAreAllTheSameSizeAndShowTheirStamps() {
         let app = launch()
         XCTAssertFalse(app.buttons["Add a business"].exists)
         XCTAssertTrue(app.tabBars.buttons["Search"].isHittable)
         XCTAssertFalse(app.segmentedControls["home.layout"].exists)
-        XCTAssertTrue(app.buttons["home.stack.expand"].exists)
-        XCTAssertLessThan(app.buttons["card.monorail-pike"].frame.height, 280)
-        capture("Home - collapsed stack", app: app)
-        for id in places {
-            let card = app.buttons["card.\(id)"]
-            reach(card, in: app)
-            expectCleanCard(id, card: card, in: app)
-        }
-        reach(app.buttons["home.stack.expand"], in: app)
-        app.buttons["home.stack.expand"].tap()
-        capture("Home - expanded stack", app: app)
-        for tab in ["Home", "Search", "Redeemed", "You"] {
+        showCards(in: app)
+        XCTAssertFalse(app.buttons["home.stack.expand"].exists)
+        capture("Home - all cards", app: app)
+        for tab in ["Home", "Search", "Rewards", "You"] {
             XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label == %@", tab)).firstMatch.exists)
         }
+        var heights: [CGFloat] = []
         for id in places {
             let card = app.buttons["card.\(id)"]
             reach(card, in: app)
             expectCleanCard(id, card: card, in: app)
-            XCTAssertTrue(card.isHittable)
             XCTAssertGreaterThan(card.frame.width, min(app.frame.width * 0.8, 650))
-            XCTAssertGreaterThan(card.frame.height, 280)
-            XCTAssertLessThan(card.frame.maxY, contentBottom(in: app))
+            XCTAssertGreaterThan(card.frame.height, 80) // Its name, what's left and its count
+            heights.append(card.frame.height)
         }
-        XCTAssertFalse(app.staticTexts["Reward ready"].exists)
-        XCTAssertFalse(app.staticTexts["6/6"].exists)
-        let expand = app.buttons["home.stack.expand"]
-        reach(expand, in: app)
-        XCTAssertEqual(expand.value as? String, "Expanded")
-        expand.tap()
-        XCTAssertEqual(expand.value as? String, "Collapsed")
-        XCTAssertLessThan(app.buttons["card.monorail-pike"].frame.height, 280)
+        // No card looks bigger than the others because of where it sits (tilts differ by a point or two).
+        XCTAssertLessThan(heights.max()! - heights.min()!, 8)
     }
 
     func testHomeSearchIsOnDemandAndClosingRestoresTheStack() {
@@ -298,17 +332,24 @@ final class CustomerFlowTests: XCTestCase {
         XCTAssertFalse(app.textFields["home.query"].exists)
         XCTAssertFalse(app.buttons["home.groups"].exists)
         XCTAssertFalse(app.buttons["Archived cards"].exists)
-        XCTAssertLessThan(app.buttons["card.monorail-pike"].frame.minY, app.frame.height * 0.3)
+        // Under the title and the teal "free treats are waiting" banner, the album of cards comes first.
+        let album = app.descendants(matching: .any)["home.album"]
+        XCTAssertTrue(album.waitForExistence(timeout: 3))
+        XCTAssertLessThan(album.frame.minY, app.frame.height * 0.4)
         app.buttons["home.search"].tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3))
         search("Monorail", field: "home.query", in: app)
+        XCTAssertFalse(album.exists)
         XCTAssertTrue(app.buttons["card.monorail-pike"].exists)
         XCTAssertFalse(app.buttons["card.cloud-city"].exists)
         capture("Home - intentional search", app: app)
         app.buttons["home.search"].tap()
         XCTAssertTrue(app.textFields["home.query"].waitForNonExistence(timeout: 3))
         XCTAssertFalse(app.keyboards.firstMatch.exists)
+        XCTAssertTrue(album.waitForExistence(timeout: 3))
+        showCards(in: app)
         XCTAssertTrue(app.buttons["card.cloud-city"].exists)
+        showHomeTop(in: app)
         app.buttons["home.search"].tap()
         XCTAssertEqual(app.textFields["home.query"].value as? String, "Find your places")
         app.buttons["home.search"].tap()
@@ -318,14 +359,15 @@ final class CustomerFlowTests: XCTestCase {
         for mode in ["Light", "Dark"] {
             let app = launch()
             app.tabBars.buttons["You"].tap()
+            reach(app.buttons["settings.appearance"], in: app)
             app.buttons["settings.appearance"].tap()
             app.buttons[mode].tap()
             app.tabBars.buttons["Home"].tap()
             try audit(app)
             capture("Card-first Home - \(mode)", app: app)
-            app.buttons["home.stack.expand"].tap()
+            showCards(in: app)
             try audit(app)
-            capture("Card-first expanded stack - \(mode)", app: app)
+            capture("Card-first all cards - \(mode)", app: app)
             reach(app.buttons["home.stack.select"], in: app)
             app.buttons["home.stack.select"].tap()
             app.buttons["card.monorail-pike"].tap()
@@ -354,13 +396,14 @@ final class CustomerFlowTests: XCTestCase {
         reach(claim, in: app)
         claim.tap()
         app.alerts.buttons["Claim reward"].tap()
+        let celebration = app.buttons["celebration.continue"]
+        XCTAssertTrue(celebration.waitForExistence(timeout: 10))
+        celebration.tap()
         XCTAssertTrue(app.staticTexts["coupon.title"].waitForExistence(timeout: 3))
         app.buttons["Done"].tap()
         expectProgress("1 of 6 stamps", in: app)
-        app.tabBars.buttons["Redeemed"].tap()
-        app.buttons["redeemed.memories"].tap()
+        openMemories(in: app)
         app.buttons["memory.cloud-city.stack"].tap()
-        expectProgress("6 of 6 stamps", in: app)
         XCTAssertEqual(app.staticTexts["coupon.title"].label, "Brewed coffee")
         XCTAssertFalse(app.staticTexts["memories.summary"].exists)
     }
@@ -419,6 +462,9 @@ final class CustomerFlowTests: XCTestCase {
         expectProgress("6 of 6 stamps", in: app)
         app.buttons["detail.claim"].tap()
         app.alerts.buttons["Claim reward"].tap()
+        let celebration = app.buttons["celebration.continue"]
+        XCTAssertTrue(celebration.waitForExistence(timeout: 10))
+        celebration.tap()
         XCTAssertTrue(app.staticTexts["coupon.title"].waitForExistence(timeout: uiTimeout))
         XCTAssertEqual(app.staticTexts["coupon.title"].label, "Brewed coffee")
         capture("Cloud City - claimed coupon", app: app)
@@ -426,13 +472,13 @@ final class CustomerFlowTests: XCTestCase {
         expectProgress("0 of 6 stamps", in: app)
         XCTAssertFalse(app.buttons["detail.claim"].exists)
         XCTAssertTrue(app.buttons["detail.simulateVisit"].exists)
-        app.tabBars.buttons["Redeemed"].tap()
+        app.tabBars.buttons["Rewards"].tap()
         XCTAssertEqual(app.buttons.matching(NSPredicate(
             format: "identifier BEGINSWITH 'coupon.cloud-city.'"
         )).count, 1)
         app.buttons["coupon.cloud-city.stack"].tap()
         XCTAssertEqual(app.staticTexts["history.position"].value as? String, "1 of 2")
-        expectProgress("6 of 6 stamps", in: app)
+        XCTAssertEqual(app.staticTexts["coupon.title"].label, "Brewed coffee")
     }
 
     func testStampOnFullCardWaitsInQueueUntilClaim() {
@@ -446,12 +492,15 @@ final class CustomerFlowTests: XCTestCase {
         XCTAssertFalse(app.staticTexts["coupon.title"].exists)
         app.buttons["detail.claim"].tap()
         app.alerts.buttons["Claim reward"].tap()
+        let celebration = app.buttons["celebration.continue"]
+        XCTAssertTrue(celebration.waitForExistence(timeout: 10))
+        celebration.tap()
         XCTAssertTrue(app.staticTexts["coupon.title"].waitForExistence(timeout: 5))
         XCTAssertEqual(app.staticTexts["coupon.title"].label, "Brewed coffee")
         app.buttons["Done"].tap()
         expectProgress("1 of 6 stamps", in: app)
         XCTAssertFalse(app.buttons["detail.claim"].exists)
-        app.tabBars.buttons["Redeemed"].tap()
+        app.tabBars.buttons["Rewards"].tap()
         XCTAssertEqual(app.buttons.matching(NSPredicate(
             format: "identifier BEGINSWITH 'coupon.cloud-city.'"
         )).count, 1)
@@ -468,7 +517,7 @@ final class CustomerFlowTests: XCTestCase {
         XCTAssertTrue(app.buttons["detail.claim"].exists)
         XCTAssertFalse(app.buttons["detail.simulateVisit"].exists)
         capture("Monorail - full punch card", app: app)
-        app.tabBars.buttons["Redeemed"].tap()
+        app.tabBars.buttons["Rewards"].tap()
         XCTAssertEqual(app.buttons.matching(NSPredicate(
             format: "identifier BEGINSWITH 'coupon.monorail-pike.'"
         )).count, 1)
@@ -476,14 +525,14 @@ final class CustomerFlowTests: XCTestCase {
 
     func testRedeemedSamplesCanBeUsedOnceWithoutChangingStamps() {
         let app = launch()
-        app.tabBars.buttons["Redeemed"].tap()
+        app.tabBars.buttons["Rewards"].tap()
         for id in places {
             XCTAssertEqual(app.buttons.matching(NSPredicate(
                 format: "identifier BEGINSWITH %@", "coupon.\(id)."
             )).count, 1)
         }
         capture("Redeemed - sample tickets", app: app)
-        XCTAssertEqual(app.buttons["coupon.cloud-city.stack"].value as? String, "Available, 6 of 6 punches")
+        XCTAssertEqual(app.buttons["coupon.cloud-city.stack"].value as? String, "Ready to use")
         app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'coupon.cloud-city.'")).firstMatch.tap()
         XCTAssertEqual(app.staticTexts["coupon.title"].label, "Brewed coffee")
         XCTAssertFalse(app.staticTexts["history.position"].exists)
@@ -492,32 +541,68 @@ final class CustomerFlowTests: XCTestCase {
         XCTAssertFalse(app.staticTexts["Demo coupon. Not valid in store."].exists)
         app.buttons["coupon.use"].tap()
         app.alerts.buttons["Cancel"].tap()
-        XCTAssertEqual(app.staticTexts["coupon.status"].label, "AVAILABLE")
+        expectTicket(used: false, in: app)
         app.buttons["coupon.use"].tap()
-        app.alerts.buttons["Mark as used"].tap()
-        let used = XCTNSPredicateExpectation(
-            predicate: NSPredicate(format: "label == 'USED'"), object: app.staticTexts["coupon.status"]
-        )
-        XCTAssertEqual(XCTWaiter.wait(for: [used], timeout: uiTimeout), .completed)
+        app.alerts.buttons["Pretend to scan"].tap()
+        expectTicket(used: true, in: app)
         XCTAssertFalse(app.buttons["coupon.use"].exists)
         capture("Used - fully punched ticket", app: app)
         app.navigationBars.buttons["Back"].tap()
-        app.segmentedControls["redeemed.collection"].buttons["Used"].tap()
+        openUsedRewards(in: app)
         XCTAssertTrue(app.buttons["coupon.cloud-city.stack"].exists)
         capture("Used - ticket stack overview", app: app)
-        let memories = app.buttons["redeemed.memories"]
-        reach(memories, in: app)
-        memories.tap()
+        app.navigationBars.buttons.firstMatch.tap()
+        openMemories(in: app)
         let usedMemory = app.buttons["memory.cloud-city.stack"]
         reach(usedMemory, in: app)
         usedMemory.tap()
-        XCTAssertEqual(app.staticTexts["coupon.status"].label, "USED")
+        expectTicket(used: true, in: app)
         XCTAssertFalse(app.buttons["coupon.use"].exists)
         app.navigationBars.buttons["Memories"].tap()
         app.buttons["Done"].tap()
         app.tabBars.buttons["Home"].tap()
         openCard("cloud-city", in: app)
         expectProgress("6 of 6 stamps", in: app)
+    }
+
+    func testUsingARewardShowsStaffAGreenScreenThatCanBeReopened() {
+        let app = launch()
+        app.tabBars.buttons["Rewards"].tap()
+        capture("Use 1 - Rewards", app: app)
+        app.buttons["coupon.monorail-pike.stack"].tap()
+        expectTicket(used: false, in: app)
+        capture("Use 2 - Ticket", app: app)
+        app.buttons["coupon.use"].tap()
+        app.alerts.buttons["Pretend to scan"].tap()
+        XCTAssertTrue(app.staticTexts["coupon.clock"].waitForExistence(timeout: uiTimeout))
+        capture("Use 3 - Green screen", app: app)
+        app.buttons["coupon.done"].tap()
+        let reopen = app.buttons["reward.justUsed"]
+        XCTAssertTrue(reopen.waitForExistence(timeout: uiTimeout))
+        capture("Use 4 - Closed by accident", app: app)
+        reopen.tap()
+        XCTAssertTrue(app.staticTexts["coupon.clock"].waitForExistence(timeout: uiTimeout))
+        app.buttons["coupon.done"].tap()
+        XCTAssertTrue(app.staticTexts["coupon.clock"].waitForNonExistence(timeout: uiTimeout))
+        XCTAssertFalse(app.buttons["coupon.monorail-pike.stack"].exists, "The used drink is gone from Rewards")
+    }
+
+    func testAScanThatDoesNotCountKeepsTheRewardAndSaysWhy() {
+        for (outcome, words) in [("wrong", "This one is for"), ("offline", "We couldn't check that"), ("already", "This was already used")] {
+            let app = launch(extra: ["-use-outcome", outcome])
+            app.tabBars.buttons["Rewards"].tap()
+            app.buttons["coupon.monorail-pike.stack"].tap()
+            app.buttons["coupon.use"].tap()
+            app.alerts.buttons["Pretend to scan"].tap()
+            let problem = app.staticTexts["coupon.problem"]
+            XCTAssertTrue(problem.waitForExistence(timeout: uiTimeout))
+            XCTAssertTrue(problem.label.hasPrefix(words), problem.label)
+            capture("Problem - \(outcome)", app: app)
+            XCTAssertEqual(app.buttons["coupon.retry"].exists, outcome == "offline")
+            app.buttons["coupon.dismissProblem"].tap()
+            if outcome == "offline" { expectTicket(used: false, in: app) }
+            app.terminate()
+        }
     }
 
     func testSearchUsesBusinessNameAndExactClientIDNotLocation() {
@@ -532,7 +617,7 @@ final class CustomerFlowTests: XCTestCase {
         app.buttons["Clear search"].tap()
         search.tap()
         search.typeText("Kirkland")
-        XCTAssertTrue(app.staticTexts["No matching business"].exists)
+        XCTAssertTrue(app.staticTexts["No matching business"].waitForExistence(timeout: uiTimeout))
         XCTAssertFalse(app.staticTexts["Check the name or client ID."].exists)
         app.buttons["Clear search"].tap()
         search.tap()
@@ -588,6 +673,7 @@ final class CustomerFlowTests: XCTestCase {
             ] : []
             let app = launch(extra: extra)
             app.tabBars.buttons["You"].tap()
+            reach(app.buttons["settings.appearance"], in: app)
             app.buttons["settings.appearance"].tap()
             app.buttons[mode].tap()
             app.tabBars.buttons["Search"].tap()
@@ -613,6 +699,7 @@ final class CustomerFlowTests: XCTestCase {
             "-reduce-motion"
         ])
         XCTAssertFalse(app.segmentedControls["home.layout"].exists)
+        showCards(in: app)
         XCTAssertFalse(app.buttons["home.stack.expand"].exists)
         let card = app.buttons["card.monorail-pike"]
         XCTAssertTrue(card.exists)
@@ -666,6 +753,7 @@ final class CustomerFlowTests: XCTestCase {
         let app = launch()
         for mode in ["Light", "Dark"] {
             app.tabBars.buttons["You"].tap()
+            reach(app.buttons["settings.appearance"], in: app)
             app.buttons["settings.appearance"].tap()
             app.buttons[mode].tap()
             let disclosure = app.staticTexts["settings.demoDisclosure"]
@@ -685,14 +773,17 @@ final class CustomerFlowTests: XCTestCase {
             try app.performAccessibilityAudit(for: [.textClipped])
             claim.tap()
             app.alerts.buttons["Claim reward"].tap()
+            let celebration = app.buttons["celebration.continue"]
+            XCTAssertTrue(celebration.waitForExistence(timeout: 10))
+            celebration.tap()
             XCTAssertTrue(app.staticTexts["coupon.title"].waitForExistence(timeout: 3))
             XCTAssertFalse(app.buttons["coupon.wallet"].exists)
             capture("Streamlined reward ticket - \(mode)", app: app)
             try app.performAccessibilityAudit(for: [.textClipped])
             app.buttons["Done"].tap()
             expectProgress("0 of 6 stamps", in: app)
-            XCTAssertEqual(app.staticTexts["detail.availableRewards"].label,
-                           "\(mode == "Light" ? 2 : 3) available rewards in Redeemed")
+            XCTAssertTrue(app.buttons["detail.availableRewards"].label
+                .hasPrefix("\(mode == "Light" ? 2 : 3) rewards ready"))
             for _ in 0..<6 { app.buttons["detail.simulateVisit"].tap() }
             app.navigationBars.buttons["Back"].tap()
         }
@@ -701,7 +792,40 @@ final class CustomerFlowTests: XCTestCase {
         app.launch()
         openCard("cloud-city", in: app)
         expectProgress("6 of 6 stamps", in: app)
-        XCTAssertEqual(app.staticTexts["detail.availableRewards"].label, "3 available rewards in Redeemed")
+        XCTAssertTrue(app.buttons["detail.availableRewards"].label.hasPrefix("3 earlier rewards ready"))
+    }
+
+    func testARewardOnACafePageOpensItsTicket() {
+        let app = launch()
+        openCard("cloud-city", in: app)
+        let reward = app.buttons["detail.availableRewards"]
+        reach(reward, in: app)
+        capture("Cafe page - earlier reward and claim", app: app)
+        reward.tap()
+        XCTAssertTrue(app.staticTexts["coupon.title"].waitForExistence(timeout: uiTimeout))
+        app.buttons["Done"].tap()
+        XCTAssertTrue(reward.waitForExistence(timeout: uiTimeout), "Looking at the ticket doesn't use it up")
+        XCTAssertTrue(reward.label.hasPrefix("1 earlier reward ready"))
+        // Claiming the full card adds a second one, and there is nothing left to claim.
+        reach(app.buttons["detail.claim"], in: app)
+        app.buttons["detail.claim"].tap()
+        app.alerts.buttons["Claim reward"].tap()
+        let celebration = app.buttons["celebration.continue"]
+        XCTAssertTrue(celebration.waitForExistence(timeout: uiTimeout))
+        celebration.tap()
+        XCTAssertTrue(app.staticTexts["coupon.title"].waitForExistence(timeout: uiTimeout))
+        app.buttons["Done"].tap()
+        XCTAssertTrue(reward.waitForExistence(timeout: uiTimeout))
+        XCTAssertTrue(reward.label.hasPrefix("2 rewards ready"))
+        XCTAssertFalse(app.buttons["detail.claim"].exists)
+    }
+
+    func testWithNoCafesToFindThereIsNoSearchAndHomeLeadsToAStamp() {
+        let app = launch(extra: ["-no-cafes"])
+        XCTAssertTrue(app.tabBars.buttons["Home"].waitForExistence(timeout: uiTimeout))
+        XCTAssertFalse(app.tabBars.buttons["Search"].exists)
+        XCTAssertEqual(app.tabBars.buttons.count, 4)
+        capture("Tabs without Search", app: app)
     }
 
     func testFreshInstallChoosesCustomerAndRemembersCompletion() {
@@ -755,7 +879,7 @@ final class CustomerFlowTests: XCTestCase {
         switchSide.tap()
         let customer = app.buttons["setup.customer"]
         XCTAssertTrue(customer.waitForExistence(timeout: uiTimeout))
-        for _ in 0..<6 where !customer.isHittable { app.swipeDown() }
+        for _ in 0..<6 where !customer.isHittable { app.swipeUp() }
         XCTAssertTrue(customer.isHittable)
         customer.tap()
         XCTAssertTrue(app.buttons["home.collection"].waitForExistence(timeout: uiTimeout))
@@ -765,6 +889,7 @@ final class CustomerFlowTests: XCTestCase {
         let app = launch()
         for mode in ["Light", "Dark"] {
             app.tabBars.buttons["You"].tap()
+            reach(app.buttons["settings.appearance"], in: app)
             app.buttons["settings.appearance"].tap()
             app.buttons[mode].tap()
             let setup = app.buttons["settings.setup"]
@@ -790,40 +915,52 @@ final class CustomerFlowTests: XCTestCase {
         }
     }
 
-    func testAppearanceAndAccentPersistWithoutProfileScaffolding() {
+    func testAppearancePersistsWithoutProfileScaffolding() {
         let app = launch()
         app.tabBars.buttons["You"].tap()
         XCTAssertFalse(app.staticTexts["Local profile"].exists)
-        XCTAssertFalse(app.staticTexts["No sign-in"].exists)
+        reach(app.buttons["settings.appearance"], in: app)
         app.buttons["settings.appearance"].tap()
         app.buttons["Dark"].tap()
-        app.buttons["settings.accent.Purple"].tap()
         app.terminate()
         app.launchArguments = ["-ui-testing", "-skip-welcome"]
         app.launch()
         app.tabBars.buttons["You"].tap()
+        reach(app.buttons["settings.appearance"], in: app)
         XCTAssertTrue(app.buttons["settings.appearance"].label.contains("Dark"))
-        XCTAssertTrue(app.buttons["settings.accent.Purple"].isSelected)
-        app.tabBars.buttons["Home"].tap()
-        capture("Home - dark purple", app: app)
+    }
+
+    func testYouShowsStampsByPlaceAndLinksToHistory() {
+        let app = launch()
+        app.tabBars.buttons["You"].tap()
+        XCTAssertTrue(app.staticTexts["profile.summary"].label.contains("3 places"))
+        XCTAssertTrue(app.buttons["account.button"].exists)
+        capture("You - stamps by place", app: app)
+        app.buttons["profile.place.monorail-pike"].tap()
+        expectProgress("5 of 8 stamps", in: app)
+        app.navigationBars.buttons["You"].tap()
+        reach(app.buttons["profile.pastCards"], in: app)
+        app.buttons["profile.pastCards"].tap()
+        XCTAssertTrue(app.navigationBars["Past cards"].waitForExistence(timeout: uiTimeout))
+        app.buttons["Done"].tap()
+        reach(app.buttons["profile.usedRewards"], in: app)
+        app.buttons["profile.usedRewards"].tap()
+        XCTAssertTrue(app.navigationBars["Used rewards"].waitForExistence(timeout: uiTimeout))
+        app.navigationBars.buttons["You"].tap()
+        reach(app.buttons["profile.how"], in: app)
+        app.buttons["profile.how"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["home.howItWorks"].waitForExistence(timeout: uiTimeout))
     }
 
     func testYouKeepsOnlyPreferencesAndSetup() {
         let app = launch()
         app.tabBars.buttons["You"].tap()
-        XCTAssertTrue(app.buttons["settings.appearance"].exists)
-        XCTAssertTrue(app.switches["Reward reminders"].exists)
-        XCTAssertTrue(app.switches["News & offers"].exists)
-        XCTAssertTrue(app.staticTexts["Notifications aren't connected yet."].exists)
-        XCTAssertFalse(app.staticTexts["Saved on this device. Notifications aren't connected yet."].exists)
-        XCTAssertFalse(app.buttons["Data & privacy"].exists)
-        XCTAssertFalse(app.buttons["For businesses"].exists)
+        XCTAssertFalse(app.switches["Reward vibrations"].exists)
+        XCTAssertFalse(app.buttons["settings.accent.Purple"].exists)
         XCTAssertFalse(app.buttons["profile.delete"].exists)
-        XCTAssertFalse(app.buttons["profile.reset"].exists)
-        XCTAssertFalse(app.staticTexts["Prototype"].exists)
         let setup = app.buttons["settings.setup"]
         reach(setup, in: app)
-        capture("You - appearance, notifications and setup", app: app)
+        capture("You - settings and setup", app: app)
         setup.tap()
         XCTAssertTrue(app.buttons["setup.customer"].waitForExistence(timeout: uiTimeout))
         app.buttons["setup.business"].tap()
@@ -840,6 +977,7 @@ final class CustomerFlowTests: XCTestCase {
         app.buttons["Card options"].tap()
         app.buttons["Move to Memories"].tap()
         app.buttons["Move to Memories"].tap()
+        showHomeTop(in: app)
         app.buttons["home.collection"].tap()
         app.buttons["home.memories"].tap()
         XCTAssertEqual(app.buttons["memory.monorail-pike.stack"].value as? String, "Saved, 5 of 8 punches")
@@ -852,37 +990,38 @@ final class CustomerFlowTests: XCTestCase {
         app.navigationBars.buttons["Memories"].tap()
         XCTAssertTrue(app.buttons["memory.monorail-pike.stack"].exists)
         app.buttons["Done"].tap()
+        showCards(in: app)
         XCTAssertTrue(app.buttons["card.monorail-pike"].exists)
     }
 
     func testRepeatedRewardCardsStayInOneSearchableStackAndUseIndependently() {
         let app = launch(extra: ["-many-rewards"])
-        app.tabBars.buttons["Redeemed"].tap()
+        app.tabBars.buttons["Rewards"].tap()
         XCTAssertEqual(app.buttons.matching(NSPredicate(
             format: "identifier BEGINSWITH 'coupon.cloud-city.'"
         )).count, 1)
         search("Cloud", field: "coupon.query", in: app)
         XCTAssertFalse(app.buttons["coupon.monorail-pike.stack"].exists)
         app.buttons["coupon.cloud-city.stack"].tap()
-        expectProgress("6 of 6 stamps", in: app)
+        XCTAssertEqual(app.staticTexts["coupon.title"].label, "Brewed coffee")
         XCTAssertEqual(app.staticTexts["history.position"].value as? String, "1 of 13")
         app.buttons["history.next"].tap()
         XCTAssertEqual(app.staticTexts["history.position"].value as? String, "2 of 13")
         app.buttons["coupon.use"].tap()
-        app.alerts.buttons["Mark as used"].tap()
+        app.alerts.buttons["Pretend to scan"].tap()
         XCTAssertTrue(app.buttons["coupon.use"].waitForNonExistence(timeout: 3))
-        expectProgress("6 of 6 stamps", in: app)
+        XCTAssertEqual(app.staticTexts["coupon.title"].label, "Brewed coffee")
         app.buttons["history.next"].tap()
-        XCTAssertEqual(app.staticTexts["coupon.status"].label, "AVAILABLE")
-        expectProgress("6 of 6 stamps", in: app)
+        expectTicket(used: false, in: app)
+        XCTAssertEqual(app.staticTexts["coupon.title"].label, "Brewed coffee")
         capture("Redeemed - repeated cards, one at a time", app: app)
         app.navigationBars.buttons["Back"].tap()
-        app.segmentedControls["redeemed.collection"].buttons["Used"].tap()
+        openUsedRewards(in: app)
         app.buttons["coupon.cloud-city.stack"].tap()
-        XCTAssertEqual(app.staticTexts["coupon.status"].label, "USED")
-        expectProgress("6 of 6 stamps", in: app)
-        app.navigationBars.buttons["Back"].tap()
-        app.buttons["redeemed.memories"].tap()
+        expectTicket(used: true, in: app)
+        XCTAssertEqual(app.staticTexts["coupon.title"].label, "Brewed coffee")
+        app.navigationBars.buttons["Used rewards"].tap()
+        openMemories(in: app)
         search("Cloud", field: "memory.query", in: app)
         app.buttons["memory.cloud-city.stack"].tap()
         XCTAssertEqual(app.staticTexts["history.position"].value as? String, "1 of 13")
@@ -892,14 +1031,14 @@ final class CustomerFlowTests: XCTestCase {
     func testReplayingSetupPreservesCardsCouponsAndPreferences() {
         let app = launch()
         toggleFavorite("monorail-pike", in: app)
-        app.buttons["home.collection"].tap()
-        app.buttons["Favorites"].tap()
+        chooseCollection("Favorites", in: app)
         openCard("monorail-pike", in: app)
         app.buttons["detail.simulateVisit"].tap()
         app.tabBars.buttons["You"].tap()
-        let reminders = app.switches["Reward reminders"]
-        reminders.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
-        XCTAssertEqual(reminders.value as? String, "1")
+        let vibrations = app.switches["profile.haptics"]
+        reach(vibrations, in: app)
+        vibrations.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        XCTAssertEqual(vibrations.value as? String, "0")
         let setup = app.buttons["settings.setup"]
         reach(setup, in: app)
         setup.tap()
@@ -909,12 +1048,14 @@ final class CustomerFlowTests: XCTestCase {
         XCTAssertEqual(app.buttons["home.collection"].label, "Your places")
         XCTAssertFalse(app.buttons["detail.simulateVisit"].exists)
         app.tabBars.buttons["You"].tap()
-        XCTAssertEqual(app.switches["Reward reminders"].value as? String, "1")
-        app.tabBars.buttons["Redeemed"].tap()
+        reach(app.switches["profile.haptics"], in: app)
+        XCTAssertEqual(app.switches["profile.haptics"].value as? String, "0")
+        app.tabBars.buttons["Rewards"].tap()
         XCTAssertEqual(app.buttons.matching(NSPredicate(
             format: "identifier BEGINSWITH 'coupon.'"
         )).count, 3)
         app.tabBars.buttons["Home"].tap()
+        showCards(in: app)
         XCTAssertTrue((app.buttons["card.monorail-pike"].value as? String)?.contains("Favorite") == true)
         openCard("monorail-pike", in: app)
         expectProgress("6 of 8 stamps", in: app)
@@ -925,11 +1066,11 @@ final class CustomerFlowTests: XCTestCase {
             "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL",
             "-reduce-motion", "-many-rewards"
         ])
-        app.tabBars.buttons["Redeemed"].tap()
+        app.tabBars.buttons["Rewards"].tap()
         search("Cloud", field: "coupon.query", in: app)
         let stack = app.buttons["coupon.cloud-city.stack"]
         reach(stack, in: app)
-        XCTAssertTrue(stack.label.contains("13 cards"))
+        XCTAssertTrue(stack.label.contains("13 tickets"))
         capture("Reward stack cover - largest text", app: app)
         try audit(app)
         stack.tap()
@@ -942,10 +1083,55 @@ final class CustomerFlowTests: XCTestCase {
         try audit(app)
     }
 
+    func testRewardsAndTicketAreReadableInLightAndDark() throws {
+        for mode in ["Light", "Dark"] {
+            let app = launch()
+            app.tabBars.buttons["You"].tap()
+            app.buttons["settings.appearance"].tap()
+            app.buttons[mode].tap()
+            app.tabBars.buttons["Rewards"].tap()
+            XCTAssertTrue(app.buttons["coupon.cloud-city.stack"].waitForExistence(timeout: uiTimeout))
+            try audit(app)
+            app.buttons["coupon.cloud-city.stack"].tap()
+            expectTicket(used: false, in: app)
+            capture("Ticket - \(mode)", app: app)
+            try audit(app)
+            app.buttons["coupon.use"].tap()
+            app.alerts.buttons["Pretend to scan"].tap()
+            expectTicket(used: true, in: app)
+            capture("Used ticket - \(mode)", app: app)
+            try audit(app)
+            app.navigationBars.buttons["Back"].tap()
+            openUsedRewards(in: app)
+            capture("Used rewards - \(mode)", app: app)
+            try audit(app)
+        }
+    }
+
+    func testAllCardsAreReadableInLightAndDark() throws {
+        for mode in ["Light", "Dark"] {
+            let app = launch()
+            app.tabBars.buttons["You"].tap()
+            app.buttons["settings.appearance"].tap()
+            app.buttons[mode].tap()
+            app.tabBars.buttons["Home"].tap()
+            showCards(in: app)
+            reach(app.buttons["card.five-stones-kirkland"], in: app)
+            capture("All cards - \(mode)", app: app)
+            try audit(app)
+            app.buttons["home.stack.select"].tap()
+            app.buttons["card.cloud-city"].tap()
+            XCTAssertEqual(app.staticTexts["home.stack.selectedCount"].label, "1 selected")
+            capture("All cards, selecting - \(mode)", app: app)
+            try audit(app)
+        }
+    }
+
     func testCardsAndCouponsContrastAndTextClippingInLightAndDark() throws {
         for mode in ["Light", "Dark"] {
             let app = launch()
             app.tabBars.buttons["You"].tap()
+            reach(app.buttons["settings.appearance"], in: app)
             app.buttons["settings.appearance"].tap()
             app.buttons[mode].tap()
             settle(1.5)
@@ -963,7 +1149,7 @@ final class CustomerFlowTests: XCTestCase {
                 app.navigationBars.buttons["Back"].tap()
                 XCTAssertTrue(app.descendants(matching: .any)["detail.cover"].waitForNonExistence(timeout: uiTimeout))
             }
-            app.tabBars.buttons["Redeemed"].tap()
+            app.tabBars.buttons["Rewards"].tap()
             try audit(app)
             for id in places {
                 let coupon = app.buttons.matching(NSPredicate(
@@ -986,6 +1172,7 @@ final class CustomerFlowTests: XCTestCase {
             "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"
         ])
         let card = app.buttons["card.cloud-city"]
+        showCards(in: app)
         reach(card, in: app)
         card.tap()
         let claim = app.buttons["detail.claim"]
@@ -993,12 +1180,15 @@ final class CustomerFlowTests: XCTestCase {
         capture("Cloud City - largest text", app: app)
         claim.tap()
         app.alerts.buttons["Claim reward"].tap()
+        let celebration = app.buttons["celebration.continue"]
+        XCTAssertTrue(celebration.waitForExistence(timeout: 10))
+        celebration.tap()
         XCTAssertTrue(app.staticTexts["coupon.title"].waitForExistence(timeout: uiTimeout))
         let use = app.buttons["coupon.use"]
         reach(use, in: app)
         capture("Coupon - largest text", app: app)
         use.tap()
-        XCTAssertTrue(app.alerts.buttons["Mark as used"].waitForExistence(timeout: uiTimeout))
+        XCTAssertTrue(app.alerts.buttons["Pretend to scan"].waitForExistence(timeout: uiTimeout))
         app.alerts.buttons["Cancel"].tap()
         app.buttons["Done"].tap()
         expectProgress("0 of 6 stamps", in: app)
@@ -1013,8 +1203,12 @@ final class CustomerFlowTests: XCTestCase {
         openCard("monorail-pike", in: app)
         for _ in 0..<3 { app.buttons["detail.simulateVisit"].tap() }
         expectProgress("8 of 8 stamps", in: app)
+        reach(app.buttons["detail.claim"], in: app)
         app.buttons["detail.claim"].tap()
         app.alerts.buttons["Claim reward"].tap()
+        let celebration = app.buttons["celebration.continue"]
+        XCTAssertTrue(celebration.waitForExistence(timeout: 10))
+        celebration.tap()
         XCTAssertTrue(app.staticTexts["coupon.title"].waitForExistence(timeout: uiTimeout))
         XCTAssertEqual(app.staticTexts["coupon.title"].label, "Espresso")
     }
@@ -1022,8 +1216,7 @@ final class CustomerFlowTests: XCTestCase {
     func testFavoritesIncludeUnfinishedCardsAndPersistAcrossRelaunch() {
         let app = launch()
         toggleFavorite("monorail-pike", in: app)
-        app.buttons["home.collection"].tap()
-        app.buttons["Favorites"].tap()
+        chooseCollection("Favorites", in: app)
         XCTAssertTrue(app.buttons["card.monorail-pike"].exists)
         XCTAssertFalse(app.buttons["card.cloud-city"].exists)
         openCard("monorail-pike", in: app)
@@ -1031,9 +1224,9 @@ final class CustomerFlowTests: XCTestCase {
         app.terminate()
         app.launchArguments = ["-ui-testing", "-skip-welcome"]
         app.launch()
+        showCards(in: app)
         XCTAssertTrue((app.buttons["card.monorail-pike"].value as? String)?.contains("Favorite") == true)
-        app.buttons["home.collection"].tap()
-        app.buttons["Favorites"].tap()
+        chooseCollection("Favorites", in: app)
         toggleFavorite("monorail-pike", in: app)
         XCTAssertTrue(app.staticTexts["No favorites"].exists)
         XCTAssertFalse(app.staticTexts["Save a place with its star. Unfinished cards can be favorites too."].exists)
@@ -1053,14 +1246,9 @@ final class CustomerFlowTests: XCTestCase {
         app.buttons["group.save"].tap()
         XCTAssertTrue(app.buttons["group.edit.Weekends"].waitForExistence(timeout: uiTimeout))
         app.buttons["Done"].tap()
-        app.buttons["home.collection"].tap()
-        app.buttons["All groups"].tap()
+        chooseCollection("All groups", in: app)
         let stack = app.descendants(matching: .any)["home.group.Weekends"].firstMatch
         reach(stack, in: app)
-        let expand = app.buttons.matching(NSPredicate(
-            format: "identifier BEGINSWITH 'group.stack.' AND identifier ENDSWITH '.expand'"
-        )).firstMatch
-        expand.tap()
         let groupedCard = app.buttons.matching(NSPredicate(
             format: "identifier BEGINSWITH 'group.card.' AND identifier ENDSWITH '.cloud-city'"
         )).firstMatch
@@ -1092,12 +1280,13 @@ final class CustomerFlowTests: XCTestCase {
         XCTAssertFalse(app.buttons["group.edit.Saturday"].exists)
         app.buttons["Done"].tap()
         XCTAssertEqual(app.buttons["home.collection"].label, "Your places")
+        showCards(in: app)
         XCTAssertTrue(app.buttons["card.monorail-pike"].exists)
         XCTAssertTrue(app.buttons["card.five-stones-kirkland"].exists)
         XCTAssertTrue((app.buttons["card.monorail-pike"].value as? String)?.contains("Favorite") == true)
         openCard("monorail-pike", in: app)
         expectProgress("5 of 8 stamps", in: app)
-        app.tabBars.buttons["Redeemed"].tap()
+        app.tabBars.buttons["Rewards"].tap()
         XCTAssertEqual(app.buttons.matching(NSPredicate(
             format: "identifier BEGINSWITH 'coupon.'"
         )).count, 3)
@@ -1119,11 +1308,13 @@ final class CustomerFlowTests: XCTestCase {
         app.alerts.buttons["group.confirmDelete"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["No groups"].waitForExistence(timeout: uiTimeout))
         app.buttons["Done"].tap()
+        showCards(in: app)
         XCTAssertTrue(app.buttons["card.monorail-pike"].exists)
     }
 
     func testGroupSearchPreservesHiddenSelectionCancellationAndRelaunch() {
         let app = launch(extra: ["-many-groups"])
+        showCards(in: app)
         app.buttons["home.stack.select"].tap()
         app.buttons["card.monorail-pike"].tap()
         reach(app.buttons["home.stack.groups"], in: app)
@@ -1168,22 +1359,16 @@ final class CustomerFlowTests: XCTestCase {
         app.terminate()
         app.launchArguments = ["-ui-testing", "-skip-welcome"]
         app.launch()
-        app.buttons["home.collection"].tap()
-        app.buttons["All groups"].tap()
+        chooseCollection("All groups", in: app)
         search("064", field: "home.query", in: app)
         XCTAssertTrue(app.staticTexts["home.group.Collection 064"].exists)
         XCTAssertFalse(app.staticTexts["home.group.Collection 001"].exists)
-        let expand = app.buttons.matching(NSPredicate(
-            format: "identifier BEGINSWITH 'group.stack.' AND identifier ENDSWITH '.expand'"
-        )).firstMatch
-        reach(expand, in: app)
-        expand.tap()
         let card = app.buttons.matching(NSPredicate(
             format: "identifier BEGINSWITH 'group.card.' AND identifier ENDSWITH '.cloud-city'"
         )).firstMatch
         reach(card, in: app)
         expectCleanCard("cloud-city", card: card, in: app)
-        XCTAssertGreaterThan(card.frame.height, 280)
+        XCTAssertGreaterThan(card.frame.height, 60) // Every card in a list is the same size
         capture("Group - shared expanded stack", app: app)
         card.tap()
         expectProgress("6 of 6 stamps", in: app)
@@ -1201,6 +1386,7 @@ final class CustomerFlowTests: XCTestCase {
 
     func testCollectionSelectionAssignsSeveralCardsWithoutPerCardMenus() {
         let app = launch()
+        showCards(in: app)
         app.buttons["home.stack.select"].tap()
         app.buttons["card.monorail-pike"].tap()
         app.buttons["card.cloud-city"].tap()
@@ -1252,8 +1438,7 @@ final class CustomerFlowTests: XCTestCase {
         }
         app.buttons["group.save"].tap()
         app.buttons["Done"].tap()
-        app.buttons["home.collection"].tap()
-        app.buttons["Coffee"].tap()
+        chooseCollection("Coffee", in: app)
         XCTAssertEqual(app.buttons["home.collection"].label, "Coffee")
         XCTAssertTrue(app.buttons["card.monorail-pike"].exists)
         XCTAssertTrue(app.buttons["card.cloud-city"].exists)
@@ -1280,26 +1465,18 @@ final class CustomerFlowTests: XCTestCase {
         XCTAssertEqual(app.buttons["home.collection"].label, "Daily")
         XCTAssertFalse(app.buttons["card.cloud-city"].exists)
         XCTAssertTrue(app.buttons["card.five-stones-kirkland"].exists)
-        app.buttons["home.stack.expand"].tap()
-        let expanded = XCTNSPredicateExpectation(
-            predicate: NSPredicate { element, _ in
-                guard let card = element as? XCUIElement else { return false }
-                return card.frame.height > 280
-            }, object: app.buttons["card.monorail-pike"]
-        )
-        XCTAssertEqual(XCTWaiter.wait(for: [expanded], timeout: 3), .completed)
-        capture("Named group - updated members and expanded stack", app: app)
+        XCTAssertEqual(app.buttons["card.monorail-pike"].frame.height, app.buttons["card.five-stones-kirkland"].frame.height, accuracy: 1)
+        capture("Named group - updated members", app: app)
         app.buttons["home.stack.select"].tap()
         app.buttons["card.monorail-pike"].tap()
-        app.buttons["home.collection"].tap()
-        app.buttons["All places"].tap()
+        chooseCollection("All places", in: app)
+        showCards(in: app)
         XCTAssertFalse(app.buttons["home.stack.groups"].exists)
         XCTAssertTrue(app.buttons["card.cloud-city"].exists)
         app.terminate()
         app.launchArguments = ["-ui-testing", "-skip-welcome"]
         app.launch()
-        app.buttons["home.collection"].tap()
-        app.buttons["Daily"].tap()
+        chooseCollection("Daily", in: app)
         XCTAssertEqual(app.buttons["home.collection"].label, "Daily")
         XCTAssertTrue(app.buttons["card.monorail-pike"].exists)
         XCTAssertTrue(app.buttons["card.five-stones-kirkland"].exists)
@@ -1308,6 +1485,7 @@ final class CustomerFlowTests: XCTestCase {
         app.buttons["group.delete"].tap()
         app.alerts.buttons["group.confirmDelete"].firstMatch.tap()
         XCTAssertEqual(app.buttons["home.collection"].label, "Your places")
+        showCards(in: app)
         XCTAssertTrue(app.buttons["card.cloud-city"].exists)
     }
 
@@ -1320,6 +1498,7 @@ final class CustomerFlowTests: XCTestCase {
         app.buttons["group.place.monorail-pike"].tap()
         app.buttons["group.save"].tap()
         app.buttons["Done"].tap()
+        showCards(in: app)
         app.buttons["home.stack.select"].tap()
         app.buttons["card.monorail-pike"].tap()
         app.buttons["card.cloud-city"].tap()
@@ -1332,8 +1511,7 @@ final class CustomerFlowTests: XCTestCase {
         group.tap()
         XCTAssertEqual(group.value as? String, "Selected")
         app.buttons["Done"].tap()
-        app.buttons["home.collection"].tap()
-        app.buttons["Coffee"].tap()
+        chooseCollection("Coffee", in: app)
         XCTAssertEqual(app.buttons["home.collection"].label, "Coffee")
         XCTAssertTrue(app.buttons["card.monorail-pike"].exists)
         XCTAssertTrue(app.buttons["card.cloud-city"].exists)
@@ -1389,25 +1567,28 @@ final class CustomerFlowTests: XCTestCase {
         XCTAssertEqual(toggle.value as? String, "Not selected")
         app.buttons["Done"].tap()
         app.navigationBars.buttons["Back"].tap()
-        app.buttons["home.collection"].tap()
-        app.buttons["All groups"].tap()
+        chooseCollection("All groups", in: app)
         XCTAssertTrue(app.staticTexts["No active places in this group"].waitForExistence(timeout: uiTimeout))
     }
 
+    /// Contrast first, and each check retries only itself: the clipping check tries other text sizes, which moves the
+    /// page, and a contrast check right after that can measure the wrong spot.
     private func audit(_ app: XCUIApplication) throws {
-        settle()
-        do {
-            try performAudit(app)
-        } catch {
-            // Appearance changes cross-fade colors, and a busy runner can time out an audit (-56).
-            // Both clear once the screen is idle; a real contrast or clipping issue fails again.
-            settle(2)
-            try performAudit(app)
+        for type in [XCUIAccessibilityAuditType.contrast, .textClipped] {
+            settle()
+            do {
+                try performAudit(app, for: type)
+            } catch {
+                // Appearance changes cross-fade colors, and a busy runner can time out an audit (-56).
+                // Both clear once the screen is idle; a real contrast or clipping issue fails again.
+                settle(2)
+                try performAudit(app, for: type)
+            }
         }
     }
 
-    private func performAudit(_ app: XCUIApplication) throws {
-        try app.performAccessibilityAudit(for: [.contrast, .textClipped]) { issue in
+    private func performAudit(_ app: XCUIApplication, for type: XCUIAccessibilityAuditType) throws {
+        try app.performAccessibilityAudit(for: type) { issue in
             guard let element = issue.element else { return false }
             if issue.auditType == .contrast {
                 let underTabBar = app.tabBars.firstMatch.exists &&
@@ -1417,7 +1598,7 @@ final class CustomerFlowTests: XCTestCase {
                 // Native floating bars and scroll-edge overlays fade underlying content.
                 if underTabBar || underScrollEdge { return true }
             }
-            let attachment = XCTAttachment(string: "\(issue.detailedDescription)\n\(element.debugDescription)")
+            let attachment = XCTAttachment(string: "\(issue.detailedDescription)\n'\(element.label)' at \(element.frame)\n\(element.debugDescription)")
             attachment.name = issue.auditType == .contrast ? "App-owned contrast issue" : "App-owned clipping issue"
             attachment.lifetime = .keepAlways
             self.add(attachment)

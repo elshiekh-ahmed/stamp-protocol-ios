@@ -79,14 +79,20 @@ final class MerchantFlowTests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["card.preview"].waitForExistence(timeout: 10))
         capture("Business - Card designer", app: app)
 
+        app.buttons["card.tab.stamp"].tap()
+        let book = app.buttons["card.punch.book"]
+        XCTAssertTrue(app.buttons["card.punch.bean"].isSelected)
+        book.tap()
+        XCTAssertTrue(book.isSelected)
+        capture("Business - Book punch", app: app)
+
+        app.buttons["card.tab.reward"].tap()
         let stepper = app.steppers["card.punches"]
-        scrollTo(stepper, in: app)
         let decrement = stepper.buttons.element(boundBy: 0)
         decrement.tap()
         decrement.tap()
 
         let publish = app.buttons["card.publish"]
-        scrollTo(publish, in: app)
         XCTAssertEqual(publish.label, "Publish version 2")
         publish.tap()
         let confirm = app.buttons.matching(
@@ -149,8 +155,29 @@ final class MerchantFlowTests: XCTestCase {
         app.buttons["signIn.cancel"].tap()
     }
 
-    func testFirstTimeSetupCreatesBusiness() {
+    func testPublishingAsksToSignInAndKeepsTheCard() {
         let app = launchBusiness()
+        app.buttons["business.setup"].tap()
+        let name = app.textFields["business.name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 10))
+        name.tap()
+        name.typeText("Elm Street Books")
+        app.buttons["business.save"].tap()
+        XCTAssertTrue(app.buttons["overview.design"].waitForExistence(timeout: 10))
+        app.buttons["overview.design"].tap()
+        app.buttons["card.kind.Florist"].tap()
+        app.buttons["card.publish"].tap()
+        XCTAssertTrue(app.staticTexts["signIn.heading"].waitForExistence(timeout: 10))
+        capture("Publish - sign in", app: app)
+        app.buttons["signIn.cancel"].tap()
+        XCTAssertTrue(app.buttons["card.look.print"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["card.look.print"].isSelected, "The card is kept")
+        XCTAssertTrue(app.buttons["card.publish"].isEnabled)
+        XCTAssertFalse(app.descendants(matching: .any)["card.feedback"].exists)
+    }
+
+    func testFirstTimeSetupCreatesBusiness() {
+        let app = launchBusiness(extra: ["-signed-in-business"])
         app.buttons["business.setup"].tap()
         let name = app.textFields["business.name"]
         XCTAssertTrue(name.waitForExistence(timeout: 10))
@@ -160,9 +187,90 @@ final class MerchantFlowTests: XCTestCase {
         XCTAssertTrue(app.tabBars.buttons["Card"].waitForExistence(timeout: 10))
         app.buttons["overview.design"].tap()
         let publish = app.buttons["card.publish"]
-        scrollTo(publish, in: app)
-        XCTAssertTrue(publish.exists)
+        XCTAssertTrue(publish.waitForExistence(timeout: 10))
         XCTAssertFalse(publish.isEnabled, "A reward is required before publishing")
+        capture("Maker - kinds", app: app)
+
+        // Picking what the business is gives a finished card, and every choice fits under it without scrolling.
+        app.buttons["card.kind.Bookshop"].tap()
+        XCTAssertTrue(publish.isEnabled)
+        XCTAssertTrue(app.buttons["card.look.cutOut"].isSelected)
+        let card = app.descendants(matching: .any)["card.preview"].firstMatch
+        for look in ["slopes", "waves", "cutOut", "bigStamp", "print", "stripes", "checks", "bigName"] {
+            app.buttons["card.look.\(look)"].tap()
+            XCTAssertTrue(app.buttons["card.look.\(look)"].isSelected)
+            capture("Maker - look \(look)", app: app)
+        }
+        app.buttons["card.look.cutOut"].tap()
+        for (tab, lowest) in [("look", "card.cover"), ("color", "card.palette.Ink"), ("stamp", "card.punch.leaf"),
+                              ("lettering", "card.typeface.monospaced")] {
+            app.buttons["card.tab.\(tab)"].tap()
+            let last = app.buttons[lowest]
+            XCTAssertTrue(last.isHittable, "\(tab) fits without scrolling")
+            XCTAssertLessThan(last.frame.maxY, app.tabBars.firstMatch.frame.minY + 1)
+            XCTAssertLessThan(card.frame.maxY, app.buttons["card.tab.look"].frame.minY + 1, "The card stays above the choices")
+            capture("Maker - tab \(tab)", app: app)
+        }
+        app.buttons["card.tab.color"].tap()
+        app.buttons["card.palette.Red"].tap()
+        for mood in ["Light", "Bright"] {
+            app.buttons[mood].tap()
+            capture("Maker - \(mood)", app: app)
+        }
+        app.buttons["On Home"].tap()
+        for look in ["bigName", "checks", "slopes"] {
+            app.buttons["card.tab.look"].tap()
+            app.buttons["card.look.\(look)"].tap()
+            capture("Maker - home \(look)", app: app)
+        }
+        app.buttons["card.addStamp"].tap()
+        app.buttons["card.tab.reward"].tap()
+        app.textFields["card.reward"].tap()
+        capture("Maker - typing", app: app)
+        app.textFields["card.reward"].typeText("\n")
+        publish.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["card.feedback"].firstMatch.waitForExistence(timeout: 10))
+        app.tabBars.buttons["Overview"].tap()
+        XCTAssertTrue(app.buttons["overview.program"].waitForExistence(timeout: 10))
+        capture("Maker - overview", app: app)
+
+        // The same card, found by a customer.
+        app.tabBars.buttons["You"].tap()
+        let setup = app.buttons["settings.setup"]
+        scrollTo(setup, in: app)
+        setup.tap()
+        app.buttons["setup.customer"].tap()
+        app.tabBars.buttons["Search"].tap()
+        let search = app.textFields["search.query"]
+        XCTAssertTrue(search.waitForExistence(timeout: 10))
+        search.tap()
+        search.typeText("norema\n")
+        let tile = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "search.live-")).firstMatch
+        XCTAssertTrue(tile.waitForExistence(timeout: 10))
+        XCTAssertTrue(tile.label.contains("Norema Cafe"))
+        capture("Customer - found", app: app)
+        tile.tap()
+        let add = app.buttons["detail.join"]
+        XCTAssertTrue(add.waitForExistence(timeout: 10))
+        capture("Customer - its page", app: app)
+        scrollTo(add, in: app)
+        add.tap()
+        XCTAssertTrue(add.waitForNonExistence(timeout: 10))
+        // The dev app has demo stamps, all the way to using the reward.
+        let stamp = app.buttons["detail.simulateVisit"]
+        XCTAssertTrue(stamp.waitForExistence(timeout: 10))
+        for _ in 0..<10 where stamp.exists {
+            scrollTo(stamp, in: app)
+            stamp.tap()
+        }
+        let claim = app.buttons["detail.claim"]
+        XCTAssertTrue(claim.waitForExistence(timeout: 10))
+        capture("Customer - full card", app: app)
+        app.tabBars.buttons["Home"].tap()
+        let added = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "card.live-")).firstMatch
+        scrollTo(added, in: app)
+        XCTAssertTrue(added.exists)
+        capture("Customer - on Home", app: app)
     }
 
     func testBugButtonOpensPrefilledReport() {
@@ -199,10 +307,13 @@ final class MerchantFlowTests: XCTestCase {
         XCTAssertEqual(app.staticTexts["detail.pendingStamps"].label, "1 stamp queued")
         app.buttons["detail.claim"].tap()
         app.alerts.buttons["Claim reward"].tap()
+        let celebration = app.buttons["celebration.continue"]
+        XCTAssertTrue(celebration.waitForExistence(timeout: 10))
+        celebration.tap()
         XCTAssertTrue(app.staticTexts["coupon.title"].waitForExistence(timeout: 10))
         app.buttons["coupon.use"].tap()
-        app.alerts.buttons["Mark as used"].tap()
-        XCTAssertEqual(app.staticTexts["coupon.status"].label, "USED")
+        app.alerts.buttons["Pretend to scan"].tap()
+        XCTAssertTrue(app.staticTexts["coupon.status"].label.hasPrefix("Used "))
         app.buttons["Done"].tap()
         XCTAssertEqual(progress.label, "1 of 6 stamps")
         app.tabBars.buttons["You"].tap()
@@ -228,10 +339,10 @@ final class MerchantFlowTests: XCTestCase {
         card.tap()
         XCTAssertEqual(progress.label, "1 of 6 stamps")
         XCTAssertFalse(app.staticTexts["detail.pendingStamps"].exists)
-        app.tabBars.buttons["Redeemed"].tap()
-        app.segmentedControls["redeemed.collection"].buttons["Used"].tap()
+        app.tabBars.buttons["Rewards"].tap()
+        app.buttons["redeemed.used"].tap()
         app.buttons["coupon.cloud-city.stack"].tap()
-        XCTAssertEqual(app.staticTexts["coupon.status"].label, "USED")
+        XCTAssertTrue(app.staticTexts["coupon.status"].label.hasPrefix("Used "))
         XCTAssertFalse(app.buttons["coupon.use"].exists)
     }
 

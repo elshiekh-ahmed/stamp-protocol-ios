@@ -15,6 +15,8 @@ struct BusinessEditor: View {
 
     let mode: Mode
     @Environment(PartnerStore.self) private var store
+    @Environment(AccountStore.self) private var accounts
+    @Environment(\.businessAPI) private var api
     @Environment(\.appAccent) private var accent
     @State private var name = ""
     @State private var location = ""
@@ -113,13 +115,13 @@ struct BusinessEditor: View {
                 }
             }
 
-            if mode == .edit, let business = store.business {
+            if mode == .edit, let clientID = store.business?.online?.id {
                 Section {
-                    Text(business.id.uuidString)
+                    Text(clientID.uuidString)
                         .font(.footnote.monospaced())
                         .textSelection(.enabled)
                     Button {
-                        UIPasteboard.general.string = business.id.uuidString
+                        UIPasteboard.general.string = clientID.uuidString
                         feedback = "Client ID copied."
                     } label: {
                         Label("Copy client ID", systemImage: "doc.on.doc")
@@ -127,7 +129,7 @@ struct BusinessEditor: View {
                 } header: {
                     Text("Client ID").foregroundStyle(.tint)
                 } footer: {
-                    Text("Customers search for a business by name or this ID. Your business isn't listed in customer search yet.")
+                    Text("Customers can find your business in Search by its name or this ID.")
                         .foregroundStyle(Color.muted)
                 }
             }
@@ -189,8 +191,20 @@ struct BusinessEditor: View {
             try store.saveBusiness(name: name, location: location, logoPNG: logoPNG)
             load()
             if mode == .edit { feedback = "Business saved." }
+            if store.business?.online != nil, store.isBehindOnline { updateCustomers() }
         } catch {
             errorMessage = error.localizedDescription
+        }
+    }
+
+    /// Customers can already find this business, so they get the new name and location too.
+    private func updateCustomers() {
+        Task {
+            do {
+                try await store.updateOnline(api: api, token: accounts.accessToken(for: .partner))
+            } catch {
+                feedback = "Saved on this phone. Open Card and press Publish to show customers."
+            }
         }
     }
 }

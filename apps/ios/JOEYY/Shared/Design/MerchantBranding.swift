@@ -20,6 +20,18 @@ struct MerchantTheme: Codable, Hashable, Sendable {
     var artwork: Artwork
     var coverURL: URL?
     var allowsMotion: Bool
+    /// The shape this business punches. Left out of cards saved before businesses could choose, which stay beans.
+    var punch: PunchShape? = nil
+    /// Set through `cardLook` and `cardMood`. Left out of cards that keep the original cut paper on a dark card.
+    var look: CardLook? = nil
+    var mood: CardMood? = nil
+
+    /// What to draw, and what the shape picker changes. A bean is saved as "no choice", so picking it again on an
+    /// older card isn't a change to publish.
+    var punchShape: PunchShape {
+        get { punch ?? .bean }
+        set { punch = newValue == .bean ? nil : newValue }
+    }
 
     func validate() throws {
         guard [lightPaper, lightInk, darkPaper, darkInk].allSatisfy({ $0 <= 0xFFFFFF }),
@@ -51,38 +63,39 @@ struct MerchantTheme: Codable, Hashable, Sendable {
     static func sample(for style: CardStyle) -> Self {
         switch style {
         case .rail:
-            Self(lightPaper: 0xF5A174, lightInk: 0x351B13, darkPaper: 0x5C2C20,
-                 darkInk: 0xFFE6D5, typeface: .monospaced, artwork: .rail, allowsMotion: true)
+            Self(lightPaper: 0xFF8A4C, lightInk: 0x2A1006, darkPaper: 0x7A2E14,
+                 darkInk: 0xFFE3D1, typeface: .rounded, artwork: .rail, allowsMotion: true)
         case .cloud:
-            Self(lightPaper: 0xDDE9F2, lightInk: 0x213849, darkPaper: 0x223844,
-                 darkInk: 0xDCE8F2, typeface: .rounded, artwork: .cloud, allowsMotion: true)
+            Self(lightPaper: 0x8CCBF7, lightInk: 0x0C2740, darkPaper: 0x1C4A6E,
+                 darkInk: 0xDDF0FF, typeface: .rounded, artwork: .cloud, allowsMotion: true)
         case .stone:
-            Self(lightPaper: 0xE8DFC8, lightInk: 0x353E2D, darkPaper: 0x31382D,
-                 darkInk: 0xF0E7D2, typeface: .serif, artwork: .stone, allowsMotion: true)
+            Self(lightPaper: 0xDDB094, lightInk: 0x2B1B08, darkPaper: 0x5A4126,
+                 darkInk: 0xFBEBD0, typeface: .rounded, artwork: .stone, allowsMotion: true)
         }
     }
 
     static func sample(for place: Place) -> Self {
+        if let published = place.theme { return published }
         var theme = sample(for: place.cardStyle)
+        if let punch = place.punch { theme.punchShape = punch }
         switch place.id {
         case "saint-bread":
-            theme.lightPaper = 0xF2CB58
-            theme.lightInk = 0x443015
-            theme.darkPaper = 0x49391D
-            theme.darkInk = 0xFFE6A5
-            theme.typeface = .standard
+            theme.lightPaper = 0xFF9FB0
+            theme.lightInk = 0x3B0F1C
+            theme.darkPaper = 0x5A1429
+            theme.darkInk = 0xFFDCE2
+            theme.punch = .bread
         case "book-larder":
-            theme.lightPaper = 0xCED9BA
-            theme.lightInk = 0x283B2B
-            theme.darkPaper = 0x293D30
-            theme.darkInk = 0xE0EACF
-            theme.typeface = .standard
+            theme.lightPaper = 0x9CD69A
+            theme.lightInk = 0x163018
+            theme.darkPaper = 0x2D5A2E
+            theme.darkInk = 0xE2F6D8
+            theme.punch = .book
         case "gloom-coffee":
-            theme.lightPaper = 0xD6C9EC
-            theme.lightInk = 0x342545
-            theme.darkPaper = 0x392A49
-            theme.darkInk = 0xEEDFFB
-            theme.typeface = .standard
+            theme.lightPaper = 0xBDA2F7
+            theme.lightInk = 0x271646
+            theme.darkPaper = 0x4A2F7A
+            theme.darkInk = 0xEFE5FF
         default:
             break
         }
@@ -223,6 +236,11 @@ actor ArtworkLoader {
         }
         try MerchantTheme.validateCoverURL(url)
         if let saved = cache.object(forKey: url as NSURL) { return saved as Data }
+        if let key = PublishedPhoto.key(from: url) {
+            let photo = try await PublishedPhoto.load(key)
+            cache.setObject(photo as NSData, forKey: url as NSURL, cost: photo.count)
+            return photo
+        }
         let (bytes, response) = try await session.bytes(for: URLRequest(
             url: url, cachePolicy: .useProtocolCachePolicy, timeoutInterval: 20
         ))

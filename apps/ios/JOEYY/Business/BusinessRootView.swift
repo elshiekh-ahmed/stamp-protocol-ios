@@ -59,7 +59,7 @@ struct BusinessWelcomeView: View {
                     PageTitle(text: "Business")
                         .accessibilityIdentifier("heading.businessWelcome")
                     BusinessCardTile(
-                        name: "Your business", location: "Seattle", reward: "Your reward",
+                        name: "Your business", location: "Seattle", reward: "Reward",
                         requiredPunches: 10, design: .starter, detail: "4 of 10 punches"
                     )
                     .accessibilityHidden(true)

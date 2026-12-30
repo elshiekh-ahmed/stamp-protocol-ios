@@ -15,7 +15,7 @@ final class TapFlowTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["tap.heading"].waitForExistence(timeout: 10))
         // Nobody is signed in during UI tests, so the Tap tab asks for the JOEYY account instead of scanning.
         XCTAssertTrue(app.buttons["tap.signIn"].isHittable)
-        XCTAssertFalse(app.buttons["Scan cafe tag"].exists)
+        XCTAssertFalse(app.buttons["Scan JOEYY stand"].exists)
         // These are the account's real cards, so nothing on the screen calls them a test.
         XCTAssertFalse(app.descendants(matching: .any)["tap.testMode"].exists)
         XCTAssertFalse(app.descendants(matching: .any)["tap.testWarning"].exists)
@@ -28,6 +28,16 @@ final class TapFlowTests: XCTestCase {
         app.tabBars.buttons["Home"].tap()
         XCTAssertTrue(collection.waitForExistence(timeout: 10))
         XCTAssertEqual(collection.label, originalCollection)
+    }
+
+    func testChoosingTapScansByItselfAndOpensTheCardWithTheNewStamp() {
+        let app = launch(extra: ["-tap-prototype", "-tap-sample"])
+        app.tabBars.buttons["Tap"].tap()
+        // No other press: the scanner opens, the stand answers and the card shows the stamp.
+        XCTAssertTrue(app.staticTexts["Sample Books"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.descendants(matching: .any)["4 of 8 stamps"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.tabBars.buttons["Home"].isSelected)
+        capture("Tap - card after an automatic scan", app: app)
     }
 
     func testPolishedTapFormSupportsBothAppearances() throws {
