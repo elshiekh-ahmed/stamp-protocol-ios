@@ -24,17 +24,24 @@ struct LiveCard: Codable, Identifiable, Equatable, Sendable {
     let target: Int
     let rewardsAvailable: Int
     let updatedAt: String
+    /// The place's punch shape. Older servers don't send one, which is a bean.
+    var punch: PunchShape? = nil
 
-    var place: Place {
-        Place(id: "live-\(cafeId)", clientID: cafeId.uuidString, name: cafeName,
-              neighborhood: "Verified visits", address: "", requiredPunches: target,
-              rewardDescription: "Cafe reward", website: "", cardStyle: .rail)
-    }
+    var place: Place { LiveCafes.place(cafeId: cafeId, name: cafeName, target: target, punch: punch) }
 }
 
 struct TapRequest: Codable, Equatable, Sendable {
     let url: String
     let requestId: UUID
+    /// Set when this scan uses a reward on that card, instead of adding a stamp.
+    var cardId: UUID?
+}
+
+struct RedeemResponse: Decodable, Sendable {
+    let card: LiveCard
+    /// ISO 8601, by the server's clock.
+    let redeemedAt: String
+    let duplicate: Bool
 }
 
 struct TapResponse: Decodable, Sendable {
@@ -68,11 +75,14 @@ struct TapSession: Codable, Equatable, Sendable {
 enum TapError: LocalizedError {
     case message(String)
     case unauthorized
+    /// The server understood and said no; asking again won't change that.
+    case rejected(String, code: String?, usedAt: String?)
 
     var errorDescription: String? {
         switch self {
         case .message(let text): text
         case .unauthorized: "Your session expired. Sign in again to continue."
+        case .rejected(let text, _, _): text
         }
     }
 }
@@ -82,6 +92,7 @@ protocol TapAPI {
     func startPrototypeSession(token: String?) async throws -> TapSession
     func cards(token: String) async throws -> [LiveCard]
     func tap(_ request: TapRequest, token: String) async throws -> TapResponse
+    func redeem(_ request: TapRequest, token: String) async throws -> RedeemResponse
     func pass(cardID: UUID, token: String) async throws -> Data
     func logout(token: String) async throws
 }
@@ -121,6 +132,11 @@ final class HTTPTapAPI: TapAPI {
         let data = try await self.request("taps", method: "POST", token: token,
                                           body: JSONEncoder().encode(request))
         return try JSONDecoder().decode(TapResponse.self, from: data)
+    }
+
+    func redeem(_ request: TapRequest, token: String) async throws -> RedeemResponse {
+        let data = try await self.request("redemptions", method: "POST", token: token, body: JSONEncoder().encode(request))
+        return try JSONDecoder().decode(RedeemResponse.self, from: data)
     }
 
     func pass(cardID: UUID, token: String) async throws -> Data {
@@ -172,10 +188,15 @@ final class HTTPTapAPI: TapAPI {
             }
             throw TapError.unauthorized
         case 400, 409, 422, 503:
-            struct Failure: Decodable { let error: String; let message: String? }
+            struct Failure: Decodable { let error: String; let message: String?; let code: String?; let usedAt: String? }
             if let failure = try? JSONDecoder().decode(Failure.self, from: data) {
                 let explanation = failure.message ?? failure.error
                 if !explanation.isEmpty, explanation.count <= 500 {
+                    // Only a clear "no". After a crash or a time-out the drink may already be used, so the scan stays saved.
+                    if path == "redemptions", (400..<500).contains(http.statusCode), ![401, 408, 429].contains(http.statusCode),
+                       failure.error != "notFound" {
+                        throw TapError.rejected(explanation, code: failure.code, usedAt: failure.usedAt)
+                    }
                     throw TapError.message(explanation)
                 }
             }
@@ -183,6 +204,10 @@ final class HTTPTapAPI: TapAPI {
         default:
             if http.statusCode == 404, path == "prototype/session" {
                 throw TapError.message("This server has not enabled the no-account NFC prototype. Contact the test organizer.")
+            }
+            if http.statusCode == 404, path == "redemptions" {
+                // A server from before this feature. Nothing was used, and no stamp was added.
+                throw TapError.rejected("Free drinks can't be used in the app here yet. Ask staff.", code: "unsupported", usedAt: nil)
             }
             throw TapError.message("The loyalty request failed (HTTP \(http.statusCode)). Please retry.")
         }

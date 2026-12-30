@@ -8,13 +8,15 @@ struct TapLiveCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 6) {
-                Eyebrow(text: "Cafe card").foregroundStyle(Color.muted)
+                Eyebrow(text: "Your card").foregroundStyle(Color.muted)
                 Text(card.cafeName)
-                    .font(.title2.weight(.medium))
+                    .font(.system(.title2, design: .rounded).weight(.heavy))
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
             }
             PunchCard(place: card.place, stamps: card.stamps)
+                // Never animates or buzzes: a new stamp is punched on the cafe's own card.
+                .id(card.stamps)
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .firstTextBaseline, spacing: 16) {
                     progress
@@ -35,6 +37,8 @@ struct TapLiveCard: View {
 
     private var progress: some View {
         Text("\(card.stamps) / \(card.target) stamps").monospacedDigit()
+            .contentTransition(.numericText(value: Double(card.stamps)))
+            .animation(.snappy, value: card.stamps)
             .fixedSize(horizontal: false, vertical: true)
     }
 

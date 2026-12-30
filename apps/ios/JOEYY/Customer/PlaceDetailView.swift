@@ -3,14 +3,18 @@ import UIKit
 
 struct PlaceDetailView: View {
     let place: Place
+    /// Set when the place was found on the server, so its card can be added.
+    var published: PublishedPlace? = nil
     @Environment(LoyaltyStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @Environment(\.reduceCardMotion) private var reduceMotion
-    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(MerchantBrandingStore.self) private var branding
+    @Environment(HapticsService.self) private var haptics: HapticsService?
+    @State private var celebrating: ClaimedReward?
+    @State private var lastClaimed: UUID?
     @State private var sheet: DetailSheet?
     @State private var confirmingRedemption = false
-    @State private var stampFeedback = false
     @State private var confirmingArchive = false
     @State private var feedback: String?
     @State private var failure: String?
@@ -24,17 +28,16 @@ struct PlaceDetailView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 26) {
-                ViewThatFits(in: .horizontal) {
-                    if !typeSize.isAccessibilitySize {
-                        HStack(alignment: .top, spacing: 32) {
-                            establishmentHeader.frame(minWidth: 340)
-                            loyaltySection.frame(minWidth: 320)
-                        }
-                    }
-                    VStack(alignment: .leading, spacing: 24) {
-                        establishmentHeader
-                        loyaltySection
-                    }
+                posterHero
+                loyaltySection
+                if !place.address.isEmpty {
+                    Text(place.address.uppercased())
+                    .font(.system(.caption, design: .rounded).weight(.heavy)).fontDesign(.rounded)
+                    .tracking(1.2)
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(theme.ink.opacity(0.85))
+                    .frame(maxWidth: .infinity)
+                    .fixedSize(horizontal: false, vertical: true)
                 }
 
                 if let feedback {
@@ -90,12 +93,14 @@ struct PlaceDetailView: View {
                 }
             }
             .padding(24)
-            .frame(maxWidth: 1_100)
+            .frame(maxWidth: 600)
             .frame(maxWidth: .infinity)
         }
-        .background { AppBackground() }
-        .appNavigationTitle("Card")
-        .sensoryFeedback(.impact(weight: .medium), trigger: stampFeedback)
+        // The whole page on a pale sheet of the cafe's colour; plain dark paper at night.
+        .background { (colorScheme == .dark ? Color.paper : theme.tint).overlay { PaperGrain(strength: 0.6) }.ignoresSafeArea() }
+        .appNavigationTitle("")
+        .tint(theme.ink)
+        .toolbarBackground(.hidden, for: .navigationBar)
         .toolbarVisibility(.visible, for: .navigationBar)
         .toolbar {
             if active {
@@ -108,6 +113,7 @@ struct PlaceDetailView: View {
                         Button("Groups", systemImage: "folder") { sheet = .groups }
                         Button("Preview branding", systemImage: "photo") { sheet = .branding }
                         #if JOEYY_DEV
+                        if !place.isLive {
                         Button("Queue demo stamp", systemImage: "clock.badge.plus") {
                             do {
                                 try store.enqueueStamp(to: place, id: UUID())
@@ -115,12 +121,21 @@ struct PlaceDetailView: View {
                             } catch { failure = error.localizedDescription }
                         }
                         .accessibilityIdentifier("detail.queueStamp")
+                        }
                         #endif
                         Button("Move to Memories", systemImage: "tray.and.arrow.down") { confirmingArchive = true }
                     }
                     .buttonStyle(UtilityButton())
                     .accessibilityLabel("Card options")
                 }
+            }
+        }
+        .fullScreenCover(item: $celebrating, onDismiss: {
+            if let claimed = lastClaimed { sheet = .coupon(claimed) }
+        }) { claimed in
+            RewardCelebration(reward: place.rewardDescription, place: place.name) {
+                lastClaimed = claimed.id
+                celebrating = nil
             }
         }
         .sheet(item: $sheet) { item in
@@ -146,12 +161,7 @@ struct PlaceDetailView: View {
                 }
             case .coupon(let id):
                 NavigationStack {
-                    CouponDetailView(couponID: id)
-                        .toolbar {
-                            ToolbarItem(placement: .confirmationAction) {
-                                Button("Done") { sheet = nil }
-                            }
-                        }
+                    CouponDetailView(couponID: id, inSheet: true)
                 }
             }
         }
@@ -159,14 +169,15 @@ struct PlaceDetailView: View {
             Button("Claim reward") {
                 do {
                     let coupon = try store.claimReward(at: place)
-                    sheet = .coupon(coupon.id)
+                    // The big moment first; the ticket follows when they tap through.
+                    celebrating = ClaimedReward(id: coupon.id)
                 } catch {
                     failure = error.localizedDescription
                 }
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Save the ticket in Redeemed and start your next card.")
+            Text("Save the ticket in Rewards and start your next card.")
         }
         .confirmationDialog("Move this card to Memories?", isPresented: $confirmingArchive, titleVisibility: .visible) {
             Button("Move to Memories") {
@@ -186,24 +197,55 @@ struct PlaceDetailView: View {
         }
     }
 
-    private var establishmentHeader: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            MerchantCover(place: place)
-                .frame(height: 200)
-                .clipShape(RoundedRectangle(cornerRadius: 14))
-                .accessibilityIdentifier("detail.cover")
-            Text(place.name)
-                .font(.system(.title, design: theme.fontDesign).weight(.semibold))
-                .foregroundStyle(.primary)
+    private var tapToStamp: some View {
+        Label("Tap your phone on the JOEYY stand at the counter to collect a stamp.", systemImage: "wave.3.right")
+            .font(.system(.subheadline, design: .rounded).weight(.bold))
+            .foregroundStyle(theme.ink)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
+            .accessibilityIdentifier("detail.tapToStamp")
+    }
+
+    /// The cafe's name, its cut paper growing with every stamp, and the card itself.
+    private var posterHero: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            if theme.drawnLook == .bigName && branding.coverURL(for: place) == nil {
+                // The name is the picture.
+                CardNameplate(name: place.name, detail: place.printedLocation, theme: theme, size: 29)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("detail.cover")
+                    .padding(16)
+                    .frame(maxWidth: .infinity, minHeight: 200, alignment: .topLeading)
+                    .background { CafeArt(place: place, stamps: stamps) }
+                    .cutCard(cornerRadius: PaperCard.cornerRadius)
+                    .cardShadow()
+            } else {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(place.name)
+                        .font(.system(.largeTitle, design: theme.fontDesign).weight(.black)).fontDesign(theme.fontDesign)
+                        .tracking(-0.5)
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("detail.cover")
+                    if !place.neighborhood.isEmpty {
+                        Text(place.printedLocation).font(.system(.subheadline, design: .rounded).weight(.bold))
+                    }
+                }
+                .foregroundStyle(theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
-                .accessibilityAddTraits(.isHeader)
-            Text(place.neighborhood).font(.subheadline).foregroundStyle(Color.muted)
+                // The layers go up with the stamps, so a card that isn't added yet shows the finished picture.
+                CafeArt(place: place, stamps: membership == nil ? place.requiredPunches : stamps)
+                    .frame(height: 170)
+                    .cutCard(cornerRadius: PaperCard.cornerRadius)
+                    .cardShadow()
+            }
+            PunchCard(place: place, stamps: stamps, stampDates: membership?.currentStampDates ?? [], showsArt: false)
+                .zIndex(1)
         }
     }
 
     private var loyaltySection: some View {
         VStack(alignment: .leading, spacing: 18) {
-            PunchCard(place: place, stamps: stamps)
             if active {
                 if let membership {
                     if !membership.pendingStamps.isEmpty {
@@ -214,40 +256,55 @@ struct PlaceDetailView: View {
                         .font(.subheadline)
                         .accessibilityIdentifier("detail.pendingStamps")
                     }
-                    let available = membership.coupons.filter { $0.usedAt == nil }.count
-                    if available > 0 {
-                        Text("\(available) available \(available == 1 ? "reward" : "rewards") in Redeemed")
-                            .font(.subheadline)
-                            .accessibilityIdentifier("detail.availableRewards")
+                    // Newest first, so the last one has waited longest: that's the ticket to use next.
+                    let available = membership.coupons.filter { $0.usedAt == nil }
+                    if let next = available.last, !(place.isLive && complete) {
+                        RewardBanner(
+                            symbol: "gift.fill",
+                            // On a full card, tell these apart from the new reward still to claim below.
+                            title: "\(available.count) \(complete ? "earlier " : "")\(available.count == 1 ? "reward" : "rewards") ready",
+                            detail: "Show ticket",
+                            identifier: "detail.availableRewards"
+                        ) { sheet = .coupon(next.id) }
                     }
                 }
-                if complete {
-                    Button("Claim reward") { confirmingRedemption = true }
-                        .buttonStyle(PrimaryButton())
+                if complete, place.isLive {
+                    // A real cafe's full card already has its ticket: nothing to claim first.
+                    if let next = membership?.coupons.last(where: { $0.usedAt == nil }) {
+                        Button("Use your reward", systemImage: "gift.fill") { sheet = .coupon(next.id) }
+                            .buttonStyle(PosterButton(reward: true))
+                            .accessibilityIdentifier("detail.useReward")
+                    }
+                } else if complete {
+                    Button("Claim reward", systemImage: "gift.fill") { confirmingRedemption = true }
+                        .buttonStyle(PosterButton(reward: true))
                         .accessibilityIdentifier("detail.claim")
                 } else {
                     #if JOEYY_DEV
+                    if place.isLive {
+                        tapToStamp
+                    } else {
                     Button("Add demo stamp") {
                         do {
                             try withAnimation(reduceMotion || !theme.allowsMotion ? nil : .spring(response: 0.25, dampingFraction: 0.8)) {
                                 try store.addStamp(to: place)
                             }
-                            stampFeedback.toggle()
                         } catch { failure = error.localizedDescription }
                     }
-                    .buttonStyle(PrimaryButton())
+                    .buttonStyle(PosterButton())
                     .accessibilityIdentifier("detail.simulateVisit")
+                    }
                     #else
                     // Stamps come only from tapping the cafe's JOEYY stand (the Tap tab), never from a button.
-                    Label("Tap your phone on the JOEYY stand at the counter to collect a stamp.", systemImage: "wave.3.right")
-                        .font(.subheadline)
-                        .foregroundStyle(Color.muted)
-                        .accessibilityIdentifier("detail.tapToStamp")
+                    tapToStamp
                     #endif
                 }
             } else {
-                Button(membership == nil ? "Add card" : "Restore card") { store.join(place) }
-                    .buttonStyle(PrimaryButton())
+                Button(membership == nil ? "Add card" : "Restore card") {
+                    if let published { store.join(published) } else { store.join(place) }
+                    haptics?.fire(.cardAdded)
+                }
+                    .buttonStyle(PosterButton())
                     .accessibilityIdentifier("detail.join")
             }
         }
@@ -305,4 +362,9 @@ struct HistoryRow: View {
         .padding(.vertical, 3)
         .accessibilityElement(children: .combine)
     }
+}
+
+/// A reward just claimed, shown in the celebration before its ticket.
+private struct ClaimedReward: Identifiable {
+    let id: UUID
 }

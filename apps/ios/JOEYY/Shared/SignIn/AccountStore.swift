@@ -97,6 +97,9 @@ enum AppConfiguration {
     static let isDevBuild = false
     #endif
 
+    /// Customers see businesses' photos in the dev app only, until a bad photo can be reported and taken down.
+    static let sharesPhotos = isDevBuild
+
     /// The user default that overrides the API address, set with the launch argument
     /// `-apiBaseURL <url>` or the hidden "API server" field (long-press the App setup footer on You).
     /// Only the dev app reads it.
@@ -119,7 +122,12 @@ enum AppConfiguration {
     static var builtInAPIBaseURL: URL { resolveAPIBaseURL(override: nil, built: builtInAPIBaseURLString) }
 
     private static var builtInAPIBaseURLString: String? {
-        Bundle.main.object(forInfoDictionaryKey: "JOEYY_API_BASE_URL") as? String
+        let built = Bundle.main.object(forInfoDictionaryKey: "JOEYY_API_BASE_URL") as? String
+        #if JOEYY_DEV && !targetEnvironment(simulator)
+        // "localhost" on a real iPhone is the phone itself, so a build run from Xcode uses the tap server instead.
+        if serverURL(built)?.host() == "localhost" { return Bundle.main.object(forInfoDictionaryKey: "LoyaltyAPIBaseURL") as? String }
+        #endif
+        return built
     }
 
     static func resolveAPIBaseURL(override: String?, built: String?) -> URL {
@@ -230,6 +238,9 @@ struct HTTPAuthAPI: AuthAPI {
 /// UI tests: no network. Google and email are on, codes are "sent", and every code is wrong, so
 /// tests can walk the screens without a server.
 struct UITestAuthAPI: AuthAPI {
+    /// "-signed-in-business": the business side starts signed in.
+    var signedIn = false
+
     func availableMethods() async throws -> [SignInMethod] { [.google, .email] }
     func signIn(role: AccountRole, proof: SignInProof) async throws -> TokenResponse {
         throw AuthError.server(code: "invalidCode", message: "That code is wrong or has expired. Ask for a new one.")
@@ -237,7 +248,10 @@ struct UITestAuthAPI: AuthAPI {
     func sendCode(_ channel: CodeChannel, to target: String) async throws -> CodeSent {
         CodeSent(expiresIn: 600, resendAfter: 30)
     }
-    func refresh(_ refreshToken: String) async throws -> TokenResponse { throw AuthError.signedOut }
+    func refresh(_ refreshToken: String) async throws -> TokenResponse {
+        guard signedIn else { throw AuthError.signedOut }
+        return TokenResponse(accessToken: "test", expiresIn: 600, refreshToken: "test")
+    }
     func signOut(_ refreshToken: String) async {}
 }
 // MARK: Storage

@@ -12,6 +12,16 @@ struct HomeView: View {
     @State private var editingGroup: PlaceGroup?
     @State private var groupPage = 0
     @Environment(\.reduceCardMotion) private var reduceMotion
+    @Environment(CardRouter.self) private var router
+    @Namespace private var cardZoom
+    @State private var path: [Place] = []
+
+    /// Shows the cafe the router asked for (after a tap), on top of Home.
+    private func openRequestedCard() {
+        guard let place = router.request else { return }
+        router.request = nil
+        path = [place]
+    }
 
     private var selectedGroup: PlaceGroup? {
         guard case .group(let id) = filter else { return nil }
@@ -51,7 +61,7 @@ struct HomeView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 20) {
                     HStack(alignment: .top, spacing: 12) {
@@ -68,6 +78,21 @@ struct HomeView: View {
                         .accessibilityLabel(showingSearch ? "Close search" : "Find your places")
                         .accessibilityIdentifier("home.search")
                     }
+                    JustUsedBanner()
+                    let ready = store.redemptions.filter(\.isAvailable).count
+                    if filter == .all && !showingSearch && ready > 0 {
+                        RewardBanner(
+                            symbol: "gift.fill",
+                            title: ready == 1 ? "1 reward ready" : "\(ready) rewards ready",
+                            identifier: "home.rewards"
+                        ) { tab = .redeemed }
+                    }
+                    if filter == .all && !showingSearch && !store.activePlaces.isEmpty {
+                        CardAlbum(places: CardAlbum.ordered(store.activePlaces, in: store))
+                        if !store.activePlaces.contains(where: \.isLive) {
+                            HowItWorks()
+                        }
+                    }
                     if showingSearch {
                         CollectionSearchField(
                             prompt: filter == .groups ? "Find a group" : "Find your places",
@@ -77,7 +102,7 @@ struct HomeView: View {
                     }
                     if filter == .groups {
                         if groups.isEmpty {
-                            ContentUnavailableView(
+                            PlayfulEmptyState(
                                 query.isEmpty ? "No groups" : "No matching groups",
                                 systemImage: "folder"
                             )
@@ -102,10 +127,17 @@ struct HomeView: View {
                             Button("Edit group") { editingGroup = selectedGroup }
                         }
                     } else if store.activePlaces.isEmpty {
-                        ContentUnavailableView {
-                            Label("No cards", systemImage: "rectangle.stack")
-                        } actions: {
-                            Button("Search for a business") { tab = .search }
+                        PlayfulEmptyState("No cards yet", systemImage: "rectangle.stack",
+                                          description: Text("Your first tap at a JOEYY place starts its card."))
+                        HowItWorks()
+                        if Place.discovery.isEmpty {
+                            Button("Get your first stamp", systemImage: "wave.3.right") { tab = .tap }
+                                .buttonStyle(PrimaryButton())
+                                .accessibilityIdentifier("home.firstStamp")
+                        } else {
+                            Button("Find a JOEYY place", systemImage: "magnifyingglass") { tab = .search }
+                                .buttonStyle(PrimaryButton())
+                                .accessibilityIdentifier("home.findCafe")
                         }
                     } else if places.isEmpty {
                         ContentUnavailableView {
@@ -113,9 +145,9 @@ struct HomeView: View {
                         }
                     } else {
                         PlaceStack(
-                            title: collectionName,
+                            title: filter == .all && !showingSearch ? "All cards" : collectionName,
                             places: places, identifier: "home.stack", cardPrefix: "card",
-                            showsTitle: false,
+                            showsTitle: filter == .all && !showingSearch,
                             orderCollection: selectedGroup.map { .group($0.id) } ?? .home,
                             edit: selectedGroup == nil ? nil : { editingGroup = selectedGroup }
                         )
@@ -129,7 +161,11 @@ struct HomeView: View {
             .scrollDismissesKeyboard(.interactively)
             .background { AppBackground() }
             .toolbarVisibility(.hidden, for: .navigationBar)
-            .navigationDestination(for: Place.self) { PlaceDetailView(place: $0) }
+            .navigationDestination(for: Place.self) {
+                PlaceDetailView(place: $0).navigationTransition(.zoom(sourceID: $0.id, in: cardZoom))
+            }
+            .environment(\.cardZoom, cardZoom)
+            .onChange(of: router.request, initial: true) { openRequestedCard() }
             .sheet(isPresented: $showingArchive) { MemoriesView() }
             .sheet(isPresented: $showingGroups) { GroupsView() }
             .sheet(isPresented: $choosingGroup) {
@@ -210,7 +246,8 @@ struct CollectionSearchField: View {
             Image(systemName: "magnifyingglass").font(.system(size: 18))
                 .foregroundStyle(Color.muted)
                 .accessibilityHidden(true)
-            TextField(typeSize.isAccessibilitySize ? "Search" : prompt, text: $query)
+            TextField(prompt, text: $query,
+                      prompt: Text(typeSize.isAccessibilitySize ? "Search" : prompt).foregroundStyle(Color.muted))
                 .focused($focused)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
@@ -505,6 +542,7 @@ struct GroupEditorView: View {
 }
 
 struct MemoriesView: View {
+    var title = "Memories"
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -516,7 +554,7 @@ struct MemoriesView: View {
                     .frame(maxWidth: .infinity)
             }
             .background { AppBackground() }
-            .appNavigationTitle("Memories")
+            .appNavigationTitle(title)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
@@ -527,9 +565,55 @@ struct MemoriesView: View {
 }
 
 struct SearchView: View {
+    @Environment(LoyaltyStore.self) private var store
+    @Environment(\.businessAPI) private var api
     @State private var query = ""
+    /// Published places from the server, and the search they answer.
+    @State private var found: [PublishedPlace] = []
+    @State private var answered = ""
+    @State private var failed = false
+    @State private var attempt = 0
+    @Namespace private var cardZoom
 
-    private var matches: [Place] { Place.search(query) }
+    private var trimmed: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    /// The server's places first, since they're the newest, then the ones this phone knows.
+    private var matches: [Place] {
+        let published = answered == trimmed ? found.map(\.place) : []
+        return published + Place.search(query).filter { known in !published.contains { $0.id == known.id } }
+    }
+
+    private struct Request: Equatable {
+        let query: String
+        let attempt: Int
+    }
+
+    private func search() async {
+        let query = trimmed
+        guard !query.isEmpty else {
+            found = []
+            answered = ""
+            return
+        }
+        // Coming back from a place's page shows the same results.
+        guard answered != query || failed else { return }
+        failed = false
+        answered = ""
+        do {
+            // Wait for a pause in the typing.
+            try await Task.sleep(for: .milliseconds(300))
+            // No name is longer than this.
+            let places = query.count > Business.nameLimit ? [] : try await api.places(matching: query)
+            guard !Task.isCancelled else { return }
+            store.updatePublished(places)
+            found = places
+        } catch {
+            guard !Task.isCancelled else { return }
+            found = []
+            failed = true
+        }
+        answered = query
+    }
 
     var body: some View {
         NavigationStack {
@@ -542,13 +626,13 @@ struct SearchView: View {
                             .foregroundStyle(Color.muted)
                     }
                     CollectionSearchField(
-                        prompt: "Business name or client ID", query: $query, identifier: "search.query"
+                        prompt: "Search places (or a client ID)", query: $query, identifier: "search.query"
                     )
                     if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         if Place.discovery.isEmpty {
-                            ContentUnavailableView(
-                                "No cafes yet", systemImage: "cup.and.saucer",
-                                description: Text("Cafes that use JOEYY will show up here.")
+                            PlayfulEmptyState(
+                                "No places yet", systemImage: "storefront",
+                                description: Text("Places that use JOEYY will show up here.")
                             )
                         } else {
                             DiscoveryGallery(
@@ -557,12 +641,25 @@ struct SearchView: View {
                             )
                         }
                     } else if matches.isEmpty {
-                        ContentUnavailableView("No matching business", systemImage: "magnifyingglass")
+                        if answered != trimmed {
+                            ProgressView().frame(maxWidth: .infinity, minHeight: 160)
+                        } else if !failed {
+                            PlayfulEmptyState("No matching business", systemImage: "magnifyingglass")
+                        }
                     } else {
                         DiscoveryGallery(
                             title: "Matching places", places: matches,
                             identifier: "search.gallery", cardPrefix: "search"
                         )
+                    }
+                    if failed && answered == trimmed && !trimmed.isEmpty {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("Couldn't reach JOEYY to look for more places. Check your connection and try again.")
+                                .foregroundStyle(Color.muted)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .accessibilityIdentifier("search.failed")
+                            Button("Try again") { attempt += 1 }.buttonStyle(SecondaryButton())
+                        }
                     }
                 }
                 .padding(24)
@@ -570,9 +667,14 @@ struct SearchView: View {
                 .frame(maxWidth: .infinity)
             }
             .scrollDismissesKeyboard(.interactively)
+            .task(id: Request(query: trimmed, attempt: attempt)) { await search() }
             .background { AppBackground() }
             .toolbarVisibility(.hidden, for: .navigationBar)
-            .navigationDestination(for: Place.self) { PlaceDetailView(place: $0) }
+            .navigationDestination(for: Place.self) { place in
+                PlaceDetailView(place: place, published: found.first { $0.place.id == place.id })
+                    .navigationTransition(.zoom(sourceID: place.id, in: cardZoom))
+            }
+            .environment(\.cardZoom, cardZoom)
         }
     }
 }

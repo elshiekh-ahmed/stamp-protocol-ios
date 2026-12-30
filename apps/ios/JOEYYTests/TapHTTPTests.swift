@@ -37,6 +37,19 @@ final class TapHTTPTests: XCTestCase {
         }
     }
 
+    func testUsingARewardTellsAClearNoFromAnUnknownAnswer() async {
+        func failure(_ host: String) async -> TapError? {
+            do {
+                _ = try await api(host: host).redeem(TapRequest(url: "https://cafe.test/t", requestId: UUID(), cardId: UUID()), token: "t")
+                return nil
+            } catch { return error as? TapError }
+        }
+        guard case .rejected(_, "alreadyUsed", "2026-12-26T10:00:00.123Z") = await failure("cafe.test") else { return XCTFail("A clear no") }
+        guard case .rejected(let text, "unsupported", _) = await failure("old.cafe.test") else { return XCTFail("An older server") }
+        XCTAssertTrue(text.contains("Ask staff"))
+        guard case .message = await failure("crash.cafe.test") else { return XCTFail("A crash is not a no: the scan must stay saved") }
+    }
+
     func testSharedServerErrorUsesHumanMessageInsteadOfErrorCode() async {
         do {
             _ = try await api(host: "shared.cafe.test").cards(token: "fixture-session")
@@ -91,6 +104,16 @@ private final class TapHTTPFixture: URLProtocol, @unchecked Sendable {
             status = url.host == "no-prototype.cafe.test" ? 404 : 201
             contentType = "application/json"
             data = Data(#"{"token":"fixture-prototype","username":"nfc-fixture","prototype":true}"#.utf8)
+        } else if url.path == "/api/v1/redemptions" {
+            contentType = "application/json"
+            switch url.host {
+            case "old.cafe.test":
+                (status, data) = (404, Data(#"{"error":"notFound","message":"No such route."}"#.utf8))
+            case "crash.cafe.test":
+                (status, data) = (500, Data(#"{"error":"The service could not complete this request. Retry safely."}"#.utf8))
+            default:
+                (status, data) = (409, Data(#"{"error":"This reward was already used.","code":"alreadyUsed","usedAt":"2026-12-26T10:00:00.123Z"}"#.utf8))
+            }
         } else if url.host == "shared.cafe.test" {
             status = 503
             contentType = "application/json"
