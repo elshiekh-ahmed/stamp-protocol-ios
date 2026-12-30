@@ -1,13 +1,15 @@
+import CryptoKit
 import Foundation
 import Observation
 import UIKit
 
-/// Business-side data, stored on this device as JSON. Operations are shaped like the planned
-/// merchant service (get/save business, get/publish program, dashboard) so a server can replace it.
+/// Business-side data, stored on this device as JSON. The name, location and published card are also saved on the
+/// server, where customers find them. In the dev app so is
+/// the photo. Activity and the logo are only here so far.
 @MainActor
 @Observable
 final class PartnerStore {
-    /// Placeholder owner identity; there is no business sign-in yet.
+    /// Placeholder owner identity: the server knows the owner from their sign-in, so it isn't kept here.
     nonisolated static let localOwnerSubject = "local-device-owner"
 
     private(set) var state: PartnerData
@@ -142,6 +144,92 @@ final class PartnerStore {
         }
         try persist(next)
         return version
+    }
+
+    // MARK: On the server
+
+    /// The made-up sample business is never sent to the server.
+    var isSample: Bool {
+        #if JOEYY_DEV
+        return business?.id == SampleData.noremaBusinessID
+        #else
+        return false
+        #endif
+    }
+
+    /// Customers can't find the business yet, or still see its old name or location.
+    var isBehindOnline: Bool { isPhotoBehindOnline || areDetailsBehindOnline }
+
+    /// The published card has a photo that was never sent.
+    var isPhotoBehindOnline: Bool {
+        guard AppConfiguration.sharesPhotos, let business, !isSample, let currentProgram else { return false }
+        return currentProgram.design.coverJPEG != nil && business.photoVersionID != currentProgram.id
+    }
+
+    private var areDetailsBehindOnline: Bool {
+        guard let business, !isSample else { return false }
+        return business.online?.name != business.name || business.online?.location != business.location
+    }
+
+    /// Publishes on the server first, so this phone never says a card is live when customers can't find it.
+    /// Returns the new version, or nil when the card was already published on this phone and only had to be sent.
+    @discardableResult
+    func publishOnline(_ draft: ProgramDraft, api: any BusinessAPI, token: String, replacing: Bool = false) async throws -> ProgramVersion? {
+        guard let business else { throw PartnerError.missingBusiness }
+        let settings = try draft.validated()
+        if !replacing, let existing = try await api.business(token: token), existing.id != business.online?.id,
+           // The same details are this business, from a try that was cut short.
+           existing.name != business.name || existing.location != business.location {
+            throw PartnerError.accountHasBusiness(existing.name)
+        }
+        let online = try await api.saveBusiness(name: business.name, location: business.location, token: token)
+        func send(coverKey: String?) async throws {
+            try await api.publish(PublishedPlace.Program(
+                requiredPunches: settings.requiredPunches, rewardDescription: settings.rewardDescription,
+                theme: .init(settings.design.theme, coverKey: coverKey)
+            ), token: token)
+        }
+        if AppConfiguration.sharesPhotos, let photo = settings.design.coverJPEG {
+            let digest = Data(SHA256.hash(data: photo)), sent = business.uploadedPhoto
+            do {
+                if let sent, sent.digest == digest, sent.businessID == online.id { try await send(coverKey: sent.key) }
+                else { try await send(coverKey: upload(photo, digest: digest, for: online.id, api: api, token: token)) }
+            } catch AuthError.server(let code, _) where code == "unknownImage" {
+                // The server clears out photos that no card used for a while.
+                try await send(coverKey: upload(photo, digest: digest, for: online.id, api: api, token: token))
+            }
+        } else {
+            try await send(coverKey: nil)
+        }
+        try setOnline(online)
+        let version = currentProgram.map(settings.matches) == true ? nil : try publish(settings)
+        var next = state
+        next.business?.photoVersionID = currentProgram?.id
+        try persist(next)
+        return version
+    }
+
+    /// Remembered straight away, so trying again after a failed publish doesn't upload it twice.
+    private func upload(_ photo: Data, digest: Data, for businessID: UUID, api: any BusinessAPI, token: String) async throws -> String {
+        let key = try await api.uploadPhoto(photo, token: token)
+        var next = state
+        next.business?.uploadedPhoto = UploadedPhoto(businessID: businessID, digest: digest, key: key)
+        try persist(next)
+        return key
+    }
+
+    /// Sends a changed name or location to a business customers can already find.
+    func updateOnline(api: any BusinessAPI, token: String) async throws {
+        guard let business, let known = business.online, areDetailsBehindOnline else { return }
+        // Signed in to another account since: leave that account's business alone.
+        guard try await api.business(token: token)?.id == known.id else { throw PartnerError.missingBusiness }
+        try setOnline(await api.saveBusiness(name: business.name, location: business.location, token: token))
+    }
+
+    private func setOnline(_ online: OnlineBusiness) throws {
+        var next = state
+        next.business?.online = online
+        try persist(next)
     }
 
     // MARK: Dashboard

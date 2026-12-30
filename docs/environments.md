@@ -12,11 +12,11 @@ Nothing a tester does in dev can touch a customer's card in prod.
 | Sample cafes, sample cards, Norema Cafe | Yes | **No.** The app starts empty |
 | "Add demo stamp" / "Queue demo stamp" | Yes | **No.** A stamp only comes from tapping the cafe's stand |
 | Hidden "API server" field, test launch arguments | Yes | **No.** Prod always talks to prod |
-| Anonymous guest cards (prototype mode) | On | **Off.** The server refuses to start in prod with it on |
+| Anonymous guest cards (prototype mode) | On in the API for older builds; new TestFlight builds use the signed-in account | **Off.** The server refuses to start in prod with it on |
 | NFC chips | Factory test keys; the chip's link opens the test website | Real, per-cafe keys (not settled yet; see [The website](#the-website)); the chip's link opens the prod website |
 | Sign-in | Dev settings; Google in "Testing" mode | Live sign-in; published Google consent screen |
 | Azure resource group | `joeyy-dev-rg` | `joeyy-prod-rg` |
-| Backend address | `api-dev.thejoeyy.site` (today the Azure address) | `api.thejoeyy.site` |
+| Backend address | `api-dev.thejoeyy.site` (the Azure address still works, for older builds) | `api.thejoeyy.site` |
 | Database | `joeyy-dev-pg` | `joeyy-prod-pg` (own server, backups, delete lock, Azure-only access) |
 | Secrets (signing keys, chip key, Wallet certificate) | `joeyy-dev-kv-…` | `joeyy-prod-kv-…`, its own copies, never dev's |
 | Sign-in email sender | Azure's free sender (about 10 emails an hour) | `no-reply@thejoeyy.site` |
@@ -45,26 +45,23 @@ Where each piece stands (checked 2026-12-25):
 | | **Test** | **Prod** |
 |---|---|---|
 | Web address | `try.thejoeyy.site` | **Missing.** The team picks it; chips store it, so it can't change later |
-| API the site calls | Its own copy, next to the page in `joeyy-web-test` | `https://api.thejoeyy.site` is live (`joeyy-prod-api`); its website routes are off |
-| Database | `joeyy-dev-pg`, schema `web_test` | `joeyy-prod-pg`, one schema |
+| API the site calls | `https://api-dev.thejoeyy.site` (`joeyy-api`), the same as the test app | `https://api.thejoeyy.site` is live (`joeyy-prod-api`); its website routes are off |
+| Database | `joeyy-dev-pg`, schema `public` | `joeyy-prod-pg`, one schema |
 | Sign-in | Email. The Apple Services ID exists but isn't switched on | Email. Apple and Google need prod's own IDs |
 | Wallet pass | `pass.com.joeyy.card`, on another Apple team than the app's | `pass.com.joeyy.customer`, the same as the prod app |
 | Chip keys | Factory test keys | **Missing** (`sun-meta-read-key`, `sun-file-read-key` in prod's Key Vault) |
-| App that opens from a chip | JOEYY Dev. The live file still lists both apps until the next website deploy | JOEYY. The prod app still claims `try.thejoeyy.site` until prod has an address (`LOYALTY_TAP_LINK_HOST`) |
+| App that opens from a chip | JOEYY Dev | JOEYY. The prod app still claims `try.thejoeyy.site` until prod has an address (`LOYALTY_TAP_LINK_HOST`) |
 | Who deploys | By hand today. `deploy-web.yml` after every merge, once `WEB_DEPLOY_ENABLED` is `true` | `deploy-web.yml` on a `v*` tag or by hand, once `PROD_WEB_DEPLOY_ENABLED` is `true` |
 
-**The test site is moving** to the test app's API and cards (`https://api-dev.thejoeyy.site`, schema `public`). The code
-is in; the live site keeps its own API copy, as in the table, until the steps in
-[infra/README.md](../infra/README.md#moving-the-test-site-to-joeyy-api) are done. Testers then sign in again, start new
-cards and re-add their Wallet card. Also decided 2026-12-26, not done yet: each prod cafe gets its own
+**The test site moved** to the test app's API and cards (`https://api-dev.thejoeyy.site`, schema `public`) on 2026-12-27.
+Its old API copy and schema `web_test` stay for going back, until the last step in
+[infra/README.md](../infra/README.md#moving-the-test-site-to-joeyy-api). Also decided 2026-12-26, not done yet: each prod cafe gets its own
 chip-key pair (its own change; the code reads one pair today).
 
-The app's Tap tab reads the signed-in account's cards from these same website routes (`/v1/customer`), so it depends
-on both gaps above:
+The app's Tap tab reads the signed-in account's cards from these same website routes (`/v1/customer`), so:
 
-- **Test:** the JOEYY Dev app talks to `joeyy-api` (schema `public`, website routes off), not to the test site's API
-  copy. Until the test site has moved, a stamp earned in the app does not show on `try.thejoeyy.site`, or the other
-  way round.
+- **Test:** in TestFlight builds with account sign-in, the JOEYY Dev app and `try.thejoeyy.site` show the same cards for
+  the same account. Older builds keep their own anonymous test cards, which the website never shows.
 - **Prod:** the JOEYY app's Tap tab only works once prod's website routes are on (`PROD_WEB_ORIGIN` and the chip
   keys). Before that it tells the customer the server doesn't have account cards switched on yet, so set those up
   before a prod build reaches customers.

@@ -33,6 +33,11 @@ struct AccountTapView: View {
                     if let message = wallet.message {
                         TapStatusMessage(message: message, identifier: "tap.walletStatus")
                     }
+                    #if JOEYY_DEV
+                    // An unanswered tap lives only on this screen, so it is settled before leaving.
+                    TapModeSwitch()
+                        .disabled(busy || store?.unanswered != nil)
+                    #endif
                 }
                 .padding(24)
                 .frame(maxWidth: 560)
@@ -67,7 +72,7 @@ struct AccountTapView: View {
 
     private var signInPrompt: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Sign in to collect stamps").font(.headline)
+            Text("Sign in to collect stamps").font(.system(.headline, design: .rounded).weight(.heavy))
             Text(links.url == nil
                  ? "Your stamps are kept on your JOEYY account, so they are the same here and on the website."
                  : "Your tap is saved. Sign in and the stamp is added to your account.")
@@ -84,9 +89,9 @@ struct AccountTapView: View {
 
     private func controls(_ store: AccountTapStore) -> some View {
         VStack(alignment: .leading, spacing: 20) {
-            Button("Scan cafe tag", systemImage: "wave.3.right") { Task { await scan() } }
-                .buttonStyle(PrimaryButton())
+            ScanButton(scanning: isScanning) { Task { await scan() } }
                 .disabled(busy)
+                .frame(maxWidth: .infinity)
             // Offered beside scanning, never instead of it: a new scan or tapped chip simply replaces this tap.
             if store.unanswered != nil {
                 Text("We couldn't confirm your last tap. Trying again never adds a second stamp.")
@@ -121,19 +126,17 @@ struct AccountTapView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityIdentifier("tap.loadingCards")
             case .failed:
-                ContentUnavailableView {
-                    Label("Cards unavailable", systemImage: "wifi.exclamationmark")
-                } description: {
-                    Text("We couldn't load your cards. Your stamps are safe on your account.")
-                } actions: {
+                VStack(spacing: 0) {
+                    PlayfulEmptyState("Cards unavailable", systemImage: "wifi.exclamationmark",
+                                      description: Text("We couldn't load your cards. Your stamps are safe on your account."))
+                        .accessibilityIdentifier("tap.unavailableCards")
                     Button("Try again") { Task { await store.refresh() } }
                         .buttonStyle(SecondaryButton())
                         .disabled(busy)
                 }
-                .accessibilityIdentifier("tap.unavailableCards")
             case .loaded:
-                ContentUnavailableView("No cards yet", systemImage: "wave.3.right",
-                                       description: Text("Your first tap at a cafe starts your card there."))
+                PlayfulEmptyState("No cards yet", systemImage: "wave.3.right",
+                                  description: Text("Your first tap at a place starts your card there."))
                     .accessibilityIdentifier("tap.emptyCards")
             }
         }
@@ -175,7 +178,8 @@ struct AccountTapView: View {
 
     /// The person tapped a chip and iOS opened the app with its link: add the stamp, as after a scan in the app.
     private func openIncomingLink() async {
-        guard signedIn, !busy, let store, let url = links.take() else { return }
+        // With a reward's ticket open, the scan is for that ticket.
+        guard signedIn, !busy, links.ticket == nil, let store, let url = links.take() else { return }
         wallet.message = nil
         await send(url.absoluteString, to: store)
     }
