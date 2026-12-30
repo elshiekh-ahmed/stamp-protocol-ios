@@ -4,7 +4,7 @@
 //   passed  commit status success, and the verified tag moves to it
 //   error   (build, runner, simulator, audit timeout) commit status error and a notice; no revert
 //   failed  commit status failure, and the verified tag stays put. Then:
-//           - unit tests, API tests, or the web build failed (deterministic): revert the merge on the
+//           - unit tests, API (Node or .NET) tests, or the web build failed (deterministic): revert the merge on the
 //             branch, comment on its pull request, and open or update the "<branch> was rolled back" issue
 //           - only UI tests failed (twice): no revert, since UI tests can flake even after a retry;
 //             comment on the pull request and open or update the "UI tests failed after merge" issue
@@ -20,7 +20,7 @@ import { tmpdir } from "node:os";
 
 export const MARKER = "[post-merge rollback]";
 // Suites whose failures are deterministic enough to revert a merge. UI shard failures never revert.
-export const ROLLBACK_SUITES = new Set(["unit-tests", "api-tests", "web-build"]);
+export const ROLLBACK_SUITES = new Set(["unit-tests", "api-tests", "dotnet-tests", "web-build"]);
 const CONTEXT = "Post-merge validation";
 const env = process.env;
 const dryRun = env.DRY_RUN === "1";
