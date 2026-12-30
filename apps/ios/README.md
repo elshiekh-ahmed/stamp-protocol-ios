@@ -8,7 +8,8 @@ The rest of the monorepo (the web page and the shared API) is described in the
 
 ## Live NFC / personal Wallet (the Tap tab)
 
-The Tap tab has two modes, chosen by the `LOYALTY_PROTOTYPE_MODE` build setting:
+The Tap tab has two modes. In JOEYY Dev people switch between them on the tab itself (`TapModeSwitch`), and the
+`LOYALTY_PROTOTYPE_MODE` build setting only picks the one it starts in. The prod app has the account mode only:
 
 - **`NO`: the JOEYY account** (`AccountTapView`). The person signs in with the app's normal sign-in, and the tab shows
   that account's cards from the server (`/v1/customer/cards`, `/taps` and `/cards/{id}/pass` at `JOEYY_API_BASE_URL`,
