@@ -10,7 +10,8 @@
 //             comment on the pull request and open or update the "UI tests failed after merge" issue
 // Safety: never reverts a rollback commit, never force-pushes, and only reverts when the failure is
 // new in this commit (it didn't already fail on the previous commit). Anything it can't do safely
-// becomes an issue instead. Environment: SHA, BRANCH, BASE, MODE (merge|manual|nightly), ROLLBACK,
+// becomes an issue instead. Suites named quarantine-* (the nightly's quarantined tests) are report-only:
+// listed in the summary and verdict.json, never part of the outcome. Environment: SHA, BRANCH, BASE, MODE (merge|manual|nightly), ROLLBACK,
 // EXPECTED (comma-separated suites), RESULTS_DIR, GITHUB_* and GH_TOKEN. DRY_RUN=1 prints actions instead.
 import { readFileSync, readdirSync, writeFileSync, appendFileSync, existsSync, mkdtempSync } from "node:fs";
 import { execFileSync } from "node:child_process";
