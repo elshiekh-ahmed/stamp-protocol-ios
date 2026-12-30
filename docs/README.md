@@ -13,6 +13,7 @@ Cross-cutting documentation for the JOEYY monorepo. Docs that belong to one part
 | [azure-architecture-explained.md](azure-architecture-explained.md) | The same Azure architecture as a plain-English essay |
 | [how-to-update.md](how-to-update.md) | How to update the app, the containers and the database, step by step |
 | [environments.md](environments.md) | Dev and prod: the two apps, the two Azure environments, how a change reaches customers, and what's left to do |
+| [node-to-dotnet-cutover.md](node-to-dotnet-cutover.md) | The plan for switching off the Node backend: what's left to port, the dates, the risks, and what gets deleted |
 
 ## Elsewhere
 

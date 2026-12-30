@@ -10,6 +10,7 @@ export const LOCATION_LIMIT = 120; // Business.locationLimit
 export const PUNCH_RANGE = { min: 3, max: 12 }; // Place.punchRange
 export const REWARD_LIMIT = 60; // ProgramDraft.rewardLimit
 
+// The lists below are copies of shared/card-options.json; `node .github/scripts/shared-lists.mjs check` keeps them equal.
 export const TYPEFACES = ["standard", "rounded", "serif", "monospaced"] as const;
 export const ARTWORKS = ["rail", "cloud", "stone"] as const;
 /** The shapes a business can punch: PunchShape in the app, PunchShapes.cs, and migration 0011. */
