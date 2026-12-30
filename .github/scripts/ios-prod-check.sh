@@ -4,15 +4,17 @@
 # Swift keeps strings longer than 15 bytes as plain text in the binary, so each one below is longer than that.
 # The last check proves the search works: a prod-only string must be found.
 set -uo pipefail
+# DERIVED_DATA picks the build folder (CI shares the dev build's, and with it Xcode's compilation cache).
+DD=${DERIVED_DATA:-DerivedDataProd}
 
 xcodebuild build -project JOEYY.xcodeproj -scheme "JOEYY Prod" -configuration Production \
-  -sdk iphonesimulator -destination "generic/platform=iOS Simulator" -derivedDataPath DerivedDataProd \
-  CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO > prod-build.log 2>&1
+  -sdk iphonesimulator -destination "generic/platform=iOS Simulator" -derivedDataPath "$DD" \
+  CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO COMPILATION_CACHE_ENABLE_CACHING=YES > prod-build.log 2>&1
 status=$?
 grep -E "error:|\*\* " prod-build.log | head -80
 [ $status -eq 0 ] || exit $status
 
-APP=DerivedDataProd/Build/Products/Production-iphonesimulator/JOEYY.app
+APP=$DD/Build/Products/Production-iphonesimulator/JOEYY.app
 BINARY="$APP/JOEYY"
 [ -f "$BINARY" ] || { echo "::error::No prod binary at $BINARY"; exit 1; }
 
