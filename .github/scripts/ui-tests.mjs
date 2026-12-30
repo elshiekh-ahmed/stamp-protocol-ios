@@ -2,8 +2,9 @@
 // UI test plan helper for CI. Reads apps/ios/JOEYYUITests/{shards,smoke,quarantine}.txt.
 //
 //   check                                   every UI test is in exactly one shard; smoke and quarantine entries exist
-//   list  <smoke | shard N | all> [--include-quarantine]   test identifiers, one per line
-//   args  <smoke | shard N | all> [--include-quarantine]   xcodebuild -only-testing arguments, one per line
+//   list  <smoke | shard N | all> [--include-quarantine | --only-quarantine]   test identifiers, one per line
+//   args  <smoke | shard N | all> [--include-quarantine | --only-quarantine]   xcodebuild -only-testing arguments
+//       --only-quarantine selects just the quarantined tests (the nightly's report-only run).
 //   summarize --suite NAME --log FILE --exit-status N [--expected FILE] [--out FILE]
 //       Classifies an xcodebuild log run with -retry-tests-on-failure: a test that failed every attempt
 //       is broken (a real failure), one that passed on retry is flaky, and runner or audit timeouts
@@ -92,17 +93,18 @@ export function check(dir = testsDir) {
   return errors;
 }
 
-export function select(kind, shard, includeQuarantine) {
+// quarantine: "exclude" (the default), "include", or "only".
+export function select(kind, shard, quarantine = "exclude", dir = testsDir) {
   let tests;
-  if (kind === "smoke") tests = readList("smoke.txt");
-  else if (kind === "all") tests = [...readShards().values()].flat();
+  if (kind === "smoke") tests = readList("smoke.txt", dir);
+  else if (kind === "all") tests = [...readShards(dir).values()].flat();
   else if (kind === "shard") {
-    tests = readShards().get(String(shard));
+    tests = readShards(dir).get(String(shard));
     if (!tests) throw new Error(`No shard [${shard}] in shards.txt`);
   } else throw new Error(`Unknown selection "${kind}"`);
-  if (includeQuarantine) return tests;
-  const quarantine = new Set(readList("quarantine.txt"));
-  return tests.filter((t) => !quarantine.has(t));
+  if (quarantine === "include") return tests;
+  const quarantined = new Set(readList("quarantine.txt", dir));
+  return tests.filter((t) => quarantined.has(t) === (quarantine === "only"));
 }
 
 export function parseLog(text) {
@@ -122,9 +124,10 @@ export function parseLog(text) {
 
 export function classify({ suite, log, exitStatus, expected }) {
   const results = parseLog(log);
-  const broken = [], flaky = [], infra = [];
+  const broken = [], flaky = [], infra = [], passed = [];
   for (const [test, r] of results) {
     const message = r.messages[0] ?? "";
+    if (r.passed && !r.failed) passed.push(test);
     if (r.failed && r.passed) flaky.push({ test, message });
     else if (r.failed) {
       const allInfra = r.messages.length > 0 && r.messages.every((m) => infraPattern.test(m));
@@ -139,7 +142,7 @@ export function classify({ suite, log, exitStatus, expected }) {
   let status = "passed";
   if (broken.length) status = "failed";
   else if (infra.length || missing.length || (exitStatus !== 0 && !allResolved)) status = "error";
-  return { suite, status, exitStatus, total: results.size, broken, flaky, infra, missing };
+  return { suite, status, exitStatus, total: results.size, broken, flaky, infra, missing, passed };
 }
 
 function markdown(result) {
@@ -169,7 +172,8 @@ function option(args, name) {
 
 function selection(args) {
   const [kind, shard] = args;
-  return select(kind, kind === "shard" ? shard : undefined, args.includes("--include-quarantine"));
+  const quarantine = args.includes("--only-quarantine") ? "only" : args.includes("--include-quarantine") ? "include" : "exclude";
+  return select(kind, kind === "shard" ? shard : undefined, quarantine);
 }
 
 function main(argv) {
