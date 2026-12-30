@@ -32,17 +32,33 @@ page together.
 | Screen | Route |
 | --- | --- |
 | Any signed-in page | `GET /v1/partner/business` (404 `businessNotFound` means setup hasn't started), then `GET /v1/partner/program` (404 `programNotFound`) and `GET /v1/partner/stands` |
-| Setup: place, Card page | `PUT /v1/partner/business` `{ name, location, timeZone }`. The time zone is the browser's on first save and kept after that, since leaving it out resets it to UTC |
-| Setup: look (publish), Card page | `POST /v1/partner/program/versions` `{ requiredPunches, rewardDescription, theme }`. `theme.coverKey` carries the live cover forward. `409 unchangedProgram` reads as "nothing changed" |
-| Setup: stand, Stands page | `POST` / `DELETE /v1/partner/stands/pairing`, then `GET /v1/partner/stands` every 2 seconds until a new stand shows up. `POST /v1/partner/stands/{standId}/turn-off` |
-| Today | `GET /v1/partner/dashboard?from&to` for stamps, rewards earned and rewards used, and `GET /v1/partner/activity?from&to` for the list. The range is today in the browser's time zone, sent as UTC instants |
+| Make your card | Nothing. The draft stays in `localStorage` (`joeyy-business-draft`) until it's published or the owner signs out |
+| Setup: publish, Card page | `PUT /v1/partner/business` `{ name, location, timeZone }`, then `POST /v1/partner/program/versions` `{ requiredPunches, rewardDescription, theme, minMinutesBetweenStamps }`. The time zone is the browser's on first save and kept after that, since leaving it out resets it to UTC. `theme.coverKey` carries the live cover forward. `409 unchangedProgram` reads as "nothing changed" |
+| Setup: ask for a stand | `PUT /v1/partner/stands/request` `{ address }` (1 to 200 characters). Asking again replaces the address |
+| Setup: link a stand | `POST` / `DELETE /v1/partner/stands/pairing`, then `GET /v1/partner/stands` every 2 seconds until a new stand shows up |
+| Today | `GET /v1/partner/dashboard?from&to` for the last 7 days and the 7 before, and `GET /v1/partner/activity?from&to` for today's list. Ranges are in the browser's time zone, sent as UTC instants |
+| Settings | `POST /v1/partner/stands/{standId}/turn-off`, `PUT` / `DELETE /v1/partner/pause`, and a publish with a new `minMinutesBetweenStamps` |
+
+Every stands answer carries `request` (`{ address, requestedAt }` or null) and `paused`.
+
+## Stand requests
+
+A request is saved on the business and nothing is sent to anyone. Until there's a tool for it, whoever sends stands
+reads the open ones from the database:
+
+```sql
+SELECT name, stand_address, stand_requested_at FROM businesses
+WHERE stand_requested_at IS NOT NULL ORDER BY stand_requested_at;
+```
+
+The API log says that a request came in, never the address.
 
 ## Preview buttons
 
 - **Preview: touch the stand** calls `POST /v1/dev/stands/touch`, which only the development API
   (`AUTH_MODE=dev`) and the demo answer. Shown in the demo build and the Vite dev server, never in a
   prod build.
-- **Preview: a diner taps** calls the demo-only `POST /api/demo/stamp` with the business ID, because
+- **Preview: a customer taps** calls the demo-only `POST /api/demo/stamp` with the business ID, because
   the partner API doesn't reveal a stand's tag UID. Demo build only.
 
 ## Rules worth knowing
@@ -52,10 +68,16 @@ page together.
   only offers papers that pass, but the server decides.
 - **Publishing makes a new version.** Cards with stamps keep their version until they're full; empty
   cards move to the new one.
+- **The wait between stamps** applies to every card as soon as it's saved. Leaving `minMinutesBetweenStamps` out of a
+  publish keeps the live wait, because the iPhone partner app doesn't know the setting; null removes it.
+- **Pausing** stops new stamps. A tap answers `tagNotActive` with `paused: true`. Cards are kept, and rewards already
+  earned still work.
 - **Diners stay anonymous.** Activity lists visits by time and stamp number, never who.
 
 ## Not built yet
 
+- Taking payment, trials, and telling the owner a stand has been sent.
+- Closing an account from the site.
 - Logo and cover uploads (`POST /v1/partner/images`) and notifications on the web.
 - Kit claim codes, staff accounts, opening hours, more than one location, renaming a stand. A turned-off stand
   stays off for good: JOEYY sends a replacement.

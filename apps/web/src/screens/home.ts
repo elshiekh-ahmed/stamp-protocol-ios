@@ -65,6 +65,17 @@ function atAStand() {
   );
 }
 
+/** The way in for owners. Last, so it never gets between a customer and their card. */
+function forOwners() {
+  return el(
+    'section',
+    { class: 'block panel', 'aria-labelledby': 'owner-title' },
+    panelTitle('stamp', 'Run a café?', 'owner-title'),
+    el('p', { class: 'panel-note' }, 'Give your regulars a stamp card that lives on your counter. Make yours in a few minutes.'),
+    el('a', { class: 'button button-secondary', href: '/business' }, 'Make your stamp card'),
+  );
+}
+
 export async function homeScreen(api: StampApi) {
   try {
     const mine = await loading(api.myCards(), 'Loading…');
@@ -92,6 +103,7 @@ export async function homeScreen(api: StampApi) {
       el('section', { class: 'block' }, signInBanner(api, () => navigate('/c'), 'Already have cards?')),
       el('section', { class: 'block' }, howItWorks(true)),
       atAStand(),
+      forOwners(),
       footer(),
     ),
   );

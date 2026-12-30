@@ -10,6 +10,7 @@ shared from its Share menu).
 
 | Version | Date | What changed | Why |
 | --- | --- | --- | --- |
+| [v5.1](#v51-the-owners-side-start-to-finish) | 2026-12-30 | The café side is a whole journey: a front page, make a card before signing in, publish, ask for a stand, link it, first stamp, then Today, Card and Settings. Its own computer layout. The home page has a way in for owners | Owners decide here whether to buy; the old pages asked for an email before showing anything |
 | [v5.0](#v50-one-look-with-the-iphone-app) | 2026-12-27 | The whole site takes the iPhone app's look: cream paper, cut-paper cards with the picture, colour and stamp the café picks, chunky orange buttons, teal for rewards. Your cards is posters and bars; rewards have their own page; owners pick from 8 pictures, 6 colours and 10 stamps | The app was redesigned and the site no longer looked like the same product; feedback on the site: plain, no depth |
 | [v4.9](#v49-the-test-site-says-so) | 2026-12-25 | The test site has a small "Test" badge next to the wordmark on every page, and the tab says "JOEYY Test" | Test and prod are separate sites now; a tester should never wonder whose stamps these are |
 | [v4.8](#v48-turned-off-for-good-and-a-resent-tap) | 2026-12-12 | The turn-off sheet says a turned-off stand can't be turned back on, and to ask JOEYY for a replacement. A tap link sent again from the browser it stamped says "Stamp’s on your card" instead of "This link was already used" | A stand stays off for good, so say so before it's done; a diner whose answer was lost shouldn't be told their own stamp was refused |
@@ -44,6 +45,32 @@ shared from its Share menu).
 | [v1](#v1-paper-card) | 2026-11-11 | First build: punch card matching the iOS app, every tap and error state, redeem and staff screens | First version |
 
 ---
+
+## v5.1: the owner's side, start to finish
+
+**Why:** this is where a café decides whether to use JOEYY. The old pages asked for an email before showing anything,
+and stopped once the card was published.
+
+**What changed, for owners**
+- The front page opens with the stand and one button. Below it: a card to stamp, what it costs, how it works and fair
+  questions, including whether people can cheat.
+- Pick a kind of place and the card is finished: picture, colour, stamp and reward. Then change anything. The email
+  comes after, to keep it.
+- Publishing asks one real question: can someone collect again straight away, or wait some hours?
+- Asking for a stand, linking it and the first stamp are steps of their own, each with one thing to do.
+- Today says what to do next, then this week in stamps next to last week. Before the first stamp there are no zeros.
+- Settings holds the stands, the wait, a staff card to print, and pausing the card.
+- On a computer the words sit left and the card, stand or numbers right.
+- What the team hasn't decided is marked in yellow on the test site and left out on the prod site.
+
+**What changed, for customers**
+- The home page ends with "Run a café?", and the owner pages link back to your cards.
+- Tapping a stand whose card is paused says stamps are paused, and that the card is safe.
+
+![The front page](docs/iterations/v5.1-front-page.jpg)
+![Making a card](docs/iterations/v5.1-make-your-card.jpg)
+![Today](docs/iterations/v5.1-today.jpg)
+![Making a card on a computer](docs/iterations/v5.1-make-on-a-computer.jpg)
 
 ## v5.0: one look with the iPhone app
 

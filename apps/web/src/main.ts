@@ -38,11 +38,13 @@ async function start() {
   // The business site, loaded only when an owner opens it.
   const business = () => import('./business');
   route('/business', async () => (await business()).landingScreen());
+  route('/business/make', async () => (await business()).makeScreen());
   route('/business/sign-in', async () => (await business()).signInScreen());
   route('/business/setup', async (_params, query) => (await business()).setupScreen(query));
   route('/business/today', async () => (await business()).todayScreen());
   route('/business/card', async () => (await business()).cardScreen());
-  route('/business/stands', async () => (await business()).standsScreen());
+  route('/business/settings', async () => (await business()).settingsScreen());
+  route('/business/staff-card', async () => (await business()).staffCardScreen());
   route('/privacy', () => legalScreen('privacy'));
   route('/terms', () => legalScreen('terms'));
 

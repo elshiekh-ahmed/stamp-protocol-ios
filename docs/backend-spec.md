@@ -338,6 +338,8 @@ All routes are versioned under `/v1` and use JSON over HTTPS with UTC ISO 8601 t
 | GET | `/v1/partner/stands` | `{ stands, pairing }`: linked counter stands and the open pairing window ([web-connect.md](web-connect.md)) |
 | POST, DELETE | `/v1/partner/stands/pairing` | Open a 2-minute window to link a stand (`409 noLiveProgram` before a card is published), or close it |
 | POST | `/v1/partner/stands/{standId}/turn-off` | Turn a stand off for good; its taps answer `tagDisabled`. A lost stand is replaced, never turned back on |
+| PUT | `/v1/partner/stands/request` | `{ address }`: ask JOEYY for a stand |
+| PUT, DELETE | `/v1/partner/pause` | Stop new stamps, or start them again. Cards and earned rewards are kept |
 | GET | `/v1/partner/activity?from&to` | A day's stamps and rewards used (`first`, `stamp`, `earned`, `used`), newest first, at most 50. Never says who |
 | POST | `/v1/partner/rewards/{rewardId}/redeem` | Mark a presented reward redeemed (see open decision 1) |
 
@@ -396,6 +398,8 @@ routes as built are listed in `services/api/README.md`.
 - `punches` uses `PunchEvent.occurredAt`, `rewardsEarned` uses `Reward.earnedAt`, and
   `rewardsRedeemed` uses `Reward.redeemedAt`.
 - `rewardsWaiting` and `customersWithStackedRewards` are all-time.
+- `returningCardholders` is customers with stamps on more than one day in the range, by the business's clock.
+  `oneStampAway` is live cards one stamp from full. Both are in the .NET API only.
 - Apps choose periods in the business's time zone and send UTC instants.
 - Counts are read-only SQL aggregates scoped to the business, indexed by `businessId` and timestamp.
 

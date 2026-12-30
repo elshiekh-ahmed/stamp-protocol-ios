@@ -297,7 +297,8 @@ public static partial class PartnerEndpoints
 
         partner.MapPost("/program/versions", async (HttpContext context, ClaimsPrincipal user) =>
         {
-            var input = PartnerValidation.ParseProgram(await Body(context.Request));
+            var body = await Body(context.Request);
+            var asked = PartnerValidation.ParseProgram(body);
             VersionRow version;
             try
             {
@@ -305,9 +306,11 @@ public static partial class PartnerEndpoints
                 {
                     // Locking the business row serializes publishes, so version numbers never collide.
                     var business = await RequireBusiness(db, user.GetRequiredSubject(), lockRow: true);
+                    var input = asked;
                     if (business.CurrentVersionId is { } liveId)
                     {
                         var live = await db.QueryFirst($"SELECT {VersionRow.Columns} FROM program_versions WHERE id = $1", row => VersionRow.Read(row), liveId);
+                        if (PartnerValidation.KeepsWait(body)) input = input with { MinMinutesBetweenStamps = live!.MinMinutesBetweenStamps };
                         if (live!.Program() == input) throw new ApiError(409, "unchangedProgram", "This matches the published card. Make a change before publishing.");
                     }
                     if (input.CoverKey is { } cover) await RequireImage(db, business.Id, "cover", cover);
@@ -360,7 +363,16 @@ public static partial class PartnerEndpoints
                     (SELECT COUNT(*) FROM (
                         SELECT customer_id FROM rewards WHERE business_id = $1 AND redeemed_at IS NULL
                         GROUP BY customer_id HAVING COUNT(*) > 1
-                    ) stacked)::int AS "customersWithStackedRewards"
+                    ) stacked)::int AS "customersWithStackedRewards",
+                    (SELECT COUNT(*) FROM (
+                        SELECT c.customer_id FROM punches p
+                        JOIN cards c ON c.id = p.card_id
+                        JOIN businesses b ON b.id = p.business_id
+                        WHERE p.business_id = $1
+                        GROUP BY c.customer_id HAVING COUNT(DISTINCT (p.occurred_at AT TIME ZONE b.time_zone)::date) > 1
+                    ) returned)::int AS "returningCardholders",
+                    (SELECT COUNT(*) FROM cards c JOIN program_versions v ON v.id = c.program_version_id
+                        WHERE c.business_id = $1 AND c.status = 'active' AND c.punches = v.required_punches - 1)::int AS "oneStampAway"
                 """, row => new
                 {
                     enrolledCardholders = row.GetInt32(0),
@@ -369,6 +381,9 @@ public static partial class PartnerEndpoints
                     rewardsRedeemed = row.GetInt32(3),
                     rewardsWaiting = row.GetInt32(4),
                     customersWithStackedRewards = row.GetInt32(5),
+                    // People with stamps on more than one day, by the business's own clock.
+                    returningCardholders = row.GetInt32(6),
+                    oneStampAway = row.GetInt32(7),
                 }, business.Id, Instant(from), Instant(to));
             return Json.Send(counts!);
         });

@@ -29,6 +29,7 @@ public static partial class PartnerValidation
     public const int NameLimit = 40;
     public const int LocationLimit = 120;
     public const int RewardLimit = 60;
+    public const int AddressLimit = 200;
     private static readonly string[] Typefaces = ["standard", "rounded", "serif", "monospaced"];
     private static readonly string[] Artworks = ["rail", "cloud", "stone"];
     /// <summary>The same lists as CardLook and CardMood in the app and validation.ts. Only ever add to them.</summary>
@@ -186,6 +187,26 @@ public static partial class PartnerValidation
             limit = Integer(minutes, 1, 1440) ?? throw ApiError.Invalid("invalidMinMinutes", "Choose between 1 and 1440 minutes, or no limit.");
         }
         return new ProgramInput(punches, reward, theme, coverKey, limit);
+    }
+
+    /// <summary>
+    /// True when a publish doesn't mention the wait between stamps, which keeps the live one: the iPhone app doesn't
+    /// know the setting and must not clear it. Null still means no wait.
+    /// </summary>
+    public static bool KeepsWait(JsonElement? body) => body is { ValueKind: JsonValueKind.Object } value && Get(value, "minMinutesBetweenStamps") is null;
+
+    /// <summary>Where an owner wants their stand brought: <c>{ address }</c>.</summary>
+    public static string ParseStandRequest(JsonElement? body)
+    {
+        if (body is not { ValueKind: JsonValueKind.Object } value) throw ApiError.Invalid("invalidBody", "Send a JSON object.");
+        var address = Text(Get(value, "address")) is { } raw ? JsTrim(raw) : "";
+        if (address.Length == 0) throw ApiError.Invalid("missingAddress", "Enter the address for your stand.");
+        // The database counts code points, so a few very long emoji could pass here and not there: hold both limits.
+        if (CharacterCount(address) > AddressLimit || address.EnumerateRunes().Count() > 4 * AddressLimit)
+        {
+            throw ApiError.Invalid("addressTooLong", $"Use {AddressLimit} characters or fewer for the address.");
+        }
+        return address;
     }
 
     /// <summary>

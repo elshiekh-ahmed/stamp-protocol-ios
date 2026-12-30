@@ -173,7 +173,8 @@ export type TapResult =
   // `alreadyStamped`: this link's stamp is on this browser's card (a resend after a lost answer).
   | { outcome: 'replayed'; state?: CardState; alreadyStamped?: boolean }
   | { outcome: 'invalidTag' }
-  | { outcome: 'tagNotActive'; business?: Business }
+  // `paused`: the stand works, but the café paused its card.
+  | { outcome: 'tagNotActive'; business?: Business; paused?: boolean }
   | { outcome: 'tagDisabled'; business?: Business }
   // The owner's own tap while their business site is linking a stand: it linked, no stamp.
   | { outcome: 'standLinked'; business?: Business };

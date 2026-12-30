@@ -109,11 +109,17 @@ for what you press and teal for what you've earned.
 | `/discover` | Every place using JOEYY, filtered by All, New to you and Your cards, with a search box (`?q=` keeps the search) that asks the backend's Places API |
 | `/me` | Profile: your name (only you see it), your totals and recent stamps, how you're signed in, save, sign out, delete your account |
 | `/privacy`, `/terms` | Placeholders until the real policies exist |
-| `/business` | The business site for owners: what JOEYY is, then sign in with an email code |
-| `/business/setup` | Four steps with a live card: place, reward, look, then link a stand (`?step=`) |
-| `/business/today` | Today's stamps, rewards earned and rewards used, with each tap as it lands |
+| `/business` | The front page for owners: a card to try, what it costs, how it works, fair questions |
+| `/business/make` | Pick a kind of place, get a finished card and change anything on it. No account needed yet |
+| `/business/sign-in` | An email code keeps the card. Someone who already has one goes to Today |
+| `/business/setup` | Publish, ask for a stand, link it, first stamp (`?step=stand`, `link`, `first`) |
+| `/business/today` | What to do next, the last 7 days against the 7 before, and each tap as it lands |
 | `/business/card` | Edit and republish the card, with the preview beside the form |
-| `/business/stands` | Linked stands, when each was last tapped, turn one off, link another |
+| `/business/settings` | Stands, the wait between stamps, the staff card, pausing the card, sign out |
+| `/business/staff-card` | One page to print for whoever is on shift |
+
+Price, trial, delivery and the other things the team hasn't decided are in `src/business/undecided.ts`. The demo
+and test site mark them in yellow; the prod site leaves those sentences out until the answer is filled in.
 
 The business pages load on their own, so diners never download them. They call the shared API
 (`services/api`) with an owner's bearer token; the routes are in [docs/business-api.md](docs/business-api.md).

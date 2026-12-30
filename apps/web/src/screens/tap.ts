@@ -166,8 +166,10 @@ export async function tapScreen(api: StampApi, query: URLSearchParams) {
       return;
     case 'tagNotActive':
       messagePage({
-        headline: 'This stand isn’t set up yet',
-        message: `No stamp was added. Let the staff${result.business ? ` at ${result.business.name}` : ''} know so they can finish setting it up.`,
+        headline: result.paused ? 'Stamps are paused here' : 'This stand isn’t set up yet',
+        message: result.paused
+          ? `No stamp was added. ${result.business?.name ?? 'This place'} has paused its card for now. The stamps and rewards you have are safe.`
+          : `No stamp was added. Let the staff${result.business ? ` at ${result.business.name}` : ''} know so they can finish setting it up.`,
         action: { label: 'Open your cards', href: '/c' },
       });
       return;
@@ -179,12 +181,12 @@ export async function tapScreen(api: StampApi, query: URLSearchParams) {
       });
       return;
     case 'standLinked':
-      // The owner's phone, linking a stand from the business site: that page says "You're live" too.
+      // The owner's phone, linking a stand from the business site: that page moves on by itself.
       messagePage({
         drawing: 'stand',
         headline: 'Stand linked',
-        message: `Diners who tap it now get a stamp${result.business ? ` at ${result.business.name}` : ''}.`,
-        action: { label: 'Open your stands', href: '/business/stands' },
+        message: `It now gives stamps${result.business ? ` for ${result.business.name}` : ''}. Setting up on a computer? Go back to it: the page has moved on.`,
+        action: { label: 'Carry on here', href: '/business/setup?step=first' },
       });
       return;
   }
