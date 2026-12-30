@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { mkdir } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { checkNativeService } from "./check-native-service.mjs";
+import { checkAccountCards, checkNativeService } from "./check-native-service.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -20,10 +20,11 @@ export async function archiveLiveTap(origin, {
     if (!Array.isArray(extraArgs) || extraArgs.some((arg) => typeof arg !== "string")) {
         throw new Error("extraArgs must be a list of strings.");
     }
-    if (extraArgs.some((arg) => /^(LOYALTY_API_BASE_URL|LOYALTY_PROTOTYPE_MODE)=/.test(arg))) {
+    if (extraArgs.some((arg) => /^(LOYALTY_API_BASE_URL|LOYALTY_PROTOTYPE_MODE|JOEYY_API_BASE_URL)=/.test(arg))) {
         throw new Error("The service address and prototype mode come from the checked server, not extra arguments.");
     }
     const health = await checkNativeService(origin, request, { requirePrototype: prototypeMode, allowTemporaryTunnel });
+    if (!prototypeMode) await checkAccountCards(health.origin, request);
     await mkdir(dirname(archivePath), { recursive: true });
     const args = [
         "-project", "JOEYY.xcodeproj", "-scheme", "JOEYY",
@@ -35,6 +36,8 @@ export async function archiveLiveTap(origin, {
         "OTHER_SWIFT_FLAGS=$(inherited) -j1",
         `LOYALTY_API_BASE_URL=${health.origin}`,
         `LOYALTY_PROTOTYPE_MODE=${prototypeMode ? "YES" : "NO"}`,
+        // An account build signs in and reads its cards here, so it must be the server just checked.
+        ...(prototypeMode ? [] : [`JOEYY_API_BASE_URL=${health.origin}`]),
         ...extraArgs,
     ];
     const result = run("xcodebuild", args, { cwd: root, stdio: "inherit", shell: false });
