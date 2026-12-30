@@ -7,8 +7,8 @@ import { token } from './spring';
 import { visitDate } from './stamp-style';
 
 // The loyalty card, as in the iOS app: a cut-paper card in the cafe's own colour. Three sizes of the
-// same thing: stampCard (the full card with every stamp), poster (the swipeable card in Your cards and
-// Find a place) and cardBar (one line in a list).
+// same thing: stampCard (the full card with every stamp), poster (the swipeable card in Your
+// cards; Places has its own, placeFace in discover.ts) and cardBar (one line in a list).
 
 const shortDay = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
 
@@ -26,7 +26,7 @@ export function cardStatus(state: CardState, punches = state.card.punches) {
 }
 
 /** The name on its picture: on a paper label where the picture is busy, huge where the name is the picture. */
-function nameplate(business: Pick<Business, 'name' | 'location'>, theme: MerchantTheme) {
+export function nameplate(business: Pick<Business, 'name' | 'location'>, theme: MerchantTheme) {
   const look = lookOf(theme);
   const photo = Boolean(theme.coverURL);
   const label = photo || ['print', 'stripes', 'checks'].includes(look) || (['cutOut', 'bigStamp'].includes(look) && business.name.length > 12);
@@ -45,7 +45,7 @@ function cardTop(business: Business, theme: MerchantTheme, stamps: number, total
 }
 
 /** One place on the card: an empty circle, a stamp, or the reward at the end. */
-function spot(theme: MerchantTheme, index: number, stamps: number, total: number) {
+export function spot(theme: MerchantTheme, index: number, stamps: number, total: number) {
   const punch = punchOf(theme.punch);
   if (index === total - 1) return el('span', { class: `spot is-reward${stamps >= total ? ' is-ready' : ''}` }, rewardMark(punch));
   if (index < stamps) return el('span', { class: 'spot is-stamped', style: `--tilt:${punchTilt(index, punch)}deg` }, punchMark(punch));
@@ -155,7 +155,7 @@ export function stampCard(state: CardState, options: { shown?: number } = {}): C
       { duration: 700, easing: token('--spring-lift') },
     );
     const { solid, tint, ready } = cardColors(theme);
-    throwBits(root, 44, [solid, ready, tint, 'var(--accent-fill)'], 230, 420, 1500);
+    throwBits(root, 44, [solid, ready, tint, 'var(--print-coral)'], 230, 420, 1500);
     await wait(900);
   }
 
@@ -165,7 +165,7 @@ export function stampCard(state: CardState, options: { shown?: number } = {}): C
 const wait = (ms: number) => new Promise<void>((done) => window.setTimeout(done, ms));
 
 /** Bits of paper fanned upward from the middle of `from`, then pulled down. The same piece always flies the same way. */
-function throwBits(from: HTMLElement, bits: number, colours: string[], reach: number, fall: number, duration = 800) {
+export function throwBits(from: HTMLElement, bits: number, colours: string[], reach: number, fall: number, duration = 800) {
   const burst = el('span', { class: 'burst', 'aria-hidden': 'true' });
   from.append(burst);
   const scatter = (index: number, salt: number) => {
@@ -187,21 +187,24 @@ function throwBits(from: HTMLElement, bits: number, colours: string[], reach: nu
   window.setTimeout(() => burst.remove(), duration + 100);
 }
 
-/** The tall card at the top of Your cards, and a place's card in Find a place. */
-export function poster(business: Business, program: ProgramVersion, mine?: CardState) {
-  const total = mine?.card.requiredPunches ?? program.requiredPunches;
-  const stamps = mine?.card.punches ?? 0;
+/** What a place gives you, or how close you are once you have its card. */
+export function cardOffer(program: ProgramVersion, mine?: CardState) {
+  if (!mine) return `${program.requiredPunches} stamps for ${lowerFirst(program.rewardDescription)}`;
+  return mine.rewardsAvailable.length ? `Reward ready: ${lowerFirst(mine.rewardsAvailable[0].rewardDescription)}` : cardStatus(mine);
+}
+
+/** The tall card at the top of Your cards. */
+export function poster(state: CardState) {
+  const { business, program, card } = state;
+  const { requiredPunches: total, punches: stamps } = card;
   const { theme } = program;
   return el(
     'span',
     { class: 'card is-poster', style: themeStyle(theme) },
-    // A place that's new to you shows its picture nearly full, so there's something to look forward to.
-    cardTop(business, theme, mine ? stamps : Math.ceil(total * 0.7), total),
+    cardTop(business, theme, stamps, total),
     el('span', { class: 'card-panel' },
-      mine ? el('span', { class: 'spot-row', 'aria-hidden': 'true' }, ...Array.from({ length: total }, (_, index) => spot(theme, index, stamps, total))) : null,
-      el('span', { class: 'card-status' }, mine
-        ? (mine.rewardsAvailable.length ? `Reward ready: ${lowerFirst(mine.rewardsAvailable[0].rewardDescription)}` : cardStatus(mine))
-        : `${total} stamps for ${lowerFirst(program.rewardDescription)}`)),
+      el('span', { class: 'spot-row', 'aria-hidden': 'true' }, ...Array.from({ length: total }, (_, index) => spot(theme, index, stamps, total))),
+      el('span', { class: 'card-status' }, cardOffer(program, state))),
   );
 }
 

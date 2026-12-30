@@ -85,7 +85,7 @@ export async function cardsScreen(api: StampApi, open?: string) {
         el('section', { class: 'hero' }, el('h1', { class: 'headline' }, 'Your cards')),
         emptyState({
           title: 'No cards yet',
-          text: 'Hold your phone near a JOEYY stand at the counter to start your first card. No app or sign-up needed.',
+          text: 'Hold your phone near a JOEYY stand at the counter to start your first card. Then add it to your digital wallet to keep it with you.',
           action: { label: 'Find a place', href: '/discover' },
         }),
         el('section', { class: 'block' }, signInBanner(api, () => void cardsScreen(api), 'Cards on another phone?')),
@@ -109,7 +109,7 @@ export async function cardsScreen(api: StampApi, open?: string) {
           ? el('p', { class: 'subline' }, el('a', { class: 'ready-link', href: '/rewards' }, plural(ready, 'reward is ready', 'rewards are ready')))
           : el('p', { class: 'subline' }, plural(data.cards.length, 'place', 'places'))),
       el('ul', { class: 'posters', 'aria-label': 'Closest to a reward' }, ...closest.map((state) =>
-        el('li', {}, el('a', { class: 'poster-link', href: cardLink(state) }, poster(state.business, state.program, state))))),
+        el('li', {}, el('a', { class: 'poster-link', href: cardLink(state) }, poster(state))))),
       allCards(api, data.cards),
       el('section', { class: 'save' }, identityNote(api, data.identity, () => void cardsScreen(api))),
       footer(),

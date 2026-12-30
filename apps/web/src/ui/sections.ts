@@ -6,18 +6,11 @@ import { milestones } from './progress';
 
 const timeFormat = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
 
-let introPlayed = false;
-
-/**
- * The JOEYY mark: an orange tile with one punched hole. The header's mark plays its intro once
- * per visit (the tile lands, the hole punches through), not on every page.
- */
-export function logoMark(size = 26, intro = false) {
-  const playIntro = intro && !introPlayed;
-  if (playIntro) introPlayed = true;
+/** The JOEYY mark: a tile with one punched hole. */
+export function logoMark(size: number) {
   return svg(
     'svg',
-    { class: `logo-mark${playIntro ? ' is-intro' : ''}`, width: size, height: size, viewBox: '0 0 32 32', 'aria-hidden': 'true' },
+    { class: 'logo-mark', width: size, height: size, viewBox: '0 0 32 32', 'aria-hidden': 'true' },
     svg('rect', { width: 32, height: 32, rx: 8, class: 'logo-tile' }),
     svg('circle', { cx: 16, cy: 16, r: 6.5, class: 'logo-hole' }),
   );
@@ -76,8 +69,8 @@ export function visitHistory(state: CardState) {
 /** A three-step explainer. Open by default the first time someone uses JOEYY. */
 export function howItWorks(open: boolean) {
   const steps: [string, string][] = [
-    ['Hold near the stand', 'Hold the top of your phone near the JOEYY stand after you pay. No app needed.'],
-    ['Collect stamps', 'Each visit adds one stamp. Your card is kept here, and in Apple Wallet if you add it.'],
+    ['Hold near the stand', 'Hold the top of your phone near the JOEYY stand after you pay.'],
+    ['Collect stamps', 'Each visit adds one stamp. Your card is kept here, and in your digital wallet if you add it.'],
     ['Get your reward', 'When the card is full, press Use now at the counter, hold your phone near the stand, and show your screen to the staff.'],
   ];
   return el(

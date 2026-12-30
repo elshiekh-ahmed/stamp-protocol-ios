@@ -122,7 +122,7 @@ summary,
   padding: var(--space-5) var(--gutter);
 }
 
-/* ---------- Buttons (PrimaryButton / SecondaryButton in Design.swift) ---------- */
+/* ---------- Buttons ---------- */
 
 .button {
   display: inline-flex;
@@ -167,15 +167,13 @@ summary,
 .button-primary {
   background: var(--accent-fill);
   color: var(--on-accent);
-  box-shadow: 0 4px 0 var(--accent-lip);
 }
 
-/* Using a reward: teal, like everything earned. */
+/* Using a reward: green, like everything earned. */
 .button-reward {
   min-height: 48px;
   background: var(--ok-solid);
   color: var(--on-accent);
-  box-shadow: 0 4px 0 var(--ok-lip);
 }
 
 .button-secondary {
@@ -183,13 +181,12 @@ summary,
   background: var(--surface);
   color: var(--accent);
   font-size: var(--step-0);
-  box-shadow: var(--shadow-raised);
+  box-shadow: inset 0 0 0 1.5px currentColor;
 }
 
-/* The button goes down onto its lip. */
+/* The button gives a little. */
 :is(.button-primary, .button-reward, .button-secondary):active:not(:disabled) {
-  transform: translateY(3px);
-  box-shadow: 0 1px 0 var(--lip);
+  transform: translateY(2px);
 }
 
 .button-quiet {
@@ -223,7 +220,7 @@ summary,
   margin: auto auto 0;
   padding: var(--space-2) var(--gutter) calc(var(--space-5) + env(safe-area-inset-bottom));
   border: 0;
-  border-radius: 24px 24px 0 0;
+  border-radius: 12px 12px 0 0;
   background: var(--paper);
   color: var(--text);
   overflow-y: auto;
@@ -237,7 +234,7 @@ summary,
 
 /* The dimming follows the sheet: half-way down, half as dark. */
 .sheet::backdrop {
-  background: rgb(43 29 20 / 0.5);
+  background: rgb(30 42 68 / 0.55);
   opacity: var(--sheet-progress, 1);
 }
 
@@ -268,7 +265,7 @@ summary,
   gap: var(--space-3);
 }
 
-/* Every sheet's title is a heading in the rounded type, left-aligned like the page's own. */
+/* Every sheet's title is a heading left-aligned like the page's own. */
 .sheet-title {
   font-family: var(--font-display);
   font-size: 1.625rem;
@@ -283,7 +280,7 @@ summary,
   text-wrap: pretty;
 }
 
-/* The reward, on teal like its ticket. */
+/* The reward, on green like its ticket. */
 .sheet-reward {
   font-family: var(--font-display);
   font-size: var(--step-2);
@@ -395,12 +392,11 @@ summary,
 
 @media (hover: hover) and (pointer: fine) {
   .button-primary:not(:disabled):hover {
-    background: color-mix(in srgb, var(--accent-fill) 88%, var(--text));
+    background: var(--print-navy-soft);
   }
 
   .button-secondary:not(:disabled):hover {
     background: color-mix(in srgb, var(--text) 6%, var(--surface));
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, var(--rule));
   }
 
   .button-quiet:not(:disabled):hover {

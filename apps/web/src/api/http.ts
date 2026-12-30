@@ -16,6 +16,8 @@ import {
 // Talks to the shared backend. The diner is identified by the server's HttpOnly
 // anonymous cookie, so every request sends credentials and never a customer ID.
 export class HttpStampApi implements StampApi {
+  identity?: Identity;
+
   constructor(private readonly base: string) {}
 
   protected async request<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -32,7 +34,11 @@ export class HttpStampApi implements StampApi {
     }
     // 204 No Content (sign out, cancel, reorder) has no body to read.
     if (response.status === 204) return undefined as T;
-    if (response.ok) return (await response.json()) as T;
+    if (response.ok) {
+      const answer = (await response.json()) as T & { identity?: Identity };
+      if (answer.identity) this.identity = answer.identity;
+      return answer;
+    }
     // The shared API answers { error, message }; older routes answered { code }.
     const detail = (await response.json().catch(() => ({}))) as { code?: ApiError['code']; error?: ApiError['code'] };
     throw new ApiError(detail.error ?? detail.code ?? 'server', `HTTP ${response.status}`);

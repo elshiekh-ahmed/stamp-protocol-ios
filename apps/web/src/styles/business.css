@@ -551,7 +551,7 @@ fieldset.biz-field legend {
   display: grid;
   gap: var(--space-1);
   padding: var(--space-4);
-  border-radius: var(--radius-card);
+  border-radius: var(--radius-panel);
   background: var(--surface);
   box-shadow: 0 0 0 1px var(--rule);
 }

@@ -10,9 +10,9 @@ unless told otherwise) and the files it touches.
 
 Check:
 - **Theme:** colours come only from tokens in src/styles/tokens.css or the card's own
-  variables from `cardStyle()` (`--solid`, `--panel`, `--stamp`…). Orange is for pressing, teal only for
+  variables from `cardStyle()` (`--solid`, `--panel`, `--stamp`…). Drawings and whole sections use the print inks (`--print-*`). Navy is for pressing, green only for
   something earned. Flag any new hex or rgb colour.
-- **Type:** Nunito (`--font-display`) for headings and figures, the system font for UI text, `--m-font` for a café's name.
+- **Type:** Instrument Sans everywhere; on a café's card the app's type (`--font-app`, `--font-app-display`), and `--m-font` for the café's name.
 - **Consistency:** a card looks the same on the tap page and when opened in Your cards (both use
   `cardSections()`). New pieces reuse existing ones instead of near-copies.
 - **Mobile:** nothing overflows at 320px; tap targets are at least 40px; it works one-handed.

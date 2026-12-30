@@ -198,6 +198,8 @@ export class ApiError extends Error {
 }
 
 export interface StampApi {
+  /** Who this browser is, from the last answer that said so. Undefined until one has. */
+  readonly identity?: Identity;
   /** `enc` is the stand's encrypted data when it mirrors some. */
   tap(picc: string, cmac: string, enc?: string): Promise<TapResult>;
   myCards(): Promise<{ identity: Identity; cards: CardState[] }>;

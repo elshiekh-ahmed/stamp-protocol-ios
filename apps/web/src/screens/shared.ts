@@ -6,7 +6,7 @@ import { drawing, skeleton, type Drawing } from '../ui/placeholders';
 import { accountName, cardActions, header, rewardTicket, signInBanner, type SignedIn } from '../ui/components';
 import { panelTitle } from '../ui/icons';
 import { el, prefersReducedMotion } from '../ui/dom';
-import { howItWorks, logoMark, verifiedSeal, visitHistory } from '../ui/sections';
+import { howItWorks, verifiedSeal, visitHistory } from '../ui/sections';
 import { token } from '../ui/spring';
 import { pageMounted } from '../ui/page-transition';
 import { startRedeem } from './redeem';
@@ -14,6 +14,8 @@ import { startRedeem } from './redeem';
 export function mount(...nodes: (Node | null)[]) {
   const app = document.getElementById('app')!;
   app.replaceChildren(...nodes.filter((node): node is Node => node !== null));
+  // The bar around the page, on a phone, is the page's colour.
+  document.querySelector<HTMLMetaElement>('meta[name=theme-color]')!.content = getComputedStyle(document.body).backgroundColor;
   pageMounted();
   // Move focus to the page heading so screen readers start at the news, not the logo.
   const heading = app.querySelector<HTMLElement>('h1');
@@ -23,21 +25,17 @@ export function mount(...nodes: (Node | null)[]) {
   }
 }
 
+const plainFrame = (...nodes: Node[]) => el('main', { class: 'page page-loading' }, header(), ...nodes);
+
 /**
  * Runs `work`, and if it takes longer than a blink, shows the page's shape meanwhile (so a fast
- * answer never flashes a skeleton). Screen readers hear `label`.
+ * answer never flashes a skeleton). Screen readers hear `label`. A page with its own frame passes it.
  */
-export async function loading<T>(work: Promise<T>, label: string): Promise<T> {
+export async function loading<T>(work: Promise<T>, label: string, frame = plainFrame): Promise<T> {
   const timer = window.setTimeout(() => {
-    mount(
-      el(
-        'main',
-        { class: 'page page-loading', 'aria-busy': 'true' },
-        header(),
-        el('h1', { class: 'visually-hidden' }, label),
-        skeleton(),
-      ),
-    );
+    const page = frame(el('h1', { class: 'visually-hidden' }, label), skeleton());
+    page.setAttribute('aria-busy', 'true');
+    mount(page);
   }, 150);
   try {
     return await work;
@@ -215,9 +213,11 @@ export function footer() {
   return el(
     'footer',
     { class: 'footer' },
-    el('p', { class: 'footer-brand', translate: 'no' }, logoMark(20), 'Joeyy'),
+    el('p', { class: 'footer-brand', translate: 'no' }, 'joeyy'),
     el('p', {}, 'Stamp cards for the places you love. Every stamp is verified at the counter, and restaurants see your visits, never your name or number.'),
-    el('nav', { class: 'footer-links', 'aria-label': 'Legal' },
+    el('nav', { class: 'footer-links', 'aria-label': 'More' },
+      el('a', { href: '/rewards' }, 'Rewards'),
+      el('a', { href: '/business' }, 'For cafés'),
       el('a', { href: '/privacy' }, 'Privacy'),
       el('a', { href: '/terms' }, 'Terms')),
   );

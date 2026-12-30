@@ -10,6 +10,11 @@ shared from its Share menu).
 
 | Version | Date | What changed | Why |
 | --- | --- | --- | --- |
+| [v6.4](#v64-places-told-in-pictures) | 2026-12-30 | Places keeps its grid of cards, on plain cream with softer grain. Each card has a drawing of what you go there for on its counter, over two rows of visits. Three pictures at the top show how JOEYY works | The page made you read every card; now you can look it over. It also didn't look like the landing page |
+| [v6.3](#v63-one-card-and-warmer-words) | 2026-12-30 | "Support local. Get rewarded.", with signing in and running a cafe on the first screen. The frame on the wall holds a print of beans and cups. "How it works" is one 3D card with the three steps beside it, not three cards. The words are warmer, and say cards live in your digital wallet instead of "no app, no account" | Three copies of one card said the same thing three times; there is an iPhone app and there are accounts, so the old pitch was misleading |
+| [v6.2](#v62-punch-it-yourself-and-the-drawer) | 2026-12-29 | The three "how it works" cards are thick paper in 3D that you punch yourself, and the clippings can be knocked about. A junk drawer of lost paper cards replaces "Cafes you can start at" | The page told people about punching instead of letting them; a list of cafes said less than the reason paper cards fail |
+| [v6.1](#v61-a-punch-card-not-a-picture) | 2026-12-29 | The landing page is about one paper punch card: framed on the wall, filling up as you scroll, full in the wallet. Each cafe has its own, with a drawn scene. The picture that was coloured in is gone | JOEYY is punch cards; a picture that fills in with colour told the wrong story |
+| [v6.0](#v60-a-printed-cafe-poster) | 2026-12-27 | A landing page drawn as a printed cafe: a counter, a picture that prints a piece per tap, torn-paper sections. The whole site takes its cream paper, navy ink, square buttons and Instrument Sans; the header is Cards, Places, You. Cards don't change | The landing page was a list of panels and didn't show what JOEYY is; the site needed a look of its own |
 | [v5.0](#v50-one-look-with-the-iphone-app) | 2026-12-27 | The whole site takes the iPhone app's look: cream paper, cut-paper cards with the picture, colour and stamp the café picks, chunky orange buttons, teal for rewards. Your cards is posters and bars; rewards have their own page; owners pick from 8 pictures, 6 colours and 10 stamps | The app was redesigned and the site no longer looked like the same product; feedback on the site: plain, no depth |
 | [v4.9](#v49-the-test-site-says-so) | 2026-12-25 | The test site has a small "Test" badge next to the wordmark on every page, and the tab says "JOEYY Test" | Test and prod are separate sites now; a tester should never wonder whose stamps these are |
 | [v4.8](#v48-turned-off-for-good-and-a-resent-tap) | 2026-12-12 | The turn-off sheet says a turned-off stand can't be turned back on, and to ask JOEYY for a replacement. A tap link sent again from the browser it stamped says "Stamp’s on your card" instead of "This link was already used" | A stand stays off for good, so say so before it's done; a diner whose answer was lost shouldn't be told their own stamp was refused |
@@ -44,6 +49,140 @@ shared from its Share menu).
 | [v1](#v1-paper-card) | 2026-11-11 | First build: punch card matching the iOS app, every tap and error state, redeem and staff screens | First version |
 
 ---
+
+## v6.4: Places, told in pictures
+
+**Why:** Places was a grid of cards you had to read: a name, a place and "8 stamps for a free espresso", eight times. It
+should look like the landing page's neighbour, but cleaner, and tell you what each place is at a glance.
+
+**Tried first:** one sheet of the landing page's blue with a line of type for each place. It was clean, and too plain:
+it was all reading, and it lost the cards.
+
+**What changed**
+- The page is plain cream, with its grain at under half strength. The cards bring the colour.
+- What you go there for stands on each card's panel like a counter: a cup, a coffee pot, a teapot, a loaf, a
+  croissant, a bowl of noodles or an ice cream (`src/ui/treat.ts` picks it from the reward, then the kind of place,
+  then the name). They're new drawings in the landing page's hand. A place we have no drawing for keeps its own
+  picture, and so does one with a photo.
+- The wall behind is still the picture the cafe picked, with a sun in the cafe's colour so the treat stands out.
+- "10 stamps for" is now ten places, in two rows like a paper punch card, with the reward last. "Ready" is on a card with a reward to use.
+- Three pictures sit beside the headline: tap the stand, fill the card, free coffee.
+- The cards hold still until you point at one: its treat hops, its steam curls, and on a place that's new to you the
+  stamps land and fade, to show what they're for. The stamps play once, and again only after the card has left the
+  screen and come back.
+- "Find a place" is now "Good things nearby."
+- Four cards across on a computer, two on a phone, so you see the places without scrolling through them.
+- Search is a line, not a box. The filters show counts, and only appear once you have a card.
+- The menu, on every page, is joeyy, our•cafes and Sign in. Cards is gone: joeyy opens your cards once you have one.
+  Sign in opens the sheet the landing page's button does, and turns into You once you're signed in. On the landing
+  page and Places the wordmark and the links are in the corners (`header({ corner: true })`), so the landing
+  page's lamp hangs over the framed print now.
+- On the landing page, "Nine stamps in. Then you lost it." (was holes), and it ends with "We saved you a seat." over
+  the stools (was "Your local is waiting."). Elsewhere a visit is a "hole punch", not a "hole".
+
+![Places on a computer](docs/iterations/v6.4-places-computer.jpg)
+![Places on a phone](docs/iterations/v6.4-places-phone.jpg)
+
+## v6.3: one card, and warmer words
+
+**Why:** three 3D cards in a row were the same card three times. And "No app. No account." was the wrong pitch: JOEYY
+has an iPhone app and accounts. What matters to a diner is that the card lives in their digital wallet.
+
+**What changed**
+- The frame on the wall holds a print instead of the card: eight beans and cups around JOEYY, in the page's inks
+  (`src/landing/wall-print.ts`). `--print-lilac` is new, for one of its squares.
+- A tidier counter: the stacked cups, the jar of coffee and the machine's white hose are gone, and the machine, the
+  stand and the phone moved right.
+- The steps talk about the loyalty card and its reward, not about holes and shapes.
+- One bigger card. Scrolling down punches seven holes and leaves the last for the visitor. Scrolling up no longer
+  mends them: the card starts over only when a full one is clicked. The three steps are a list
+  beside it (under it on a phone), and each step's bean turns solid once the card has got that far.
+- The wallet section says "Your cards live in your digital wallet". The site's own words say "digital wallet"; only
+  the button that adds a card names Apple Wallet or Google Wallet.
+- Your cards, How JOEYY works and the business page no longer say "no app" either.
+- "The cafe sees a visit. It never sees you." is gone: the page is about loyalty and rewards. In its place, "Your
+  coffee place. Your bakery. Your Sunday spot." with a phone on the shelf, its digital wallet open on a card for
+  each. The footer and the sign-in sheet still say cafes never see your name.
+- The headline sells the point of a loyalty card: "Support local. Get rewarded." It was "Every visit punches a hole",
+  which only said how it works; the steps further down still do.
+- **Try a tap** and Find a cafe left the first screen, with the line under the headline and the count under the
+  frame, so it says one thing and offers two. The card further down is the one to punch.
+- The two signs moved from the end of the page to the first screen, smaller: "Want to start collecting?" (was "New
+  phone?", and opens the "Keep your stamps" sheet) and "Run a cafe?". The counter always leaves room for them.
+- The print is small, so the headline and the signs get the room.
+- joeyy, Cards, Places and You sit in the top left corner of the landing page.
+- The page ends back at the counter: "Your local is waiting.", and Find a cafe.
+
+![The landing page on a computer](docs/iterations/v6.3-landing-computer.jpg)
+![The landing page on a phone](docs/iterations/v6.3-landing-phone.jpg)
+
+## v6.2: punch it yourself, and the drawer
+
+**Why:** punching is the fun part, so visitors should get to do it. And the page never said what's wrong with paper.
+
+**What changed**
+- The three cards tilt towards the mouse and have a real thickness, seen at the edge and inside every hole. They stay
+  paper: matte, grainy, with a pale cut edge. A first version had a shine on it and looked like plastic.
+- Click or tap a card and the punch comes down on the nearest visit. Scrolling punches the first ones, up to 1, 4 and 7,
+  and takes them back when you scroll up; the visitor's own holes stay. The third card's "Free" is left for them.
+- Clippings land on a ledge and pile up. The mouse or a sideways swipe knocks them along it and off the ends; up and
+  down still scrolls the page.
+- "Nine holes in. Then you lost it." is a junk drawer with five lost cards: one hole short, washed, stained, chewed, and
+  used as a bookmark. Drag them about, or pick one up to read what happened. It leads into "No paper card to lose".
+- "Cafes you can start at" is gone. Find a cafe and Places still lead to the list.
+- With Reduce Motion on, cards can still be punched, and clippings are simply on the ledge.
+
+![The landing page on a computer](docs/iterations/v6.2-landing-computer.jpg)
+![The landing page on a phone](docs/iterations/v6.2-landing-phone.jpg)
+
+## v6.1: a punch card, not a picture
+
+**Why:** v6.0's landing page showed a picture being printed and coloured in. JOEYY is a hole-punched stamp card, so
+the page should look like one.
+
+**What changed**
+- The frame on the wall holds a punch card. **Try a tap** holds the phone to the stand, a hole punch comes down, and
+  the paper drops onto the counter and stays there. A full card gets round confetti and the "Free coffee" seal.
+- Every card has a drawn scene (a cup, a coffee pot, a teapot or a loaf on a checked cloth) over a strip of visits.
+  The scene is all there from the start; only the holes change. A first version had plain cards with round holes, like
+  the wallet's; next to the drawings it looked empty.
+- The holes are real, in the cafe's own punch: the wall, the yellow sheet or the page shows through them.
+- "How it works" is the same card with one hole, four, then full, punched one by one as you scroll. It ends up in
+  the front of the wallet.
+- "Cafes you can start at" shows each cafe's card: what it's known for, its punch shape and its number of visits.
+- That sheet has a row of punched holes along the top.
+- The words follow: "Every visit punches a hole", "Fill the card".
+- The strip is drawn in code (`src/landing/punch-card.ts`) with the artwork's wobble, grain and flecks, because every
+  cafe's is different. The crayon is gone.
+- A real card in the site still gains a piece of its picture with each stamp, as in the iPhone app.
+
+![The landing page on a computer](docs/iterations/v6.1-landing-computer.jpg)
+![The landing page on a phone](docs/iterations/v6.1-landing-phone.jpg)
+
+## v6.0: a printed cafe poster
+
+**Why:** the landing page explained JOEYY in panels of text. Now it shows it: every visit prints a piece of a
+picture, and the finished picture is the reward.
+
+**What changed**
+- The landing page is a cafe in print: a counter with a stand on it, a picture on the wall, and one torn sheet of
+  colour per idea. **Try a tap** holds the phone to the stand and prints the next piece.
+- The drawings are artwork from the design canvas (`src/landing/art/`, 1.2 MB, most of it loaded as you scroll). A first
+  version drew them in code; they came out flat and clean, without the pastel, hand-printed feel, so it was dropped.
+- It moves like paper and crayon. As you scroll, the three steps are coloured in from corner to corner and cards tuck
+  into the wallet; scrolling up rewinds them. The rest plays by itself: the regular's cup comes back to the shelf,
+  steam flicks between three drawings, the lamp sways, the stand's waves ask for a tap, and a finished picture gets
+  a "Free coffee" seal. The moving parts were cut out of the artwork, with the hidden
+  parts of the cards drawn in. With Reduce Motion on, everything is simply in place.
+- The sheet colours are the artwork's own (`--print-*` in tokens.css).
+- "Cafes you can start at" shows the first four real places, each with a print of what it serves.
+- The rest of the site follows: cream paper, navy ink, square navy buttons, Instrument Sans, green for rewards.
+- The header is Cards, Places and You. Rewards and For cafés moved to the footer, and the menu is gone.
+- A café's card looks exactly as before, because it has to match the iPhone app.
+
+![The landing page on a computer](docs/iterations/v6.0-landing-computer.jpg)
+![The landing page on a phone, with the picture finished](docs/iterations/v6.0-landing-phone.jpg)
+![Your cards](docs/iterations/v6.0-your-cards.jpg)
 
 ## v5.0: one look with the iPhone app
 

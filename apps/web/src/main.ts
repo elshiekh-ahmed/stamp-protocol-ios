@@ -7,11 +7,10 @@ import './styles/motion.css';
 import { createApi } from './api';
 import { interceptLinks, navigate, resolve, route } from './router';
 import { cardsScreen, legalScreen, rewardsScreen, signedInScreen, walletRestoreScreen } from './screens/cards';
-import { homeScreen } from './screens/home';
-import { discoverScreen } from './screens/discover';
 import { profileScreen } from './screens/profile';
 import { redeemScreen } from './screens/redeem';
 import { tapScreen } from './screens/tap';
+import { connectHeader } from './ui/components';
 import { installSpringEasings } from './ui/spring';
 
 async function start() {
@@ -22,7 +21,9 @@ async function start() {
   const edge = () => document.documentElement.toggleAttribute('data-scrolled', window.scrollY > 4);
   window.addEventListener('scroll', edge, { passive: true });
   const api = await createApi();
-  route('/', () => homeScreen(api));
+  connectHeader(api);
+  // The landing page and Places have drawings, so they're loaded on their own: a tap at a stand never downloads them.
+  route('/', async () => (await import('./screens/home')).homeScreen(api));
   route('/t', (_params, query) => tapScreen(api, query));
   // The paths the team's programmed stands use (the app's verifier accepts all three).
   for (const path of ['/tap', '/tag', '/tagtt']) route(path, (_params, query) => tapScreen(api, query));
@@ -33,7 +34,7 @@ async function start() {
   route('/r/:intentId', ({ intentId }) => redeemScreen(api, intentId));
   route('/w/:token', ({ token }) => walletRestoreScreen(api, token));
   route('/signed-in', (_params, query) => signedInScreen(api, query));
-  route('/discover', (_params, query) => discoverScreen(api, query.get('q') ?? ''));
+  route('/discover', async (_params, query) => (await import('./screens/discover')).discoverScreen(api, query.get('q') ?? ''));
   route('/me', () => profileScreen(api));
   // The business site, loaded only when an owner opens it.
   const business = () => import('./business');

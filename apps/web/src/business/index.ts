@@ -4,7 +4,6 @@ import { loading, mount } from '../screens/shared';
 import { notice, openSheet, toast, wordmark } from '../ui/components';
 import { announce, busy, countdown, el, haptic } from '../ui/dom';
 import { icon, panelTitle } from '../ui/icons';
-import { logoMark } from '../ui/sections';
 import { createPartnerApi, PartnerError, type Activity, type Dashboard, type LiveProgram, type PartnerApi, type PartnerBusiness, type Stand, type Stands } from './api';
 import { draftFrom, ideas, LIMITS, lookFields, preview, programInput, stepper, textField, type Draft } from './card-form';
 
@@ -76,7 +75,7 @@ function bizFooter() {
   return el(
     'footer',
     { class: 'footer biz-footer' },
-    el('p', { class: 'footer-brand', translate: 'no' }, logoMark(20), 'Joeyy for business'),
+    el('p', { class: 'footer-brand', translate: 'no' }, 'joeyy for business'),
     el('p', {}, 'Diners stay anonymous. You see visits and rewards, never names, numbers or emails.'),
     el('nav', { class: 'footer-links', 'aria-label': 'More' }, el('a', { href: '/' }, 'The diner side'), el('a', { href: '/privacy' }, 'Privacy'), el('a', { href: '/terms' }, 'Terms')),
   );
@@ -121,7 +120,7 @@ export async function landingScreen() {
     el('div', { class: 'biz-split' },
       el('section', { class: 'hero biz-hero' },
         el('h1', { class: 'headline' }, 'A stamp card that lives on your counter.'),
-        el('p', { class: 'subline' }, 'Diners hold their phone near your JOEYY stand after they pay, and the stamp lands. No app to download, no paper cards to print.'),
+        el('p', { class: 'subline' }, 'Diners hold their phone near your JOEYY stand after they pay, and the stamp lands. Their card lives in their digital wallet, so you have no paper cards to print.'),
         el('a', { class: 'button button-primary biz-cta', href: '/business/sign-in' }, 'Make your card'),
         el('p', { class: 'biz-aside' }, 'Already set up? ', el('a', { href: '/business/sign-in' }, 'Sign in'))),
       preview(sample).root),

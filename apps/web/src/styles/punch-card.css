@@ -1,0 +1,27 @@
+/* Drawn punch cards (src/landing/punch-card.ts), on the landing page and in Places' story. */
+
+.punch-card {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+
+.card-shade {
+  fill: color-mix(in srgb, var(--print-navy) 18%, transparent);
+}
+
+.spot-free,
+.print-name {
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  text-anchor: middle;
+}
+
+.print-name {
+  fill: var(--print-white);
+}
+
+.hole:not(.is-punched) {
+  visibility: hidden;
+}

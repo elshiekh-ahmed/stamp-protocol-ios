@@ -27,14 +27,27 @@ the backend contract.
 ## Rules
 
 - **Colours only from theme tokens** in src/styles/tokens.css (`--paper`, `--surface`, `--text`, `--muted`,
-  `--rule`, `--accent`, `--accent-fill`, `--ok`, `--ok-solid`) and the card's own variables, which `cardStyle()`
+  `--rule`, `--accent`, `--accent-fill`, `--ok`, `--ok-solid`), the print inks (`--print-*`) for drawings and whole sections, and the card's own variables, which `cardStyle()`
   sets from the café's theme (`--solid`, `--tint`, `--panel`, `--panel-ink`, `--stamp`…). No new hex colours in
-  components. Orange is for what you press; teal is only for something earned.
-- **The iPhone app leads.** Cards, stamp shapes and pictures match the app's; the drawing code is
+  components. Navy is for what you press; green is only for something earned.
+- **The iPhone app leads on cards.** The site around them is a printed cafe poster (see DESIGN_LOG.md v6.0), but cards, stamp shapes and pictures match the app's; the drawing code is
   src/ui/card.ts, card-art.ts, card-colors.ts and punch.ts. This is a website, not an app in a frame: no bottom
   tab bar, phone width first, and a real layout on a computer.
-- **Type:** Nunito (`--font-display`) for headings and figures, the system font for everything else, and the
-  café's own lettering (`--m-font`) for its name.
+- **Type:** Instrument Sans everywhere, bold and tight for headings. A café's card keeps the iPhone app's type
+  (`--font-app`, `--font-app-display`) and the café's own lettering (`--m-font`) for its name.
+- **Landing page:** its look comes from drawn, grainy artwork in `src/landing/art/` (listed in `src/landing/art.ts`, laid
+  out in `src/styles/landing.css`). Don't redraw it as flat shapes: the rough edges and grain are the point. It loads on
+  its own, so a tap never downloads it. Anything that moves is its own file. `counter-phone.webp` is the right end of
+  `counter.webp`, for phones: when the counter changes, cut it again. The page is about punch cards, not
+  pictures that fill in: `src/landing/punch-card.ts` puts a drawn scene over a strip of real holes. A card without
+  a scene looks empty.
+  The print in the frame is `wall-print.ts`.
+  How a card works (`card-3d.ts`, `clippings.ts`) and the wallet run on scrolling (`motion.ts`); the rest just plays.
+  There is one 3D card, and it stays matte paper: grain, a cut edge, no gloss. The drawer of lost cards is `lost-cards.ts`.
+- **Places** (`src/screens/discover.ts`, `src/styles/discover.css`): plain cream with softer grain, so the cards bring
+  the colour. Pictures tell it, not sentences: three tiles for how JOEYY works (`src/landing/story.ts`), and on each
+  card what you go there for (`src/ui/treat.ts`) standing on the panel like a counter, over the visits to the reward.
+  A new treat is drawn in the same hand as the others (`src/landing/art/treat-*.webp`) with nothing behind it.
 - **Copy:** plain words from the diner's side, sentence case, short. Buttons say what happens.
 - **Security:** never trust the browser. Every tap is checked on the server, counters must go up,
   rewards are used once, pass links only open stamp cards. Never log or commit secrets: `.wallet/`

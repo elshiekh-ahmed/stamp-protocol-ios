@@ -1,5 +1,5 @@
 /* The app frame and the structure around content: panels, milestones,
-   recent stamps, Discover, skeletons, and empty states. */
+   recent stamps, skeletons, and empty states. */
 
 /* ---------- Icons (src/ui/icons.ts) ---------- */
 
@@ -21,7 +21,7 @@
   --gutter: var(--pad);
   margin-top: var(--space-3);
   padding: var(--pad);
-  border-radius: 20px;
+  border-radius: var(--radius-panel);
   background: var(--surface);
   box-shadow: var(--shadow-raised);
 }
@@ -39,8 +39,8 @@
   width: 32px;
   height: 32px;
   border-radius: 50%;
+  background: var(--print-yellow);
   color: var(--accent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 38%, transparent);
 }
 
 .panel-note {
@@ -69,7 +69,7 @@
 }
 
 .how {
-  border-radius: 20px;
+  border-radius: var(--radius-panel);
 }
 
 .block:has(> .how) {
@@ -90,7 +90,7 @@
 
 .milestone {
   padding: 5px 10px 4px;
-  border-radius: 999px;
+  border-radius: var(--radius-control);
   background: var(--accent-wash);
   color: var(--accent);
   font-family: var(--font-display);
@@ -162,100 +162,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* ---------- Discover ---------- */
-
-/* Discover's search box: a search field with a magnifier drawn in the text colour. */
-.place-search {
-  position: relative;
-  margin-top: var(--space-5);
-}
-
-.place-search::before {
-  content: '';
-  position: absolute;
-  top: 50%;
-  left: var(--space-4);
-  width: 18px;
-  height: 18px;
-  translate: 0 -50%;
-  background: var(--muted);
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='6.5'/%3E%3Cpath d='m15.5 15.5 5 5'/%3E%3C/svg%3E") center / contain no-repeat;
-  pointer-events: none;
-}
-
-.search-input {
-  padding-left: calc(var(--space-4) + 28px);
-  color: var(--text);
-  -webkit-appearance: none;
-  appearance: none;
-}
-
-.search-input::placeholder {
-  color: var(--muted);
-}
-
-.search-status:empty {
-  display: none;
-}
-
-.search-status {
-  margin-top: var(--space-3);
-  color: var(--muted);
-  font-size: var(--step--1);
-}
-
-.filters[hidden] {
-  display: none;
-}
-
-.filters {
-  display: flex;
-  gap: var(--space-2);
-  margin-top: var(--space-5);
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.filter-chip {
-  flex: none;
-  min-height: 40px;
-  padding: 0 var(--space-4);
-  border: 0;
-  border-radius: 20px;
-  background: var(--surface);
-  box-shadow: inset 0 0 0 1px var(--rule);
-  color: var(--muted);
-  font-size: var(--step-0);
-  font-weight: 500;
-  touch-action: manipulation;
-  transition: background-color 160ms ease, color 160ms ease;
-}
-
-.filter-chip[aria-pressed='true'] {
-  background: var(--text);
-  box-shadow: none;
-  color: var(--paper);
-}
-
-.discover-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
-  gap: var(--space-4);
-  margin: var(--space-4) 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.discover-list > li:only-child:has(.empty) {
-  grid-column: 1 / -1;
-}
-
-@media (max-width: 340px) {
-  .discover-list {
-    grid-template-columns: 1fr;
-  }
-}
-
 /* ---------- Skeletons ---------- */
 
 .skeleton {
@@ -266,7 +172,7 @@
 
 .skeleton-line,
 .skeleton-card {
-  border-radius: 12px;
+  border-radius: var(--radius-control);
   background: linear-gradient(100deg, var(--rule) 40%, var(--surface) 50%, var(--rule) 60%) 0 0 / 300% 100%;
   animation: shimmer 2.4s linear infinite;
 }
@@ -298,9 +204,9 @@
   gap: var(--space-2);
   margin-top: var(--space-6);
   padding: var(--space-6) var(--space-5) var(--space-5);
-  border-radius: 20px;
+  border-radius: var(--radius-panel);
   background: var(--surface);
-  box-shadow: 0 0 0 1px var(--rule);
+  box-shadow: var(--shadow-raised);
   text-align: center;
 }
 
@@ -361,36 +267,6 @@
   }
 }
 
-/* ---------- Landing (/): the sample card and its one button ---------- */
-
-.try {
-  display: grid;
-  gap: var(--space-4);
-  margin-top: var(--space-5);
-}
-
-.try-row {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  align-items: center;
-  gap: var(--space-4);
-}
-
-.try-button {
-  width: auto;
-  padding: 0 var(--space-5);
-}
-
-.try-note {
-  color: var(--muted);
-  font-size: var(--step--1);
-  text-wrap: pretty;
-}
-
-.home-find {
-  margin-top: var(--space-5);
-}
-
 /* Right under an empty state, the sign-in row belongs to it: no section-sized gap between them. */
 .empty + .block {
   margin-top: var(--space-3);
@@ -422,28 +298,6 @@
 
   .page > .hero {
     max-width: 40rem;
-  }
-
-  .page-home {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 24rem;
-    grid-template-rows: repeat(5, auto) 1fr;
-    column-gap: 64px;
-    align-items: start;
-  }
-
-  .page-home > .topbar,
-  .page-home > .footer {
-    grid-column: 1 / -1;
-  }
-
-  .page-home > :nth-child(3) {
-    grid-column: 2;
-    grid-row: 2 / 7;
-  }
-
-  .page-home .headline {
-    font-size: 3.5rem;
   }
 
   .page-card .card-stage {

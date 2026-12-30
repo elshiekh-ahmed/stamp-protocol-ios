@@ -70,8 +70,8 @@ for `Preview states`: it should be there after `build:demo` and missing after `b
 
 ## What's on the card page
 
-The site shares its look with the iPhone app: cream paper, cut-paper cards in the café's own colours, orange
-for what you press and teal for what you've earned.
+The site looks like a printed cafe poster: cream paper, navy ink, green for what you've earned. The cards
+themselves are the iPhone app's: cut paper in the café's own colours.
 
 - **The card** (`src/ui/card.ts`) looks the same wherever it opens (a tap, the Wallet link, Your cards). On top
   is the picture the café picked, one of eight (`src/ui/card-art.ts`), then how far there is to go, and a place
@@ -84,8 +84,9 @@ for what you press and teal for what you've earned.
 - **Your cards** (`/c`): the five closest to a reward as posters you swipe through, then **All cards** as colour
   bars with a big count. **Edit order** adds up and down buttons. A card is its own page (`/c?open=<businessId>`),
   so Back and shared links work.
-- **The header** (`header()` in `src/ui/components.ts`): Cards, Rewards and a menu; on a computer the menu's links
-  sit in the row. On a computer the card also sits beside its sections.
+- **The header** (`header()` in `src/ui/components.ts`): our•cafes (Places) and Sign in, the same on a phone and a
+  computer. Sign in opens the sign-in sheet; once signed in it's You, the way to `/me`. The wordmark opens your
+  cards once you have one. Rewards and the business site are in the footer. On a computer the card also sits beside its sections.
 - **Things that change over time** (`src/ui/progress.ts`), worked out from `recentVisits` with no
   extra API: milestones in a card's visits panel ("5th visit this month", "3 weeks in a row"), and
   **Recent stamps** across places on the profile page.
@@ -97,7 +98,7 @@ for what you press and teal for what you've earned.
 
 | Path | What it is |
 | --- | --- |
-| `/` | Getting started, for someone with no cards: a sample card to stamp, Find a place, sign in |
+| `/` | The landing page, for someone with no cards: a sample print to finish with **Try a tap**, how it works, the first four places, sign in, and the way to `/business`. Artwork in `src/landing/art/` |
 | `/t?picc=…&cmac=…` | Where every stand tap lands. Verifies the tap and shows the result. |
 | `/c` | Your cards on this browser; `?open=<place>` opens one card, with its rewards, history and save options |
 | `/c/:businessId` | Old card links: opens that card in Your cards (`/c?open=…`) |
@@ -106,7 +107,7 @@ for what you press and teal for what you've earned.
 | `/w/:token?use=reward` | "Use my reward" on a Wallet pass: signs in, then opens the redeem sheet |
 | `/signed-in?next=/c/…` | Where the backend sends the diner back after Sign in with Apple or Google: shows what came over |
 | `/rewards` | Every reward ready to use, wherever it was earned |
-| `/discover` | Every place using JOEYY, filtered by All, New to you and Your cards, with a search box (`?q=` keeps the search) that asks the backend's Places API |
+| `/discover` | Every place using JOEYY, as cards with what you go there for on them, filtered (once you have a card) by All, New to you and Your cards, with a search box (`?q=` keeps the search) that asks the backend's Places API |
 | `/me` | Profile: your name (only you see it), your totals and recent stamps, how you're signed in, save, sign out, delete your account |
 | `/privacy`, `/terms` | Placeholders until the real policies exist |
 | `/business` | The business site for owners: what JOEYY is, then sign in with an email code |
@@ -192,8 +193,8 @@ src/                The page
   api/              types.ts (the contract), http.ts (talks to any backend), demo.ts (demo extras)
   screens/          home, tap, cards, discover, profile, redeem, staff, shared
   ui/               card, card-art, card-colors, punch (the card), stamp-stage, components (header, sheets,
-                    Keep this card tiles, sign-in), details, business, sections, discover, spring, dom
-  styles/           tokens, base, card, screens
+                    Keep this card tiles, sign-in), details, business, sections, discover, treat, spring, dom
+  styles/           tokens, base, card, screens, frame, motion; landing, discover and business load with their pages
   demo/             The Preview states bar and the sample sign-in accounts (demo build only)
 server/             Runs inside the Vite dev and preview servers, demo mode only
   demo/             The demo backend: data (places, stands), store (state), service (the rules),

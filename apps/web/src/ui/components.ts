@@ -1,5 +1,6 @@
 import { ApiError, type CardState, type Identity, type Reward, type SignInProvider, type SignInResult, type StampApi, type WalletPlatform } from '../api';
 import { isDemo, isTestSite } from '../api';
+import { navigate } from '../router';
 import { announce, busy, el, haptic, lowerFirst, prefersReducedMotion, svg } from './dom';
 import { project, rubberband, SMOOTH, Spring, THROWN, VelocityTracker } from './spring';
 import { icon } from './icons';
@@ -175,53 +176,53 @@ export function toast(message: string) {
 // ---------- Header ----------
 
 /** The JOEYY wordmark in a header, marked "Test" on the test site. */
-export function wordmark(href: string, sub: string, label: string, foil = false) {
+export function wordmark(href: string, sub: string, label: string) {
   return el(
     'a',
     { class: 'brand', href, 'aria-label': isTestSite ? `${label}, test site` : label },
-    logoMark(26, foil),
-    el('span', { translate: 'no' }, 'Joeyy', sub ? el('span', { class: 'brand-sub' }, sub) : null),
+    el('span', { translate: 'no' }, 'joeyy', sub ? el('span', { class: 'brand-sub' }, sub) : null),
     isTestSite ? el('span', { class: 'brand-test' }, 'Test') : null,
   );
 }
 
-const PAGES = [
-  { href: '/c', label: 'Cards', matches: /^\/(c|w|t|tap|tag|tagtt)(\/|$)/ },
-  { href: '/rewards', label: 'Rewards', matches: /^\/(rewards|r)(\/|$)/ },
-];
-const MORE = [
-  { href: '/discover', label: 'Find a café', matches: /^\/discover/ },
-  { href: '/me', label: 'Your profile', matches: /^\/me/ },
-  { href: '/business', label: 'For cafés', matches: /^\/business/ },
-];
+let site: StampApi | undefined;
+
+/** Gives the header the API, once, so it knows whether this browser is signed in (main.ts). */
+export function connectHeader(api: StampApi) {
+  site = api;
+}
+
+const navLink = (href: string, label: string, ...content: (Node | string)[]) =>
+  el('a', { class: 'nav-link', href, 'aria-label': label, 'aria-current': window.location.pathname.startsWith(href) ? 'page' : undefined }, ...content);
+
+/** Sign in opens the same sheet as everywhere else. Once signed in, it's the way to your profile. */
+function accountLink() {
+  const signedIn = () => Boolean(site?.identity && site.identity.kind !== 'anonymous');
+  if (signedIn()) return navLink('/me', 'You', 'You');
+  // Privacy and Terms never ask who you are, so ask before offering to sign in someone who already is.
+  const open = async () => {
+    if (!site) return;
+    if (!site.identity) await site.myCards().catch(() => undefined);
+    if (signedIn()) navigate('/me');
+    else signInSheet(site, () => navigate('/c'), 'save');
+  };
+  return el('button', { class: `nav-link${site?.identity ? '' : ' is-unsure'}`, type: 'button', onclick: () => void open() }, 'Sign in');
+}
 
 /**
- * The bar at the top of every page. Cards and Rewards always show; the rest sit in the menu on a
- * phone and in the bar on a computer. `bare` leaves only the wordmark, for a tap
- * being checked.
+ * The bar at the top of every page: the wordmark, the cafes, and signing in (or you), the same on a
+ * phone and a computer. The wordmark is also the way to your cards, once you have one. Rewards and the
+ * business site are in the footer. `bare` leaves only the wordmark, for a tap being checked. `corner` is
+ * the bigger one, with the wordmark in the very corner, on the landing page and Places.
  */
-export function header(options: { bare?: boolean } = {}) {
-  const path = window.location.pathname;
-  const link = (page: (typeof PAGES)[number]) =>
-    el('a', { class: 'nav-link', href: page.href, 'aria-current': page.matches.test(path) ? 'page' : undefined }, page.label);
-  const menu = el('details', { class: 'menu' },
-    el('summary', { class: 'menu-button', 'aria-label': 'Menu' }, el('span', { class: 'menu-lines', 'aria-hidden': 'true' })),
-    el('div', { class: 'menu-list' }, ...MORE.map(link)));
-  const shut = (event: Event) => {
-    if (!menu.isConnected) return document.removeEventListener('pointerdown', shut);
-    if (!menu.contains(event.target as Node)) menu.open = false;
-  };
-  document.addEventListener('pointerdown', shut);
-  menu.addEventListener('keydown', (event) => {
-    if (event.key !== 'Escape' || !menu.open) return;
-    menu.open = false;
-    menu.querySelector('summary')?.focus();
-  });
+export function header(options: { bare?: boolean; corner?: boolean } = {}) {
   return el(
     'header',
-    { class: 'topbar' },
-    wordmark('/', '', 'Joeyy home', true),
-    options.bare ? null : el('nav', { class: 'nav', 'aria-label': 'Main' }, ...PAGES.map(link), el('span', { class: 'nav-more' }, ...MORE.map(link)), menu),
+    { class: `topbar${options.corner ? ' is-corner' : ''}` },
+    wordmark('/', '', 'Joeyy home'),
+    options.bare ? null : el('nav', { class: 'nav', 'aria-label': 'Main' },
+      navLink('/discover', 'Our cafes', el('span', {}, 'our', el('span', { class: 'nav-dot' }), 'cafes')),
+      accountLink()),
   );
 }
 
@@ -229,7 +230,7 @@ export function header(options: { bare?: boolean } = {}) {
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
 
-/** A reward ready to use: a teal ticket, because teal always means something earned. */
+/** A reward ready to use: a green ticket, because green always means something earned. */
 export function rewardTicket(reward: Reward, onUse: () => void, place?: string) {
   return el(
     'article',
@@ -478,7 +479,7 @@ const PROVIDERS = (import.meta.env.VITE_SIGN_IN_PROVIDERS ?? (isDemo ? 'apple,go
  * The ways in: Apple, Google, or a one-time code by email. Text codes are off for now because
  * each one costs money. No passwords anywhere. With email the only way, it opens straight away.
  */
-function signInSheet(api: StampApi, onSignedIn: SignedIn, mode: 'signin' | 'save' = 'signin') {
+export function signInSheet(api: StampApi, onSignedIn: SignedIn, mode: 'signin' | 'save') {
   if (!PROVIDERS.length) {
     emailSheet(api, onSignedIn, mode);
     return;
@@ -495,7 +496,7 @@ function signInSheet(api: StampApi, onSignedIn: SignedIn, mode: 'signin' | 'save
       el('span', { class: 'signin-fan is-large', 'aria-hidden': 'true' }, el('span'), el('span'), el('span')),
       el('h2', { class: 'sheet-title' }, mode === 'signin' ? 'Get your cards back' : 'Keep your stamps'),
       el('p', { class: 'sheet-text' }, mode === 'signin'
-        ? 'Sign in the way you did before. Today’s stamp comes with you.'
+        ? 'Sign in with the same account as before. Today’s stamp comes with you.'
         : 'Sign in once and your cards follow you to any phone.'),
       ...PROVIDERS.map((provider) => providerButton(provider, choose(provider))),
       el('p', { class: 'signin-or', 'aria-hidden': 'true' }, el('span', {}, 'or')),

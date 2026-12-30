@@ -1,37 +1,60 @@
-/* JOEYY's colours, the same as the iPhone app: a cream paper page, espresso
-   text, orange for what you can press, and teal only for something earned. The page
+/* JOEYY's website colours: a printed cafe poster. Navy ink on cream paper, navy for what you
+   press, green only for something earned, and the print inks for drawings and whole sections.
+   A cafe's card keeps its own colours (card-colors.ts), the same as in the iPhone app. The page
    stays cream whatever the device is set to: there is no dark theme. */
 
 :root {
   color-scheme: light;
 
-  --paper: #fbf6f4;
-  --surface: #ffffff;
-  --text: #2b1d14;
-  --muted: #5f625d;
-  --rule: #ebe4da;
-  /* The thick bottom edge that makes a control look pressable. */
-  --lip: #ddd3c6;
-  --accent: #c2410c;
-  --accent-fill: #c84a0a;
-  --accent-lip: #963808;
-  --on-accent: #ffffff;
-  --accent-wash: #fff1e6;
-  --danger: #b3261e;
-  --ok: #0b5d57;
-  --ok-solid: #0e7c74;
-  --ok-lip: #0a5d57;
-  --ok-wash: #d7f0ec;
-  --shade: 50 18 6;
+  /* The print inks: the colours of the landing page's artwork (src/landing/art). */
+  --print-navy: #1e2a44;
+  --print-navy-soft: #2c3b60;
+  --print-cream: #fbefdc;
+  --print-white: #fff8ea;
+  --print-coral: #f2764e;
+  --print-coral-deep: #dd603a;
+  --print-yellow: #f7cc57;
+  --print-yellow-deep: #cc9f2c;
+  --print-sky: #6fa6de;
+  --print-sage: #a9bb78;
+  --print-pink: #f3a6bf;
+  --print-lilac: #b7a2dc;
+  --print-blue: #407ec6;
+  --print-green: #307e5c;
+  --print-magenta: #c94a82;
+  --print-caramel: #d09250;
+  --print-caramel-deep: #a9703a;
+  --print-coffee: #6b3f22;
+  --print-pale: #e8dec6;
 
-  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .2 0 0 0 0 .1 0 0 0 0.055 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --paper: var(--print-cream);
+  --surface: #fffaf0;
+  --text: var(--print-navy);
+  --muted: #505b73;
+  --rule: #e5d6bb;
+  /* The flat shadow a print or a button throws on the page. */
+  --lip: #e0cfb0;
+  --accent: var(--print-navy);
+  --accent-fill: var(--print-navy);
+  --on-accent: var(--print-white);
+  --accent-wash: #fbe3a1;
+  --danger: #b3261e;
+  --ok: #22613f;
+  --ok-solid: #2b7450;
+  --ok-wash: #dfe8c4;
+  --shade: 58 38 16;
+
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .3 0 0 0 0 .22 0 0 0 0 .12 0.55 0 0 0 -0.235'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 
   /* The card's own colours, set by cardStyle(); these are for anything drawn without a card. */
   --solid: #ff8a4c;
   --m-font: var(--font-ui);
 
-  --font-ui: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
-  --font-display: ui-rounded, 'SF Pro Rounded', 'Nunito', system-ui, -apple-system, sans-serif;
+  --font-ui: 'Instrument Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+  --font-display: var(--font-ui);
+  /* On a cafe's card: the iPhone app's own type. */
+  --font-app: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+  --font-app-display: ui-rounded, 'SF Pro Rounded', 'Nunito', system-ui, -apple-system, sans-serif;
 
   /* Type scale follows iOS text styles: footnote 13, subheadline 15, body 17, title2 22. */
   --step--1: 0.8125rem;
@@ -52,10 +75,12 @@
   --label: #fffaf6;
   --label-ink: #26170f;
 
-  --radius-control: 16px;
+  --radius-control: 6px;
+  --radius-panel: 6px;
+  /* A cafe's card, as round as in the iPhone app. */
   --radius-card: 20px;
 
-  --shadow-raised: 0 0 0 1px var(--rule), 0 3px 0 var(--lip);
+  --shadow-raised: 0 0 0 1px var(--rule), 4px 4px 0 var(--lip);
   --shadow-card: 0 1px 1px rgb(var(--shade) / 0.22), 0 6px 14px -4px rgb(var(--shade) / 0.24);
   --gutter: max(18px, env(safe-area-inset-left), env(safe-area-inset-right));
   --measure: 30rem;

@@ -1,12 +1,14 @@
+import '../styles/discover.css';
 import type { CardState, PlaceSummary, StampApi } from '../api';
+import { story } from '../landing/story';
 import { header } from '../ui/components';
 import { placeCard } from '../ui/discover';
 import { el, haptic } from '../ui/dom';
 import { emptyState } from '../ui/placeholders';
 import { footer, loading, messagePage, mount, plural } from './shared';
 
-// /discover: every place using JOEYY, the Find a café page. New places open their details; places
-// the diner already has a card at show their progress and open the card. The search box looks
+// /discover: every place using JOEYY, as cards with what you go there for on them. New places open their
+// details; places the diner already has a card at show their progress and open the card. The search box looks
 // places up by name through the shared backend's Places API (GET /v1/places?query=), so it finds
 // every live place, not only the ones listed here; /discover?q=… opens with a search in it.
 
@@ -20,11 +22,14 @@ const FILTERS: [Filter, string][] = [
   ['mine', 'Your cards'],
 ];
 
+const frame = (...nodes: (Node | null)[]) =>
+  el('main', { class: 'discover' }, header({ corner: true }), el('div', { class: 'discover-wrap' }, ...nodes));
+
 export async function discoverScreen(api: StampApi, initialQuery = '') {
   let places: PlaceSummary[];
   let cards: CardState[];
   try {
-    [places, { cards }] = await loading(Promise.all([api.places(), api.myCards()]), 'Loading places…');
+    [places, { cards }] = await loading(Promise.all([api.places(), api.myCards()]), 'Loading places…', frame);
   } catch {
     messagePage({
       drawing: 'signal',
@@ -37,7 +42,8 @@ export async function discoverScreen(api: StampApi, initialQuery = '') {
 
   const mine = new Map(cards.map((state) => [state.business.id, state]));
   const listed = new Map(places.map((place) => [place.business.id, place]));
-  const newCount = places.filter((place) => !mine.has(place.business.id)).length;
+  const mineCount = places.filter((place) => mine.has(place.business.id)).length;
+  const counts: Record<Filter, number> = { all: places.length, new: places.length - mineCount, mine: mineCount };
   const list = el('ul', { class: 'discover-list', id: 'discover-list' });
   let filter: Filter = 'all';
 
@@ -46,9 +52,8 @@ export async function discoverScreen(api: StampApi, initialQuery = '') {
       filter === 'all' || (filter === 'mine') === mine.has(place.business.id));
     list.replaceChildren(...shown.map((place) => placeCard(place, mine.get(place.business.id))));
     if (!shown.length) {
-      list.replaceChildren(el('li', {}, emptyState(filter === 'mine'
-        ? { title: 'No cards yet', text: 'Hold your phone near the JOEYY stand at any of these places to start one.', action: { label: 'See all places', href: '/discover' } }
-        : { title: 'You’ve been everywhere', text: 'You have a card at every place using JOEYY so far.', action: { label: 'Open your cards', href: '/c' } })));
+      list.replaceChildren(el('li', {}, emptyState(
+        { title: 'You’ve been everywhere', text: 'You have a card at every place using JOEYY so far.', action: { label: 'Open your cards', href: '/c' } })));
     }
   };
 
@@ -65,14 +70,15 @@ export async function discoverScreen(api: StampApi, initialQuery = '') {
         chips.forEach((chip, index) => chip.setAttribute('aria-pressed', FILTERS[index][0] === value ? 'true' : 'false'));
         draw();
       },
-    }, label));
+    }, label, el('span', { class: 'filter-count' }, String(counts[value]))));
   draw();
 
   // ---------- Search ----------
   const status = el('p', { class: 'search-status', role: 'status' });
-  const filters = el('div', { class: 'filters', role: 'group', 'aria-label': 'Show' }, ...chips);
+  // Without a card yet, every place is new: nothing to filter.
+  const filters = mineCount ? el('div', { class: 'filters', role: 'group', 'aria-label': 'Show' }, ...chips) : null;
   const input = el('input', {
-    class: 'field-input search-input',
+    class: 'search-input',
     id: 'place-search',
     type: 'search',
     name: 'q',
@@ -100,18 +106,18 @@ export async function discoverScreen(api: StampApi, initialQuery = '') {
     const ticket = ++latest;
     showQuery(query);
     if (!query) {
-      filters.hidden = false;
+      if (filters) filters.hidden = false;
       status.textContent = '';
       list.removeAttribute('aria-busy');
       draw();
       return;
     }
-    filters.hidden = true;
+    if (filters) filters.hidden = true;
     list.setAttribute('aria-busy', 'true');
     try {
       const found = await api.searchPlaces(query);
       if (ticket !== latest) return;
-      // A place already in the Discover list has more to show (category, address, hours).
+      // A place already in the full list has more to show (category, address, hours).
       const shown = found.map((place) => listed.get(place.business.id) ?? place);
       list.replaceChildren(...shown.map((place) => placeCard(place, mine.get(place.business.id))));
       status.textContent = found.length ? `${plural(found.length, 'place', 'places')} found` : '';
@@ -146,23 +152,13 @@ export async function discoverScreen(api: StampApi, initialQuery = '') {
   el('label', { class: 'visually-hidden', for: 'place-search' }, 'Search places'),
   input);
 
-  mount(
-    el(
-      'main',
-      { class: 'page page-discover' },
-      header(),
-      el('section', { class: 'hero' },
-        el('h1', { class: 'headline' }, 'Find a place'),
-        el('p', { class: 'subline' }, newCount
-          ? `${plural(newCount, 'place', 'places')} you haven’t tried yet. Your first stamp starts a card.`
-          : 'You have a card at every place so far.')),
-      form,
-      filters,
-      status,
-      list,
-      footer(),
-    ),
-  );
+  mount(frame(
+    el('div', { class: 'discover-top' }, el('h1', { class: 'headline' }, 'Good things nearby.'), story()),
+    el('div', { class: 'discover-bar' }, form, filters),
+    status,
+    list,
+    footer(),
+  ));
   if (initialQuery) {
     input.value = initialQuery;
     void search(initialQuery.trim());

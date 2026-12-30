@@ -33,30 +33,6 @@
 @keyframes page-out-back { to { opacity: 0; transform: translateX(20px); } }
 @keyframes page-in-back { from { opacity: 0; transform: translateX(-28px); } }
 
-/* ---------- The logo mark ---------- */
-
-.logo-tile,
-.logo-hole {
-  transform-box: fill-box;
-  transform-origin: center;
-}
-
-.logo-hole {
-  transition: transform 420ms var(--ease-spring);
-}
-
-/* Once per visit: the tile lands, and the hole punches through. */
-.logo-mark.is-intro .logo-tile {
-  animation: logo-land 520ms var(--ease-spring) both;
-}
-
-.logo-mark.is-intro .logo-hole {
-  animation: logo-punch 460ms var(--ease-spring) 240ms both;
-}
-
-@keyframes logo-land { from { opacity: 0; transform: scale(0.4) rotate(-14deg); } }
-@keyframes logo-punch { from { transform: scale(0); } }
-
 /* An SVG stroke drawing itself on (paths carry pathLength="1"). */
 @keyframes draw-on {
   from { stroke-dashoffset: 1; opacity: 0; }

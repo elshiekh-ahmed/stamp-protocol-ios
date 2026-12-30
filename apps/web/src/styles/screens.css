@@ -37,9 +37,9 @@
   min-height: 44px;
   color: var(--text);
   font-family: var(--font-display);
-  font-size: 1.375rem;
-  font-weight: 800;
-  letter-spacing: -0.02em;
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: -0.05em;
   text-decoration: none;
 }
 
@@ -59,14 +59,11 @@
 
 /* ---------- The header's links (components.ts header) ---------- */
 
-.nav,
-.nav-more {
+.nav {
   display: flex;
   align-items: center;
-}
-
-.nav {
-  gap: 2px;
+  gap: clamp(2px, 1.4vw, 18px);
+  margin-right: -11px;
 }
 
 .nav-link {
@@ -74,78 +71,61 @@
   align-items: center;
   min-height: 44px;
   padding: 0 11px;
-  border-radius: 14px;
+  border: 0;
+  background: none;
   white-space: nowrap;
   color: var(--text);
   font-size: var(--step-0);
-  font-weight: 700;
+  font-weight: 600;
   text-decoration: none;
 }
 
+/* A drawn line, not an underline, which would break at the dot in our•cafes. */
 .nav-link[aria-current='page'] {
-  background: var(--accent-wash);
-  color: var(--accent);
+  background: linear-gradient(currentColor, currentColor) 50% calc(50% + 0.8em) / calc(100% - 22px) 2px no-repeat;
 }
 
-.nav-more {
-  display: none;
+/* The dot between "our" and "cafes": drawn, so it sits at the middle of the small letters in any font. */
+.nav-dot {
+  display: inline-block;
+  width: 0.28em;
+  height: 0.28em;
+  margin-inline: 0.17em;
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: calc(0.5ex - 0.14em);
 }
 
-.menu {
+/* A page still loading doesn't know yet whether to say Sign in or You. */
+[aria-busy='true'] .nav-link.is-unsure {
+  visibility: hidden;
+}
+
+/* On a page in one full colour (the landing page, Places): bigger, the wordmark in the very corner, on the page's own paper. */
+.topbar.is-corner {
   position: relative;
+  min-height: 0;
+  margin: 0;
+  padding: calc(16px + env(safe-area-inset-top)) clamp(20px, 2.2vw, 32px) 12px;
+  background: none;
 }
 
-.menu-button {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  margin-right: -10px;
-  border-radius: 14px;
-  list-style: none;
-  cursor: pointer;
+/* It scrolls away with the page, so it never needs its line. */
+:root .topbar.is-corner {
+  box-shadow: none;
 }
 
-.menu-button::-webkit-details-marker {
-  display: none;
+.is-corner .brand {
+  font-size: 1.875rem;
+  letter-spacing: -0.04em;
 }
 
-.menu-lines {
-  width: 20px;
-  height: 14px;
-  border-block: 2.5px solid currentColor;
-  border-radius: 1px;
+.is-corner .nav {
+  gap: clamp(0px, calc(3vw - 22px), 16px);
 }
 
-.menu-list {
-  position: absolute;
-  top: 50px;
-  right: 0;
-  display: grid;
-  min-width: 13rem;
-  padding: var(--space-2);
-  border-radius: 20px;
-  background: var(--surface);
-  box-shadow: 0 0 0 1px var(--rule), 0 14px 34px -8px rgb(var(--shade) / 0.35);
-}
-
-.menu-list .nav-link {
-  min-height: 48px;
-}
-
-@media (min-width: 760px) {
-  .nav-more {
-    display: flex;
-  }
-
-  .menu {
-    display: none;
-  }
-}
-
-.topbar .logo-mark {
-  width: 22px;
-  height: 22px;
+.is-corner .nav-link {
+  font-size: 1.125rem;
 }
 
 .hero {
@@ -171,8 +151,8 @@
   color: var(--text);
   font-family: var(--font-display);
   font-size: var(--step-4);
-  font-weight: 800;
-  letter-spacing: 0;
+  font-weight: 700;
+  letter-spacing: -0.04em;
   line-height: 1.04;
   text-wrap: balance;
 }
@@ -188,7 +168,8 @@
 .section-title {
   font-family: var(--font-display);
   font-size: var(--step-2);
-  font-weight: 800;
+  font-weight: 700;
+  letter-spacing: -0.025em;
   line-height: 1.1;
   text-wrap: balance;
 }
@@ -218,7 +199,8 @@
 
 .footer-links {
   display: flex;
-  gap: var(--space-4);
+  flex-wrap: wrap;
+  gap: 0 var(--space-4);
 }
 
 .footer-links a {
@@ -532,7 +514,9 @@ body:has(.page-staff) .demo-bar {
   gap: var(--space-2);
   color: var(--text);
   font-family: var(--font-display);
-  font-size: var(--step-1);
+  font-size: var(--step-2);
+  font-weight: 700;
+  letter-spacing: -0.05em;
 }
 
 /* Small pills keep their look but take a 44px tap. */
@@ -601,7 +585,7 @@ body:has(.page-staff) .demo-bar {
 /* ---------- How it works ---------- */
 
 .how {
-  border-radius: var(--radius-card);
+  border-radius: var(--radius-panel);
   background: var(--surface);
   box-shadow: var(--shadow-raised);
 }
@@ -698,8 +682,7 @@ body:has(.page-staff) .demo-bar {
   gap: var(--space-3);
   margin-top: var(--space-4);
   padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
-  /* Concentric with the pill button inside: its 20px radius plus the 12px padding. */
-  border-radius: calc(20px + var(--space-3));
+  border-radius: var(--radius-panel);
   background: var(--surface);
   box-shadow: var(--shadow-raised);
 }
@@ -753,8 +736,9 @@ body:has(.page-staff) .demo-bar {
   border-radius: 6px;
 }
 
-/* Brand buttons follow Apple's and Google's rules, not the theme: Apple's black button (system font, the logo in the text colour), and Google's light-theme button (white,
-   #747775 outline, Roboto Medium, the four-colour G). Both are pill-shaped, which each allows. */
+/* Brand buttons follow Apple's and Google's rules, not the theme: Apple's black button (system font,
+   the logo in the text colour) and Google's light-theme button (white, #747775 outline, Roboto Medium,
+   the four-colour G). Both allow square corners, so they match the page's own buttons. */
 .idp-button {
   display: inline-flex;
   align-items: center;
@@ -764,7 +748,7 @@ body:has(.page-staff) .demo-bar {
   min-height: 48px;
   padding: 0 12px;
   border: 0;
-  border-radius: 24px;
+  border-radius: var(--radius-control);
   background: #fff;
   cursor: pointer;
 }
@@ -818,7 +802,6 @@ body:has(.page-staff) .demo-bar {
 
 .idp-email {
   min-height: 48px;
-  border-radius: 24px;
   color: var(--text);
   font-size: var(--step-1);
 }
@@ -952,6 +935,8 @@ body:has(.page-staff) .demo-bar {
 .signin-title {
   font-family: var(--font-display);
   font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
   line-height: 1.1;
 }
 
@@ -963,7 +948,7 @@ body:has(.page-staff) .demo-bar {
   min-height: 40px;
   padding: 0 var(--space-4);
   border: 0;
-  border-radius: 20px;
+  border-radius: var(--radius-control);
   background: var(--accent-fill);
   color: var(--on-accent);
   font: inherit;
@@ -1008,7 +993,7 @@ body:has(.page-staff) .demo-bar {
   gap: var(--space-3);
   margin-top: var(--space-4);
   padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-card);
+  border-radius: var(--radius-panel);
   background: var(--surface);
   box-shadow: var(--shadow-raised);
   color: var(--muted);
@@ -1044,7 +1029,7 @@ body:has(.page-staff) .demo-bar {
   min-height: 108px;
   padding: var(--space-3);
   border: 0;
-  border-radius: var(--radius-card);
+  border-radius: var(--radius-panel);
   background: var(--surface);
   box-shadow: var(--shadow-raised);
   color: var(--text);
@@ -1266,7 +1251,7 @@ body:has(.page-staff) .demo-bar {
   gap: var(--space-4) var(--space-3);
   margin-top: var(--space-5);
   padding: var(--space-4) 20px;
-  border-radius: var(--radius-card);
+  border-radius: var(--radius-panel);
   background: var(--surface);
   box-shadow: var(--shadow-raised);
 }
@@ -1418,7 +1403,7 @@ body:has(.page-staff) .demo-bar {
   }
 
   .signin-go:hover {
-    background: color-mix(in srgb, var(--accent-fill) 88%, var(--text));
+    background: var(--print-navy-soft);
   }
 
   .dock-tile:hover {
