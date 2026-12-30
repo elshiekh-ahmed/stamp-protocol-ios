@@ -1,8 +1,9 @@
 name: iOS setup
 description: >
   Selects the latest stable Xcode and, with cache true, restores Xcode's compilation cache
-  (apps/ios/DerivedData/CompilationCache.noindex) from the newest earlier run. Entries are keyed by
-  file contents, so a restored cache can't make a build stale; it only skips compiling unchanged files.
+  and clang module cache (apps/ios/DerivedData/CompilationCache.noindex, ModuleCache.noindex) from
+  the newest earlier run. Entries are keyed by file contents (clang checks modules itself), so a
+  restored cache can't make a build stale; it only skips compiling unchanged files.
   Save it after the build with actions/cache/save, using the same path and the cache-key output.
   The key changes with the Xcode version and every month, which also keeps the cache from growing forever.
 inputs:
@@ -26,10 +27,12 @@ runs:
         XCODE=$(xcodebuild -version | tr -s ' \n' '-' | tr -cd 'A-Za-z0-9.-')
         PREFIX="ios-cas-v1-${XCODE}$(date -u +%Y-%m)-"
         echo "prefix=$PREFIX" >> "$GITHUB_OUTPUT"
-        echo "key=$PREFIX${{ github.run_id }}-${{ github.run_attempt }}" >> "$GITHUB_OUTPUT"
+        echo "key=${PREFIX}${{ github.run_id }}-${{ github.run_attempt }}" >> "$GITHUB_OUTPUT"
     - if: inputs.cache == 'true'
       uses: actions/cache/restore@v4
       with:
-        path: apps/ios/DerivedData/CompilationCache.noindex
+        path: |
+          apps/ios/DerivedData/CompilationCache.noindex
+          apps/ios/DerivedData/ModuleCache.noindex
         key: ${{ steps.key.outputs.key }}
         restore-keys: ${{ steps.key.outputs.prefix }}
