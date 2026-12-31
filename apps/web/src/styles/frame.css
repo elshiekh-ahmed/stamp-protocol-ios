@@ -1,87 +1,15 @@
-/* The app frame and the structure around content: tab bar, panels, milestones,
+/* The app frame and the structure around content: panels, milestones,
    recent stamps, Discover, skeletons, and empty states. */
 
-/* ---------- Tab bar ---------- */
-
-.tabbar {
-  /* Holds still while pages slide (page-transition.ts). */
-  view-transition-name: tabbar;
-  position: fixed;
-  inset: auto 0 0;
-  z-index: 12;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 7.5rem));
-  justify-content: center;
-  padding: 6px var(--gutter) calc(6px + env(safe-area-inset-bottom));
-  background: color-mix(in srgb, var(--paper) 78%, transparent);
-  -webkit-backdrop-filter: blur(20px) saturate(1.5);
-  backdrop-filter: blur(20px) saturate(1.5);
-  box-shadow: 0 -1px 0 color-mix(in srgb, var(--rule) 80%, transparent);
-}
-
-.tabbar[hidden] {
-  display: none;
-}
-
-.tab {
-  display: grid;
-  justify-items: center;
-  gap: 2px;
-  min-height: 52px;
-  padding-top: 4px;
-  color: var(--muted);
-  font-size: 0.6875rem;
-  font-weight: 600;
-  letter-spacing: 0.01em;
-  text-decoration: none;
-  -webkit-tap-highlight-color: transparent;
-  touch-action: manipulation;
-}
-
-.tab-icon {
-  display: grid;
-  place-items: center;
-  width: 56px;
-  height: 30px;
-  border-radius: 15px;
-  transition: background-color 200ms ease, transform 160ms var(--ease-out);
-}
-
-.tab:active .tab-icon {
-  transform: scale(0.92);
-}
-
-.tab[aria-current='page'] {
-  color: var(--accent);
-}
-
-.tab[aria-current='page'] .tab-icon {
-  background: color-mix(in srgb, var(--accent) 16%, transparent);
-}
-
-.tab:focus-visible {
-  outline: none;
-}
-
-.tab:focus-visible .tab-icon {
-  box-shadow: 0 0 0 2px var(--accent);
-}
+/* ---------- Icons (src/ui/icons.ts) ---------- */
 
 .icon {
   display: block;
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.6;
+  stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
-}
-
-body.has-tabbar .page {
-  padding-bottom: calc(88px + env(safe-area-inset-bottom));
-}
-
-body.has-tabbar .toast {
-  bottom: calc(76px + env(safe-area-inset-bottom));
 }
 
 /* ---------- Panels ---------- */
@@ -95,8 +23,7 @@ body.has-tabbar .toast {
   padding: var(--pad);
   border-radius: 20px;
   background: var(--surface);
-  box-shadow: 0 0 0 1px var(--rule);
-  overflow: clip;
+  box-shadow: var(--shadow-raised);
 }
 
 .panel-title {
@@ -135,18 +62,10 @@ body.has-tabbar .toast {
   }
 }
 
-/* The place's cover runs to the panel's edges, under its title. */
-.place-block .biz {
-  margin: 0 calc(-1 * var(--pad)) calc(-1 * var(--pad));
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
 .how-summary .panel-title {
   font-family: var(--font-display);
   font-size: var(--step-2);
-  font-weight: 400;
+  font-weight: 800;
 }
 
 .how {
@@ -166,74 +85,21 @@ body.has-tabbar .toast {
   gap: var(--space-2);
   margin: 0;
   padding: var(--space-3) 0 0;
-  border-top: 1px dashed color-mix(in srgb, var(--page-paper) 28%, transparent);
   list-style: none;
 }
 
 .milestone {
   padding: 5px 10px 4px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--page-paper) 12%, transparent);
-  color: var(--page-paper);
-  font-family: var(--font-stamp);
+  background: var(--accent-wash);
+  color: var(--accent);
+  font-family: var(--font-display);
   font-size: var(--step--1);
   font-weight: 500;
   letter-spacing: 0.03em;
 }
 
-/* ---------- Nearly there (Your cards) ---------- */
-
-.nearly {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  min-height: 52px;
-  margin-top: var(--space-4);
-  padding: var(--space-2) var(--space-4);
-  border-radius: 14px;
-  background: color-mix(in srgb, var(--page-paper) 7%, var(--surface));
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--page-paper) 22%, var(--rule));
-  color: var(--text);
-  font-size: var(--step-0);
-  text-decoration: none;
-}
-
-.nearly[hidden] {
-  display: none;
-}
-
-.nearly strong {
-  color: var(--page-paper);
-  font-weight: 600;
-}
-
-.nearly-dots {
-  flex: none;
-  display: flex;
-  gap: 3px;
-}
-
-.nearly + .rewards {
-  margin-top: var(--space-4);
-}
-
-.nearly-dots span {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  box-shadow: inset 0 0 0 1.2px color-mix(in srgb, var(--page-paper) 55%, transparent);
-}
-
-.nearly-dots span.is-on {
-  background: var(--page-paper);
-  box-shadow: none;
-}
-
-.nearly:active {
-  opacity: 0.8;
-}
-
-/* ---------- Recent stamps (passport page) ---------- */
+/* ---------- Recent stamps (profile page) ---------- */
 
 .activity {
   display: grid;
@@ -276,8 +142,8 @@ body.has-tabbar .toast {
   width: 12px;
   height: 12px;
   border-radius: 50%;
-  background: var(--page-paper);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--page-paper) 22%, transparent);
+  background: var(--solid);
+  box-shadow: 0 0 0 1px rgb(var(--shade) / 0.25);
 }
 
 .activity-name {
@@ -291,7 +157,7 @@ body.has-tabbar .toast {
 
 .activity-time {
   color: var(--muted);
-  font-family: var(--font-stamp);
+  font-family: var(--font-display);
   font-size: var(--step--1);
   font-variant-numeric: tabular-nums;
 }
@@ -373,8 +239,8 @@ body.has-tabbar .toast {
 
 .discover-list {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr));
-  gap: var(--space-3);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+  gap: var(--space-4);
   margin: var(--space-4) 0 0;
   padding: 0;
   list-style: none;
@@ -382,26 +248,6 @@ body.has-tabbar .toast {
 
 .discover-list > li:only-child:has(.empty) {
   grid-column: 1 / -1;
-}
-
-a.spot-button {
-  color: var(--text);
-  text-decoration: none;
-}
-
-.spot-button {
-  height: 100%;
-  align-content: start;
-  -webkit-tap-highlight-color: transparent;
-  transition: transform 160ms var(--ease-out);
-}
-
-.spot-button:active {
-  transform: scale(0.97);
-}
-
-.spot.is-mine .spot-reward {
-  color: var(--ok);
 }
 
 @media (max-width: 340px) {
@@ -420,10 +266,9 @@ a.spot-button {
 
 .skeleton-line,
 .skeleton-card {
-  display: block;
-  border-radius: 8px;
-  background: linear-gradient(100deg, var(--surface) 30%, color-mix(in srgb, var(--rule) 70%, var(--surface)) 50%, var(--surface) 70%) 0 0 / 300% 100%;
-  animation: shimmer 1.4s linear infinite;
+  border-radius: 12px;
+  background: linear-gradient(100deg, var(--rule) 40%, var(--surface) 50%, var(--rule) 60%) 0 0 / 300% 100%;
+  animation: shimmer 2.4s linear infinite;
 }
 
 .skeleton-line.is-title {
@@ -434,26 +279,11 @@ a.spot-button {
 .skeleton-line.is-short {
   width: 44%;
   height: 16px;
-  margin-bottom: var(--space-4);
-}
-
-.skeleton-stack {
-  display: grid;
 }
 
 .skeleton-card {
-  height: 92px;
-  border-radius: 18px 18px 0 0;
-  box-shadow: 0 -1px 0 var(--rule);
-}
-
-.skeleton-card + .skeleton-card {
-  margin-top: -28px;
-}
-
-.skeleton-card:last-child {
-  height: 200px;
-  border-radius: 18px;
+  height: 380px;
+  border-radius: var(--radius-card);
 }
 
 @keyframes shimmer {
@@ -510,7 +340,7 @@ a.spot-button {
 .empty-title {
   font-family: var(--font-display);
   font-size: var(--step-2);
-  font-weight: 400;
+  font-weight: 800;
 }
 
 .empty-text {
@@ -531,30 +361,12 @@ a.spot-button {
   }
 }
 
-@media (prefers-reduced-transparency: reduce) {
-  .tabbar {
-    background: var(--paper);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
-}
-
-/* The visa page runs to the panel's edges, under its title, like the place's cover. */
-.panel .entry-stamps {
-  margin: 0 calc(-1 * var(--pad)) calc(-1 * var(--pad));
-  border-radius: 0;
-}
-
 /* ---------- Landing (/): the sample card and its one button ---------- */
 
 .try {
   display: grid;
   gap: var(--space-4);
   margin-top: var(--space-5);
-}
-
-.try-card {
-  margin-top: 0;
 }
 
 .try-row {
@@ -586,4 +398,85 @@ a.spot-button {
 
 .empty + .block > .signin-banner {
   margin-top: 0;
+}
+
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.ready-link {
+  color: var(--ok);
+  font-weight: 700;
+}
+
+/* ---------- On a computer ---------- */
+
+/* The same pages with room to breathe: the card (or the sample card) sits beside what goes with it. */
+@media (min-width: 900px) {
+  .page {
+    --measure: 64rem;
+  }
+
+  .page > .hero {
+    max-width: 40rem;
+  }
+
+  .page-home {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 24rem;
+    grid-template-rows: repeat(5, auto) 1fr;
+    column-gap: 64px;
+    align-items: start;
+  }
+
+  .page-home > .topbar,
+  .page-home > .footer {
+    grid-column: 1 / -1;
+  }
+
+  .page-home > :nth-child(3) {
+    grid-column: 2;
+    grid-row: 2 / 7;
+  }
+
+  .page-home .headline {
+    font-size: 3.5rem;
+  }
+
+  .page-card .card-stage {
+    float: left;
+    width: 25rem;
+  }
+
+  .page-card > .block,
+  .page-card > .signin-banner,
+  .page-card > .restored-row {
+    margin-left: 27rem;
+  }
+
+  .page-card > .other-cards-slot,
+  .page-card > .footer {
+    clear: both;
+  }
+
+  .page-list .card-bars,
+  .page-card .card-bars,
+  .page-rewards .rewards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .page-message > .empty,
+  .page-empty > :not(.topbar, .hero, .footer),
+  .page-profile > :not(.topbar, .hero, .footer),
+  .page-redeem > :not(.topbar, .footer) {
+    max-width: 36rem;
+  }
+
+  .page-message > .empty,
+  .page-redeem > :not(.topbar, .footer) {
+    margin-inline: auto;
+  }
 }

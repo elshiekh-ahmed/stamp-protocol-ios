@@ -1,5 +1,6 @@
-// The stamp look shared by the web passport page (src/ui/passport.ts) and the Wallet pass artwork
-// (server/pass-art.ts), so a place's stamps have the same inks, angles and dates everywhere.
+// The stamp look on Wallet passes (server/pass-art.ts): inks, tilts and labels. The website's cards
+// and visit lists only use visitDate from here. services/api/src/wallet/art.ts has its own copy of the
+// stamp look: change both together.
 // No DOM in here: the server imports it too.
 
 export const INKS = ['#2E4A8A', '#A0302A', '#3B6B4A', '#6A3D8A'];
