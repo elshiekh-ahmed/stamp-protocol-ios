@@ -61,9 +61,9 @@ export const stages = (at: number) => el('ol', { class: 'setup-progress', 'aria-
     el('span', { class: 'setup-label' }, label))));
 
 /** The stand on a counter, with a phone coming close to it when `phone` is set. */
-export function standArt(phone = false, only = '') {
+export function standArt(phone = false) {
   const arcs = [9, 17, 25].map((r) => svg('path', { class: 'stand-arc', d: `M${150 - r} ${86 - r * 0.55}a${r * 1.15} ${r * 1.15} 0 0 1 ${r * 2} 0` }));
-  return svg('svg', { class: `stand-art own-side ${only}`, viewBox: '0 0 300 190', role: 'img', 'aria-label': phone ? 'A phone held near the JOEYY stand' : 'The JOEYY stand on a counter' },
+  return svg('svg', { class: 'stand-art own-side', viewBox: '0 0 300 190', role: 'img', 'aria-label': phone ? 'A phone held near the JOEYY stand' : 'The JOEYY stand on a counter' },
     svg('path', { class: 'stand-counter', d: 'M0 160H300V190H0Z' }),
     svg('ellipse', { class: 'stand-shadow', cx: 154, cy: 164, rx: 76, ry: 6 }),
     svg('path', { class: 'stand-back', d: 'M196 38L222 160H206Z' }),

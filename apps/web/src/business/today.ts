@@ -58,7 +58,7 @@ function nextStep(account: OpenAccount, week: Dashboard) {
       const done = busy(resume, 'Turning on…');
       try {
         await partnerApi().setPaused(false);
-        void todayScreen();
+        if (resume.isConnected) void todayScreen();
       } catch (problem) {
         done();
         notice('Couldn’t turn it on', problemText(problem, 'Check your connection and try again.'));

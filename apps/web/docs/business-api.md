@@ -43,12 +43,14 @@ Every stands answer carries `request` (the open one, `{ address, requestedAt }`,
 
 ## Stand requests
 
-A request is saved on the business and nothing is sent to anyone. Linking a stand closes it and clears the address. Until there's a tool for it, whoever sends stands
-reads the open ones from the database:
+A request is saved on the business and nothing is sent to anyone. Linking a stand closes it and clears the address.
+Until there's a tool for it, whoever sends stands reads the ones not packed yet from the database:
 
 ```sql
-SELECT name, stand_address, stand_requested_at FROM businesses
-WHERE stand_requested_at IS NOT NULL ORDER BY stand_requested_at;
+SELECT name, stand_address, stand_requested_at FROM businesses b
+WHERE stand_requested_at IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM readers r WHERE r.business_id = b.id AND r.kind = 'stand' AND r.status = 'allocated')
+ORDER BY stand_requested_at;
 ```
 
 The API log says that a request came in, never the address.

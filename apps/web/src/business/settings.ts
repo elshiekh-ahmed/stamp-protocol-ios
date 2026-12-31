@@ -1,7 +1,7 @@
 import { navigate } from '../router';
 import { notice, openSheet, toast } from '../ui/components';
 import { busy, el } from '../ui/dom';
-import { forgetDraft, openAccount, partnerApi, problemText, type OpenAccount } from './account';
+import { forgetDraft, openAccount, partnerApi, problemText, workingStands, type OpenAccount } from './account';
 import type { Stand } from './api';
 import { draftFrom, programInput } from './card-form';
 import { actions, button, contact, head, linkButton, note, page, panel } from './frame';
@@ -77,7 +77,7 @@ export async function settingsScreen() {
 function draw(account: OpenAccount) {
   const setPaused = async (paused: boolean) => {
     Object.assign(account, await partnerApi().setPaused(paused));
-    draw(account);
+    if (signOut.isConnected) draw(account);
     toast(paused ? 'Your card is paused' : 'Your card is back on');
   };
   const signOut = button('Sign out', async () => {
@@ -99,7 +99,7 @@ function draw(account: OpenAccount) {
     account.paused
       ? panel('Your card is paused', note('Customers can’t collect stamps. They can still use rewards they’ve earned.'), button('Turn my card back on', () => void setPaused(false).catch((problem) =>
           notice('Couldn’t turn it on', problemText(problem, 'Check your connection and try again.')))))
-      : panel('Take a break', note('Customers can’t collect stamps while you’re paused. Their cards are kept.'), button('Pause my card', () => confirmSheet({
+      : !workingStands(account).length ? null : panel('Take a break', note('Customers can’t collect stamps while you’re paused. Their cards are kept.'), button('Pause my card', () => confirmSheet({
           title: 'Pause your card?', text: 'Every stand stops giving stamps until you turn your card back on. Customers keep their stamps, and can still use rewards they’ve earned.',
           yes: 'Pause my card', busy: 'Pausing…', no: 'Not now', run: () => setPaused(true),
         }), 'secondary')),
@@ -118,7 +118,7 @@ function waitPage(account: OpenAccount) {
       account.program = (await partnerApi().program()) ?? account.program;
       const published = await partnerApi().publish(programInput({ ...draftFrom(account.business, account.program), wait: wait.value() }));
       if (published) account.program = published;
-      draw(account);
+      if (save.isConnected) draw(account);
       toast(published ? 'Saved' : 'Nothing changed');
     } catch (problem) {
       done();

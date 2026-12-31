@@ -398,8 +398,8 @@ routes as built are listed in `services/api/README.md`.
 - `punches` uses `PunchEvent.occurredAt`, `rewardsEarned` uses `Reward.earnedAt`, and
   `rewardsRedeemed` uses `Reward.redeemedAt`.
 - `rewardsWaiting` and `customersWithStackedRewards` are all-time.
-- `returningCardholders` is customers with stamps on more than one day in the range, by the business's clock.
-  `oneStampAway` is live cards one stamp from full. Both are in the .NET API only.
+- `returningCardholders` is customers with stamps on more than one day, by the business's clock.
+  `oneStampAway` is live cards one stamp from full. Both are all-time, and in the .NET API only.
 - Apps choose periods in the business's time zone and send UTC instants.
 - Counts are read-only SQL aggregates scoped to the business, indexed by `businessId` and timestamp.
 

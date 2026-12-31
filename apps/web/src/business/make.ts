@@ -209,18 +209,18 @@ function codeStep(form: HTMLFormElement, address: string) {
 
 /** Any time, or a wait in hours. `value()` is minutes, null for no wait, undefined until they pick. */
 export function waitChoice(start: number | null | undefined, onPick: () => void) {
-  let picked = start;
+  let picked = start === undefined ? undefined : Boolean(start);
+  // Kept as it is until the hours change: the app or the API can set a wait that isn't whole hours.
+  let minutes = start || 120;
   const hours = stepper({
-    label: 'Hours to wait', value: start ? Math.max(1, Math.round(start / 60)) : 2, min: 1, max: 24, unit: 'hours',
-    onChange: (value) => { picked = value * 60; },
+    label: 'Hours to wait', value: Math.max(1, Math.round(minutes / 60)), min: 1, max: 24, unit: 'hours',
+    onChange: (value) => { minutes = value * 60; },
   });
   hours.hidden = !start;
-  let last = start || 120;
   const option = (wait: boolean, title: string, text: string) => {
-    const input = el('input', { type: 'radio', name: 'wait', checked: start !== undefined && Boolean(start) === wait });
+    const input = el('input', { type: 'radio', name: 'wait', checked: picked === wait });
     input.addEventListener('change', () => {
-      if (picked) last = picked;
-      picked = wait ? last : null;
+      picked = wait;
       hours.hidden = !wait;
       onPick();
     });
@@ -232,7 +232,7 @@ export function waitChoice(start: number | null | undefined, onPick: () => void)
       option(true, 'Wait between stamps', 'Stops quick repeat taps. Also stops a second stamp for a second coffee.')),
     hours,
     el('p', { class: 'own-foot' }, 'Either way, a tap doesn’t check that someone paid.'));
-  return { root, value: () => picked };
+  return { root, value: () => (picked === undefined ? undefined : picked ? minutes : null) };
 }
 
 /** Setup's publish step: the one rule only the owner can choose, then the card goes live. */
