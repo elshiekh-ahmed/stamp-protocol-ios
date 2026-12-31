@@ -197,9 +197,9 @@ sees a token; it only follows redirects, and the session cookie does the rest.
    - verifies the ID token: signature against the provider's JWKS
      (`https://appleid.apple.com/auth/keys`, `https://www.googleapis.com/oauth2/v3/certs`), `iss`,
      `aud` = the Services ID or client ID, `exp`, and `nonce`;
-   - finds the account, or creates one. For Google with a Gmail or Google Workspace address that is the account an
+   - finds the account, or creates one. For Google with a `@gmail.com` address that is the account an
      emailed code for the address opens, so both ways in show the same cards. Otherwise it goes by the provider and
-     `sub`, never by email: Apple may give a private relay address, and Google can't say who owns other addresses. It stores the email to show the diner, masked;
+     `sub`, never by email: Apple may give a private relay address, and other addresses can pass to someone else. It stores the email to show the diner, masked;
    - applies the merge rules above, exactly as `email/verify` does, and keeps the `SignInResult`
      for this browser's session;
    - redirects to `<page origin>/signed-in?next=<return_to>`, or

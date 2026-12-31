@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using Joeyy.Api.Auth;
 using Joeyy.Api.Identity;
 using Joeyy.Api.Infrastructure;
+using Joeyy.Api.SignIn;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Options;
 using Npgsql;
@@ -46,7 +47,7 @@ public static partial class WebEndpoints
         var idTokens = app.Services.GetRequiredService<IIdTokenVerifier>();
         var methods = app.Services.GetRequiredService<IOptions<SignInMethods>>().Value;
         var protector = app.Services.GetRequiredService<IDataProtectionProvider>().CreateProtector("Joeyy.Web.ProviderSignIn.v1");
-        var accounts = app.Services.GetRequiredService<LinkedAccounts>();
+        var codes = app.Services.GetRequiredService<SignInCodes>();
         var signIn = new WebSignIn(sessions, services.Wallet, clock);
         var perIp = new RateLimiter(60, TimeSpan.FromHours(1), clock);
         // The ones that are switched on.
@@ -144,7 +145,7 @@ public static partial class WebEndpoints
 
                 var result = await pool.Transaction(async db =>
                     await sessions.Find(db, pending.SessionId) is { } session
-                        ? await signIn.Complete(db, session, new ProvenAccount(await accounts.For(db, AuthAudience.Customer, verified.Identity), chosen.Name, verified.Identity.Email))
+                        ? await signIn.Complete(db, session, new ProvenAccount(codes.AccountFor(verified.Identity), chosen.Name, verified.Identity.Email))
                         : null);
                 // Signed out in another tab meanwhile.
                 if (result is null) return Back(context, page, next, "failed");

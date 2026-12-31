@@ -1,9 +1,12 @@
 using System.Web;
+using Joeyy.Api.Auth;
+using Joeyy.Api.Identity;
 using Joeyy.Api.SignIn;
 using Joeyy.Api.Tests.Support;
 using Joeyy.Api.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Http;
+using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
 
 namespace Joeyy.Api.Tests;
@@ -19,16 +22,16 @@ public sealed class FakeGoogleTokenEndpoint : HttpMessageHandler
         Requests++;
         Assert.Equal(GoogleTokenClient.TokenEndpoint, request.RequestUri!.ToString());
         var form = HttpUtility.ParseQueryString(await request.Content!.ReadAsStringAsync(cancellationToken));
-        var ok = form["client_id"] == LinkedAccountsTests.WebClientId && form["client_secret"] == LinkedAccountsTests.Secret
-            && form["redirect_uri"] == $"{LinkedAccountsTests.BaseUrl}/v1/web/auth/google/callback" && form["grant_type"] == "authorization_code";
+        var ok = form["client_id"] == GoogleSignInTests.WebClientId && form["client_secret"] == GoogleSignInTests.Secret
+            && form["redirect_uri"] == $"{GoogleSignInTests.BaseUrl}/v1/web/auth/google/callback" && form["grant_type"] == "authorization_code";
         return ok && Tokens.Remove(form["code"] ?? "", out var token)
             ? new(System.Net.HttpStatusCode.OK) { Content = System.Net.Http.Json.JsonContent.Create(new { id_token = token }) }
             : new(System.Net.HttpStatusCode.BadRequest) { Content = System.Net.Http.Json.JsonContent.Create(new { error = "invalid_grant" }) };
     }
 }
 
-/// <summary>Google and an emailed code for one address open one account, in the app and on the website.</summary>
-public sealed class LinkedAccountsTests(WebFixture web) : IClassFixture<WebFixture>, IAsyncLifetime
+/// <summary>Google and an emailed code for one Gmail address open one account, in the app and on the website.</summary>
+public sealed class GoogleSignInTests(WebFixture web) : IClassFixture<WebFixture>, IAsyncLifetime
 {
     public const string WebClientId = "test-web.apps.googleusercontent.com";
     public const string Secret = "google-client-secret-value";
@@ -83,10 +86,6 @@ public sealed class LinkedAccountsTests(WebFixture web) : IClassFixture<WebFixtu
 
     private static string Subject(Reply reply) => new JsonWebTokenHandler().ReadJsonWebToken(reply.Json.GetProperty("accessToken").GetString()!).Subject;
 
-    /// <summary>A Google account from before accounts were joined.</summary>
-    private Task<Guid> OldGoogleAccount(string sub, string address) =>
-        web.Db.Scalar<Guid>("INSERT INTO customers (subject, email) VALUES ($1, $2) RETURNING id", $"google:{sub}", address);
-
     private static async Task Tap(CookieBrowser browser, TestCafe cafe, int from, int count)
     {
         for (var i = 0; i < count; i++)
@@ -139,84 +138,46 @@ public sealed class LinkedAccountsTests(WebFixture web) : IClassFixture<WebFixtu
         Assert.Equal(1, await web.Db.Scalar<long>("SELECT COUNT(*) FROM customers WHERE email = $1", address));
     }
 
-    /// <summary>The bug this fixes: 3 stamps under the email account, 1 under Google, for one person at one café.</summary>
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task AccountsThatAlreadySplitAreJoinedAtTheNextSignIn(bool withGoogle)
-    {
-        var cafe = await web.Cafe(10);
-        var (sub, address) = (NewSub(), NewGmail());
-        var phone = new CookieBrowser(app);
-        await Tap(phone, cafe, 1, 3);
-        await WebEmail(phone, address);
-
-        // The other half: a browser on an old Google account with one stamp, and an app signed in to it.
-        var other = new CookieBrowser(app);
-        await Tap(other, cafe, 50, 1);
-        var guest = await web.Db.Scalar<Guid>("SELECT customer_id FROM web_sessions WHERE token_hash = sha256(convert_to($1, 'UTF8'))", other.Cookies["joeyy_web"]);
-        await web.Db.Execute("UPDATE customers SET subject = $2, email = $3, display_name = 'Sam' WHERE id = $1", guest, $"google:{sub}", address);
-        await web.Db.Execute("UPDATE web_sessions SET signed_in_with = 'google' WHERE customer_id = $1", guest);
-        var refresh = new string('r', 11) + Guid.NewGuid().ToString("N");
-        await web.Db.Execute(
-            """
-            INSERT INTO auth_refresh_tokens (family_id, token_hash, audience, subject, created_at, expires_at)
-            VALUES (gen_random_uuid(), sha256(convert_to($1, 'UTF8')), 'customer', $2, now(), now() + interval '1 day')
-            """, refresh, $"google:{sub}");
-
-        var joined = Subject(withGoogle ? await AppGoogle(sub, address) : await AppEmail(address));
-
-        Assert.Equal(4, await Stamps(phone, cafe));
-        Assert.Equal(4, await Stamps(other, cafe));
-        Assert.Equal(1, await web.Db.Scalar<long>("SELECT COUNT(*) FROM customers WHERE email = $1", address));
-        Assert.Equal("Sam", await web.Db.Scalar<string>("SELECT display_name FROM customers WHERE subject = $1", joined));
-        // The app that was signed in to the old account stays signed in, to the joined one.
-        var refreshed = await app.Post("/v1/auth/refresh", json: new { refreshToken = refresh });
-        Assert.True(refreshed.Code == 200, refreshed.Body);
-        Assert.Equal(joined, Subject(refreshed));
-    }
-
     [Fact]
-    public async Task OnlyAddressesGoogleRunsAreJoined()
+    public async Task OnlyGmailAddressesShareAnAccount()
     {
-        // Checked by Google once, but run by someone else: it may have a new owner now.
-        var (sub, address) = (NewSub(), $"pat{Guid.NewGuid():N}@example.com");
-        Assert.Equal($"google:{sub}", Subject(await AppGoogle(sub, address)));
+        // Run by someone else, a Google Workspace company included: the address can pass to a new person.
+        var (sub, address) = (NewSub(), $"pat{Guid.NewGuid():N}@cafe.example");
+        Assert.Equal($"google:{sub}", Subject(await AppGoogle(sub, address, workspace: "cafe.example")));
         Assert.StartsWith("email:", Subject(await AppEmail(address)));
         Assert.Equal(2, await web.Db.Scalar<long>("SELECT COUNT(*) FROM customers WHERE email = $1", address));
-        // A company on Google Workspace: Google runs the mailbox.
-        var work = $"sam{Guid.NewGuid():N}@cafe.example";
-        Assert.Equal(Subject(await AppGoogle(NewSub(), work, workspace: "cafe.example")), Subject(await AppEmail(work)));
+        // A new address is still the same Google account.
+        Assert.Equal($"google:{sub}", Subject(await AppGoogle(sub, $"new-{address}", workspace: "cafe.example")));
         // Looks like Gmail, isn't.
         var fake = NewSub();
         Assert.Equal($"google:{fake}", Subject(await AppGoogle(fake, $"x{Guid.NewGuid():N}@notgmail.com")));
     }
 
     [Fact]
-    public async Task AnOwnersBusinessComesAlongAndTwoBusinessesStayApart()
+    public async Task TurningEmailCodesOffKeepsTheAccount()
     {
-        const string AddOwner = "INSERT INTO business_owners (subject, email) VALUES ($1, $2) RETURNING id";
-        const string AddBusiness = "INSERT INTO businesses (owner_id, name, location, time_zone) VALUES ($1, 'Cafe', 'Here', 'UTC')";
-        const string Businesses = "SELECT COUNT(*) FROM businesses b JOIN business_owners o ON o.id = b.owner_id WHERE o.subject = $1";
         var (sub, address) = (NewSub(), NewGmail());
-        var account = Subject(await AppEmail(address, "partner"));
-        await web.Db.Execute(AddBusiness, await web.Db.Scalar<Guid>(AddOwner, $"google:{sub}", address));
-        Assert.Equal(account, Subject(await AppGoogle(sub, address, "partner")));
-        Assert.Equal(1, await web.Db.Scalar<long>(Businesses, account));
-
-        // Another old Google account for the address, with its own business: both are kept, each behind its own sign-in.
-        var second = NewSub();
-        await web.Db.Execute(AddBusiness, await web.Db.Scalar<Guid>(AddOwner, $"google:{second}", address));
-        Assert.Equal($"google:{second}", Subject(await AppGoogle(second, address, "partner")));
-        Assert.Equal((1L, 1L), (await web.Db.Scalar<long>(Businesses, account), await web.Db.Scalar<long>(Businesses, $"google:{second}")));
+        var account = Subject(await AppEmail(address));
+        await using var googleOnly = await TestApp.Start(web.Db.Pool, null, settings: SignInKit.Settings((SignInMethods.Setting, "google")), services: kit.UseFakeNetwork);
+        var token = kit.GoogleToken(sub, claims => (claims["email"], claims["email_verified"]) = (address, true));
+        var reply = await googleOnly.Post("/v1/auth/google", json: SignInKit.GoogleBody(token));
+        Assert.True(reply.Code == 200, reply.Body);
+        Assert.Equal(account, Subject(reply));
     }
+
+    [Theory]
+    [InlineData(false, "", false)]
+    [InlineData(false, "0123456789abcdef0123456789abcdef", true)]
+    [InlineData(true, "", true)]
+    public void GoogleNeedsThePepperEvenWithoutEmailCodes(bool dev, string pepper, bool ok) =>
+        Assert.Equal(ok, new ValidateSignInMethods(Options.Create(new SignInOptions { Dev = dev, Pepper = pepper, Methods = ["google"] }))
+            .Validate(null, new SignInMethods { Enabled = [IdentityProvider.Google] }).Succeeded);
 
     [Fact]
     public async Task TheWebsiteSignsInWithGoogleToTheSameAccount()
     {
         var cafe = await web.Cafe(10);
         var (sub, address) = (NewSub(), NewGmail());
-        await OldGoogleAccount(sub, address);
         var phone = new CookieBrowser(app);
         await Tap(phone, cafe, 1, 2);
         await WebEmail(phone, address);

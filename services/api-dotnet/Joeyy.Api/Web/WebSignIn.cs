@@ -61,7 +61,7 @@ public sealed class WebSignIn(WebSessions sessions, WebWallet? wallet, TimeProvi
         // The guest is now empty; anything still pointing at it goes with it.
         if (guest && accountId != session.CustomerId) await db.Execute("DELETE FROM customers WHERE id = $1", session.CustomerId);
         // Merged stamps change the account's passes, including any that just moved to it.
-        if (wallet is not null) await WebWallet.MarkChanged(db, accountId);
+        if (wallet is not null) await wallet.MarkChanged(db, accountId);
         return new WebSignInResult((await sessions.Read(db, session.Id)).Identity(), moved, restored.Cards, restored.Rewards);
     }
 
@@ -70,7 +70,7 @@ public sealed class WebSignIn(WebSessions sessions, WebWallet? wallet, TimeProvi
     /// reward, and extra stamps start the next card. Full cards move as they are: their stamps already paid for
     /// their rewards.
     /// </summary>
-    internal static async Task<List<MovedStamps>> Merge(NpgsqlConnection db, Guid guestId, Guid accountId, DateTimeOffset now)
+    private static async Task<List<MovedStamps>> Merge(NpgsqlConnection db, Guid guestId, Guid accountId, DateTimeOffset now)
     {
         var moved = new List<MovedStamps>();
         var cards = await db.QueryAll(

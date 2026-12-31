@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using Joeyy.Api.Auth;
 using Joeyy.Api.Infrastructure;
 using Joeyy.Api.SignIn;
 using Npgsql;
@@ -30,7 +29,7 @@ public static partial class WebEndpoints
     private static ApiError SignInUnavailable() => new(503, "signInUnavailable", "This sign-in option isn't available yet.");
     private static ApiError InvalidCode() => ApiError.Invalid("invalidCode", "That code is wrong or has expired. Ask for a new one.");
 
-    private static void MapAccount(RouteGroupBuilder web, NpgsqlDataSource pool, WebSessions sessions, WebWallet? wallet, SignInCodes codes, LinkedAccounts accounts, TimeProvider clock)
+    private static void MapAccount(RouteGroupBuilder web, NpgsqlDataSource pool, WebSessions sessions, WebWallet? wallet, SignInCodes codes, TimeProvider clock)
     {
         var signIn = new WebSignIn(sessions, wallet, clock);
         var perIp = new RateLimiter(SignInCodes.SignInsPerIpPerHour, TimeSpan.FromHours(1), clock);
@@ -82,11 +81,7 @@ public static partial class WebEndpoints
             // A wrong guess must be counted even though the request fails, so the transaction returns the outcome
             // instead of throwing.
             var result = await pool.Transaction(async db =>
-            {
-                if (!await codes.Use(db, key, code)) return null;
-                await accounts.JoinOlder(db, AuthAudience.Customer, $"email:{key}", pending.Email);
-                return await signIn.Complete(db, session, new ProvenAccount($"email:{key}", "email", pending.Email));
-            });
+                await codes.Use(db, key, code) ? await signIn.Complete(db, session, new ProvenAccount($"email:{key}", "email", pending.Email)) : null);
             if (result is null) throw InvalidCode();
             // Not awaited: the worker works out the pushes for the passes the merge changed.
             _ = wallet?.Kick();

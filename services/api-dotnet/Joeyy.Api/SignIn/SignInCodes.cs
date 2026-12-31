@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using Joeyy.Api.Identity;
 using Joeyy.Api.Infrastructure;
 using Microsoft.Extensions.Options;
 using Npgsql;
@@ -40,6 +41,16 @@ public sealed class SignInCodes(NpgsqlDataSource pool, IOptions<SignInOptions> o
     /// <summary>The keyed hash of a normalized address, as lowercase hex. Also the account's ID: "email:&lt;hash&gt;".</summary>
     public string TargetHash(string channel, string target) =>
         Convert.ToHexStringLower(HMACSHA256.HashData(Pepper, Encoding.UTF8.GetBytes($"{channel}:{target}")));
+
+    /// <summary>
+    /// The account (customers.subject or business_owners.subject) an Apple or Google sign-in opens. A Gmail address
+    /// opens the account an emailed code for it opens, whether or not codes are on. Everyone else has the provider's own
+    /// account: Google checked other companies' addresses once, and those can pass to someone new, Workspace ones too.
+    /// </summary>
+    public string AccountFor(VerifiedIdentity identity) =>
+        identity is { Provider: IdentityProvider.Google, Email: { } address } && address.EndsWith("@gmail.com", StringComparison.Ordinal)
+            ? $"email:{TargetHash("email", address)}"
+            : identity.Subject;
 
     internal byte[] CodeHash(string key, string code) => HMACSHA256.HashData(Pepper, Encoding.UTF8.GetBytes($"code:{key}:{code}"));
 

@@ -138,7 +138,7 @@ internal sealed partial class OidcIdTokenVerifier : IIdTokenVerifier
 
         if (Text(claims, "nonce") is not { } actualNonce || actualNonce != rules.ExpectedNonce(nonce)) return (null, "WrongNonce");
         if (Text(claims, "sub") is not { Length: > 0 and <= 200 } userId) return (null, "InvalidSubject");
-        return (new VerifiedIdentity(provider, userId, VerifiedEmail(claims), WorkspaceAccount: Text(claims, "hd") is { Length: > 0 }), null);
+        return (new VerifiedIdentity(provider, userId, VerifiedEmail(claims)), null);
     }
 
     private static string? Text(JsonElement claims, string name) =>

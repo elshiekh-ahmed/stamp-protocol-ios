@@ -96,7 +96,7 @@ public sealed partial class WebWallet(NpgsqlDataSource pool, WebWalletConfig con
     /// <see cref="Kick"/> after it commits. Every pass is noted, registered or not: a registration that commits while
     /// this transaction is still open would otherwise miss the change.
     /// </summary>
-    public static Task MarkChanged(NpgsqlConnection db, Guid customerId) => db.Execute(
+    public Task MarkChanged(NpgsqlConnection db, Guid customerId) => db.Execute(
         """
         INSERT INTO web_wallet_dirty (serial) SELECT serial FROM web_wallet_passes WHERE customer_id = $1
         ON CONFLICT (serial) DO UPDATE SET since = clock_timestamp()

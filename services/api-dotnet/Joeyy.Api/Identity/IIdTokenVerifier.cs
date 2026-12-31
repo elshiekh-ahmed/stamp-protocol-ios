@@ -30,8 +30,7 @@ public interface IIdTokenVerifier
 /// <param name="Provider">The provider that signed the token.</param>
 /// <param name="ProviderUserId">The provider's permanent ID for this person (the token's <c>sub</c>).</param>
 /// <param name="Email">Lowercased, and set only when the provider has verified it.</param>
-/// <param name="WorkspaceAccount">The account belongs to a Google Workspace organization (the token's <c>hd</c>).</param>
-public sealed record VerifiedIdentity(IdentityProvider Provider, string ProviderUserId, string? Email, bool WorkspaceAccount = false)
+public sealed record VerifiedIdentity(IdentityProvider Provider, string ProviderUserId, string? Email)
 {
     /// <summary>
     /// The account's key, as stored in <c>customers.subject</c> and <c>business_owners.subject</c>. Existing accounts
@@ -43,15 +42,6 @@ public sealed record VerifiedIdentity(IdentityProvider Provider, string Provider
         IdentityProvider.Google => $"google:{ProviderUserId}",
         _ => throw new InvalidOperationException("Unknown identity provider."),
     };
-
-    /// <summary>
-    /// <see cref="Email"/>, when the provider itself runs that mailbox, so whoever signed in owns the address today.
-    /// For Google that is a Gmail address or a Google Workspace one, as Google's own guidance says; for any other
-    /// address Google only knows that it was checked once.
-    /// </summary>
-    public string? OwnedEmail => Provider == IdentityProvider.Google && Email is not null && (WorkspaceAccount || IsGmail(Email)) ? Email : null;
-
-    public static bool IsGmail(string email) => email.EndsWith("@gmail.com", StringComparison.Ordinal);
 
     /// <summary>Keeps the person's ID and email out of logs that print the whole object.</summary>
     public override string ToString() => $"{nameof(VerifiedIdentity)} {{ Provider = {Provider} }}";

@@ -20,7 +20,7 @@ public sealed class WebTaps(NpgsqlDataSource pool, WebSessions sessions, bool cl
             {
                 if (answer.State is not null) await wallet.Status(db, customerId ?? existing!.CustomerId, [answer.State]);
                 // Notes the diner's passes for the Wallet worker; the pushes are worked out after this commits.
-                if (customerId is { } stamped) await WebWallet.MarkChanged(db, stamped);
+                if (customerId is { } stamped) await wallet.MarkChanged(db, stamped);
             }
             return (answer, newToken, customerId);
         });

@@ -53,7 +53,7 @@ param googleWebClientId string = ''
 @description('Apple bundle or Services IDs (APPLE_AUDIENCES). Empty: Apple is off.')
 param appleAudiences string = ''
 
-@description('Email-code sign-in: the Communication Services endpoint and sender. Setting the endpoint also loads the sign-in-pepper secret (SIGN_IN_HASH_PEPPER).')
+@description('Email-code sign-in: the Communication Services endpoint and sender.')
 param emailEndpoint string = ''
 param emailFrom string = ''
 
@@ -84,10 +84,9 @@ resource apiIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-3
 var origin = empty(publicBaseURL) ? 'https://${appName}.${environment.properties.defaultDomain}' : publicBaseURL
 var issuer = !empty(authIssuer) ? authIssuer : (envName == 'dev' ? 'https://joeyy-api-node.${environment.properties.defaultDomain}' : origin)
 var vaultSecret = '${vault.properties.vaultUri}secrets/'
-var email = !empty(emailEndpoint)
 var website = !empty(webOrigin)
 var googleWeb = !empty(googleWebClientId)
-var secretNames = concat(['signer-cert', 'signer-key', 'wwdr-cert', 'sdm-master-key', 'auth-signing-key'], email ? ['sign-in-pepper'] : [], website ? ['sun-meta-read-key', 'sun-file-read-key'] : [], googleWeb ? ['google-web-client-secret'] : [])
+var secretNames = concat(['signer-cert', 'signer-key', 'wwdr-cert', 'sdm-master-key', 'auth-signing-key', 'sign-in-pepper'], website ? ['sun-meta-read-key', 'sun-file-read-key'] : [], googleWeb ? ['google-web-client-secret'] : [])
 var optionalSettings = {
   SIGN_IN_METHODS: signInMethods
   GOOGLE_CLIENT_IDS: googleClientIds
@@ -97,7 +96,6 @@ var optionalSettings = {
 }
 var optionalEnv = concat(
   filter(map(items(optionalSettings), item => { name: item.key, value: item.value }), setting => !empty(setting.value)),
-  email ? [{ name: 'SIGN_IN_HASH_PEPPER', secretRef: 'sign-in-pepper' }] : [],
   googleWeb ? [
     { name: 'GOOGLE_WEB_CLIENT_ID', value: googleWebClientId }
     { name: 'GOOGLE_WEB_CLIENT_SECRET', secretRef: 'google-web-client-secret' }
@@ -188,6 +186,7 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = {
             { name: 'AUTH_MODE', value: 'live' }
             { name: 'AUTH_ISSUER', value: issuer }
             { name: 'AUTH_SIGNING_KEY', secretRef: 'auth-signing-key' }
+            { name: 'SIGN_IN_HASH_PEPPER', secretRef: 'sign-in-pepper' }
             { name: 'IMAGE_STORE', value: 'azure' }
             { name: 'AZURE_STORAGE_ACCOUNT', value: imageStorageAccountName }
             { name: 'IMAGE_CLEANUP', value: 'off' }
