@@ -531,12 +531,12 @@ GitHub Actions runs these in two stages (see [Continuous integration](../../READ
 | --- | --- |
 | Pull requests that change `apps/ios/` (`.github/workflows/ios.yml`, one macOS job) | Shard coverage check, the check that `JOEYY.xcodeproj` matches `xcodegen generate`, one build (Xcode's compilation cache is restored from earlier runs) shared by the unit tests and the UI smoke tests in `JOEYYUITests/smoke.txt`, then the prod app check |
 | After merge to `main` (`.github/workflows/post-merge.yml`, about 15 minutes) | Unit tests and every UI test, split across four parallel jobs by `JOEYYUITests/shards.txt`; a unit test failure reverts the merge, while a UI test that fails twice sets a failure status and opens an issue (no revert) |
-| Nightly at 09:00 UTC, on `main` | The post-merge suite plus the quarantined tests; never reverts |
+| Nightly at 09:00 UTC, on `main` | The post-merge suite (red only for real failures), then the quarantined tests as a separate report that never turns the run red; never reverts |
 
 Every UI test must appear in exactly one shard in `JOEYYUITests/shards.txt` (the gate fails otherwise);
 put a new test in the shortest shard. Tests that already fail are listed in
 `JOEYYUITests/quarantine.txt` (tracked in [#9](https://github.com/elshiekh-ahmed/stamp-protocol-ios/issues/9))
-and skipped everywhere except nightly. Logs and JSON results are uploaded for every job, and
+and skipped everywhere except the nightly's report-only step. Logs and JSON results are uploaded for every job, and
 `.xcresult` bundles for failed ones. A failed project check also uploads the regenerated
 `project.pbxproj` as the `xcodeproj` artifact.
 
