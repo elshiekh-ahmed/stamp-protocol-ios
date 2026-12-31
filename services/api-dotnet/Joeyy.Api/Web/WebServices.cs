@@ -42,7 +42,7 @@ public sealed record WebServices
     public static async Task AssertReady(NpgsqlDataSource pool, bool providerSignIn = false)
     {
         await using var db = await pool.OpenConnectionAsync();
-        string[] needed = providerSignIn ? ["0007_web", "0008_web_wallet", "0009_web_provider_sign_in"] : ["0007_web", "0008_web_wallet"];
+        string[] needed = ["0007_web", "0008_web_wallet", "0013_owner_setup", .. providerSignIn ? new[] { "0009_web_provider_sign_in" } : []];
         foreach (var version in needed)
         {
             if (!await db.QueryFirst("SELECT 1 FROM schema_migrations WHERE version = $1", _ => true, version))

@@ -1,14 +1,15 @@
-import type { Artwork, CardState, MerchantTheme, Typeface } from '../api/types';
-import { coverArt } from '../ui/business';
+import type { CardState, Look, MerchantTheme, Mood, Punch, Typeface } from '../api/types';
+import { stampCard } from '../ui/card';
+import { cardArt, LOOKS, lookOf, withLook } from '../ui/card-art';
+import { cardColors, fontFor, themeStyle } from '../ui/card-colors';
 import { el, haptic } from '../ui/dom';
-import { passportPage } from '../ui/passport';
-import { fontFor } from '../ui/theme';
+import { PUNCHES, punchMark, punchOf } from '../ui/punch';
 import type { LiveProgram } from './api';
 import type { PartnerBusiness, ProgramInput } from './types';
 
-// The card an owner is making, and the controls that change it. Setup asks for it one step at a
-// time; the Card page shows it all at once. Both draw the preview with the diner's own
-// passportPage, so what the owner sees is exactly what a diner gets.
+// The card an owner is making, and the controls that change it. Setup and the Card page
+// ask the same questions. Both draw the preview with the customer's own
+// stampCard, so what the owner sees is exactly what a customer gets.
 
 export interface Draft {
   name: string;
@@ -18,21 +19,23 @@ export interface Draft {
   theme: MerchantTheme;
   /** The live card's cover, set in the partner app. Publishing from here keeps it. */
   coverKey: string | null;
+  /** Minutes a customer waits between stamps. Null: no wait. Undefined: not asked here, so a publish keeps the live one. */
+  wait?: number | null;
+  /** The kind of place it started from, by its number in PLACES. */
+  place?: number;
 }
 
 /** The API's limits (backend-spec §3.1). */
 export const LIMITS = { name: 40, location: 120, reward: 60, punches: { min: 3, max: 12 } };
 
-/** Paper and ink pairs that pass 4.5:1 in light and dark, so an owner can't pick an unreadable card. */
-export const PAPERS: { name: string; theme: Pick<MerchantTheme, 'lightPaper' | 'lightInk' | 'darkPaper' | 'darkInk'> }[] = [
-  { name: 'Oat', theme: { lightPaper: '#F7EFD9', lightInk: '#2F241E', darkPaper: '#2F241E', darkInk: '#F7EFD9' } },
-  { name: 'Apricot', theme: { lightPaper: '#F5A174', lightInk: '#351B13', darkPaper: '#5C2C20', darkInk: '#FFE6D5' } },
-  { name: 'Mist', theme: { lightPaper: '#DDE9F2', lightInk: '#213849', darkPaper: '#223844', darkInk: '#DCE8F2' } },
-  { name: 'Rye', theme: { lightPaper: '#E8DFC8', lightInk: '#353E2D', darkPaper: '#31382D', darkInk: '#F0E7D2' } },
-  { name: 'Blush', theme: { lightPaper: '#F3D9C9', lightInk: '#4A1F1A', darkPaper: '#4A1F1A', darkInk: '#F3D9C9' } },
-  { name: 'Lilac', theme: { lightPaper: '#E9E2F4', lightInk: '#2E2346', darkPaper: '#2E2346', darkInk: '#E9E2F4' } },
-  { name: 'Butter', theme: { lightPaper: '#F6E7A8', lightInk: '#3B2E07', darkPaper: '#3B2E07', darkInk: '#F6E7A8' } },
-  { name: 'Sage', theme: { lightPaper: '#CFE7DF', lightInk: '#123B33', darkPaper: '#123B33', darkInk: '#CFE7DF' } },
+/** The card's one colour, with inks that pass 4.5:1 in light and dark, so an owner can't pick an unreadable card. */
+const COLORS: { name: string; theme: Pick<MerchantTheme, 'lightPaper' | 'lightInk' | 'darkPaper' | 'darkInk'> }[] = [
+  { name: 'Orange', theme: { lightPaper: '#FF8A4C', lightInk: '#26170F', darkPaper: '#5C2C20', darkInk: '#FFE6D5' } },
+  { name: 'Latte', theme: { lightPaper: '#DDB094', lightInk: '#26170F', darkPaper: '#4A2E20', darkInk: '#F6E3D6' } },
+  { name: 'Pink', theme: { lightPaper: '#FF9FB0', lightInk: '#3A121B', darkPaper: '#5A1F2C', darkInk: '#FFE1E6' } },
+  { name: 'Sky', theme: { lightPaper: '#8CCBF7', lightInk: '#10293A', darkPaper: '#17384F', darkInk: '#DDF0FD' } },
+  { name: 'Green', theme: { lightPaper: '#9CD69A', lightInk: '#15301A', darkPaper: '#1F4426', darkInk: '#E0F4DF' } },
+  { name: 'Violet', theme: { lightPaper: '#BDA2F7', lightInk: '#241542', darkPaper: '#352060', darkInk: '#EBE2FD' } },
 ];
 
 const TYPEFACES: { value: Typeface; name: string }[] = [
@@ -42,34 +45,55 @@ const TYPEFACES: { value: Typeface; name: string }[] = [
   { value: 'monospaced', name: 'Typewriter' },
 ];
 
-const ARTWORK: { value: Artwork; name: string }[] = [
-  { value: 'rail', name: 'Rails' },
-  { value: 'cloud', name: 'Clouds' },
-  { value: 'stone', name: 'Stones' },
+const MOODS: { value: Mood; name: string }[] = [
+  { value: 'dark', name: 'Dark' },
+  { value: 'light', name: 'Light' },
+  { value: 'bright', name: 'Bright' },
 ];
+
+/** Kinds of place an owner can start from: each is a finished card they can change. */
+export const PLACES: { name: string; reward: string; color: string; look: Look; punch: Punch; typeface?: Typeface }[] = [
+  { name: 'Coffee shop', reward: 'A free coffee', color: 'Orange', look: 'stripes', punch: 'bean' },
+  { name: 'Bakery', reward: 'A free pastry', color: 'Latte', look: 'checks', punch: 'bread' },
+  { name: 'Tea room', reward: 'A free pot of tea', color: 'Green', look: 'waves', punch: 'cup' },
+  { name: 'Juice or salad bar', reward: 'A free juice', color: 'Green', look: 'cutOut', punch: 'leaf' },
+  { name: 'Bookshop', reward: 'Any paperback', color: 'Sky', look: 'print', punch: 'book', typeface: 'serif' },
+  { name: 'Flower shop', reward: 'A free bunch', color: 'Pink', look: 'bigStamp', punch: 'flower' },
+  { name: 'Barber or salon', reward: 'A free trim', color: 'Violet', look: 'stripes', punch: 'scissors' },
+  { name: 'Pet shop', reward: 'A free bag of treats', color: 'Sky', look: 'slopes', punch: 'paw' },
+];
+
+export function placeTheme(place: (typeof PLACES)[number]): MerchantTheme {
+  const color = COLORS.find((item) => item.name === place.color)!.theme;
+  return withLook({ ...color, typeface: place.typeface ?? 'rounded', artwork: 'rail', allowsMotion: true, punch: place.punch }, place.look);
+}
+
+/** A new owner's card before they touch anything: a finished coffee shop card with no name on it. */
+export const firstDraft = (): Draft => ({ name: '', location: '', reward: PLACES[0].reward, punches: 8, theme: placeTheme(PLACES[0]), coverKey: null, place: 0 });
 
 export const REWARD_IDEAS = ['A free coffee', 'A free pastry', 'Any drink on the menu', 'A free bowl'];
 
-export function draftFrom(business: PartnerBusiness | null, program: LiveProgram | null): Draft {
+/** The live card, ready to change. */
+export function draftFrom(business: PartnerBusiness, program: LiveProgram): Draft {
   return {
-    name: business?.name ?? '',
-    location: business?.location ?? '',
-    reward: program?.rewardDescription ?? '',
-    punches: program?.requiredPunches ?? 8,
-    theme: program?.theme ?? { ...PAPERS[0].theme, typeface: 'serif', artwork: 'cloud', allowsMotion: true },
-    coverKey: program?.coverKey ?? null,
+    name: business.name,
+    location: business.location,
+    reward: program.rewardDescription,
+    punches: program.requiredPunches,
+    theme: program.theme,
+    coverKey: program.coverKey,
   };
 }
 
 /** The draft's card as POST /v1/partner/program/versions takes it. */
 export function programInput(draft: Draft): ProgramInput {
   const { coverURL: _shownOnly, ...theme } = draft.theme;
-  return { requiredPunches: draft.punches, rewardDescription: draft.reward.trim(), theme: { ...theme, coverKey: draft.coverKey } };
+  return { requiredPunches: draft.punches, rewardDescription: draft.reward.trim(), theme: { ...theme, coverKey: draft.coverKey }, minMinutesBetweenStamps: draft.wait };
 }
 
-/** The draft as a diner's card a few visits in, for the preview. */
-function previewState(draft: Draft): CardState {
-  const shown = Math.min(3, draft.punches - 1);
+/** The draft as a customer's card, a few visits in unless `stamps` says how many. */
+export function previewState(draft: Draft, stamps = 5): CardState {
+  const shown = Math.min(stamps, draft.punches - 1);
   const day = 86_400_000;
   return {
     business: { id: draft.name || 'preview', name: draft.name || 'Your place', location: draft.location || 'Your neighbourhood' },
@@ -82,8 +106,8 @@ function previewState(draft: Draft): CardState {
 
 /** The live card. `update()` redraws it from the draft. */
 export function preview(draft: Draft) {
-  const root = el('figure', { class: 'preview', 'aria-label': 'Your card as diners see it' });
-  const update = () => root.replaceChildren(passportPage(previewState(draft)).root);
+  const root = el('figure', { class: 'preview', 'aria-label': 'Your card as customers see it' });
+  const update = () => root.replaceChildren(stampCard(previewState(draft)).root);
   update();
   return { root, update };
 }
@@ -120,26 +144,31 @@ export function ideas(input: () => HTMLInputElement | null, onPick: (value: stri
     }, idea)));
 }
 
-export function stepper(label: string, value: number, onChange: (value: number) => void) {
-  const out = el('output', { class: 'stepper-value', 'aria-live': 'polite' }, String(value));
-  const { min, max } = LIMITS.punches;
-  let current = value;
-  const set = (next: number) => {
-    current = Math.min(max, Math.max(min, next));
+/** A number with minus and plus. `help` is the line under it, worked out from the number. */
+export function stepper(options: { label: string; value: number; min: number; max: number; unit: string; help?: (value: number) => string; onChange: (value: number) => void }) {
+  const { label, min, max, unit } = options;
+  let current = Math.min(max, Math.max(min, options.value));
+  const out = el('output', { class: 'stepper-value', 'aria-live': 'polite' });
+  const help = options.help ? el('p', { class: 'field-help' }) : null;
+  const less = el('button', { class: 'stepper-button', type: 'button', 'aria-label': `Fewer ${unit}`, onclick: () => set(current - 1) }, '−');
+  const more = el('button', { class: 'stepper-button', type: 'button', 'aria-label': `More ${unit}`, onclick: () => set(current + 1) }, '+');
+  const draw = () => {
     out.textContent = String(current);
+    if (help) help.textContent = options.help!(current);
     less.disabled = current <= min;
     more.disabled = current >= max;
-    haptic(6);
-    onChange(current);
   };
-  const less = el('button', { class: 'stepper-button', type: 'button', 'aria-label': 'Fewer stamps', onclick: () => set(current - 1) }, '−');
-  const more = el('button', { class: 'stepper-button', type: 'button', 'aria-label': 'More stamps', onclick: () => set(current + 1) }, '+');
-  less.disabled = current <= min;
-  more.disabled = current >= max;
+  const set = (next: number) => {
+    current = next;
+    draw();
+    haptic(6);
+    options.onChange(current);
+  };
+  draw();
   return el('div', { class: 'biz-field' },
     el('span', { class: 'field-label' }, label),
     el('div', { class: 'stepper', role: 'group', 'aria-label': label }, less, out, more),
-    el('p', { class: 'field-help' }, 'Most places pick 6 to 10. Fewer stamps bring people back sooner.'));
+    help);
 }
 
 /** A row of radio buttons drawn as swatches or chips. */
@@ -158,20 +187,37 @@ function choices<T>(label: string, items: { value: T; name: string; face: Node }
 }
 
 export function lookFields(draft: Draft, onChange: () => void) {
-  const paper = choices('Paper',
-    PAPERS.map((item) => ({ value: item, name: item.name, face: el('span', { class: 'swatch', style: `--swatch:${item.theme.lightPaper};--swatch-ink:${item.theme.lightInk}` }) })),
-    (item) => item.theme.lightPaper === draft.theme.lightPaper,
-    (item) => { draft.theme = { ...draft.theme, ...item.theme }; onChange(); },
-    'paper');
-  const type = choices('Lettering',
-    TYPEFACES.map((item) => ({ value: item.value, name: item.name, face: el('span', { class: 'type-face', style: `font-family:${fontFor(item.value)}` }, 'Aa') })),
-    (value) => value === draft.theme.typeface,
-    (value) => { draft.theme = { ...draft.theme, typeface: value }; onChange(); },
-    'type');
-  const art = choices('Cover pattern',
-    ARTWORK.map((item) => ({ value: item.value, name: item.name, face: el('span', { class: 'art-face', 'data-stock': item.value }, coverArt(item.value, 'preview')) })),
-    (value) => value === draft.theme.artwork,
-    (value) => { draft.theme = { ...draft.theme, artwork: value }; onChange(); },
-    'art');
-  return [paper, type, art];
+  const set = (theme: MerchantTheme) => { draft.theme = theme; onChange(); };
+  // The faces are drawn in the card's own colours, so they redraw when the colour or stamp changes.
+  const root = el('div', { class: 'look-fields' });
+  const draw = () => {
+    const { theme } = draft;
+    const redraw = (next: MerchantTheme) => {
+      set(next);
+      const open = [...root.querySelectorAll<HTMLInputElement>('input')].indexOf(document.activeElement as HTMLInputElement);
+      draw();
+      root.querySelectorAll<HTMLInputElement>('input')[open]?.focus({ preventScroll: true });
+    };
+    root.setAttribute('style', themeStyle(theme));
+    root.replaceChildren(
+      // A cover photo set in the partner app takes the picture's place.
+      ...(theme.coverURL ? [] : [choices('Picture',
+        LOOKS.map((item) => ({ ...item, face: el('span', { class: 'look-face' }, item.value === 'bigName' ? el('b', {}, (draft.name || 'Name').split(' ')[0]) : null, cardArt(withLook(theme, item.value), 5, 8, true)) })),
+        (value) => value === lookOf(theme), (value) => redraw(withLook(draft.theme, value)), 'look')]),
+      choices('Colour',
+        COLORS.map((item) => ({ value: item.theme, name: item.name, face: el('span', { class: 'swatch', style: `--swatch:${item.theme.lightPaper}` }) })),
+        (value) => value.lightPaper === theme.lightPaper, (value) => redraw({ ...draft.theme, ...value }), 'color'),
+      choices('Stamp',
+        PUNCHES.map((value) => ({ value, name: value[0].toUpperCase() + value.slice(1), face: el('span', { class: 'punch-face' }, punchMark(value)) })),
+        (value) => value === punchOf(theme.punch), (value) => redraw({ ...draft.theme, punch: value }), 'punch'),
+      choices('Stamp area',
+        MOODS.map((item) => { const c = cardColors({ ...theme, mood: item.value }); return { ...item, face: el('span', { class: 'mood-face', style: `background:${c.panel};color:${c.panelInk}` }, el('i', { style: `background:${c.stamp}` }), 'Aa') }; }),
+        (value) => value === (theme.mood ?? 'dark'), (value) => redraw({ ...draft.theme, mood: value }), 'mood'),
+      choices('Lettering',
+        TYPEFACES.map((item) => ({ ...item, face: el('span', { class: 'type-face', style: `font-family:${fontFor(item.value)}` }, 'Aa') })),
+        (value) => value === theme.typeface, (value) => redraw({ ...draft.theme, typeface: value }), 'type'),
+    );
+  };
+  draw();
+  return [root];
 }

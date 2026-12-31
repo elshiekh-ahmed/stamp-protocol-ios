@@ -201,6 +201,7 @@ next number instead.
 | `0006_account_email` | `email` and `last_sign_in_at` on `customers` and `business_owners`. Numbered after `0005_native_prototype` |
 | `0007_web` | Stands as `readers` with `kind = 'stand'` (`tag_uid`, `status`, `last_counter`, `activated_at`, `last_tap_at`), a business's pairing window, `program_versions.min_minutes_between_stamps`, `customers.display_name` and `card_order`, `web_sessions`, and `redeem_intents` |
 | `0008_web_wallet` | `web_wallet_passes` (one Apple Wallet pass per diner and business, with its secret, what it last showed, its change tag, and `superseded` for a guest pass kept, still updating, after its card moved into an account that had its own), `web_wallet_registrations` (the devices Wallet registered for a pass), `web_wallet_devices` (one push token per device), `web_wallet_dirty` (passes a tap, sign-in or business edit may have changed; the worker works out the rest, so taps never wait on Wallet) and `web_wallet_jobs` (pushes retried until Apple accepts them) |
+| `0013_owner_setup` | On `businesses`: where an owner asked for a stand to go and when (`stand_address`, `stand_requested_at`), and `paused_at` while their card is paused. Only the .NET API uses them, and it won't start without them |
 
 To check what's applied:
 

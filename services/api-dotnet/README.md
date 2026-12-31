@@ -217,24 +217,10 @@ Same paths, bodies, status codes and `{ "error", "message" }` codes as `services
   Workspace included, keeps its own `google:<id>`, because its address can pass to someone else.
   If someone changes their Gmail address, Google opens a new, empty account. An emailed code to the old address still
   opens the old one, while email codes are on.
-- **Before merging the Gmail rule:** merging to `main` deploys dev, and Gmail users' `google:<id>` accounts from before
-  the rule are **not** opened by new sign-ins any more. A phone already signed in keeps using its old account, for as
-  long as it keeps refreshing, until it signs out; then that account can't be reached. Count them first (no email means
-  it isn't known whether it's Gmail):
-
-  ```sql
-  SELECT 'customers' AS side, count(*) FROM customers
-  WHERE subject LIKE 'google:%' AND (email IS NULL OR email LIKE '%@gmail.com')
-  UNION ALL
-  SELECT 'owners', count(*) FROM business_owners
-  WHERE subject LIKE 'google:%' AND (email IS NULL OR email LIKE '%@gmail.com');
-  ```
-
-  If there are any, don't merge until the database's owner says they can be abandoned, or a tested one-time repair that
-  moves their cards, businesses and sessions exists (**there is none yet**). With a repair: stop the api, wait 15
-  minutes for its access tokens to expire (an older owner token could otherwise create a second, empty business), run
-  the repair, then merge and deploy. `joeyy-api-node` is deployed separately and keeps the old rule until it is
-  rebuilt from this code, so deploy it at the same time.
+- **Gmail accounts from before this rule** (`google:<id>` with an @gmail.com email) aren't opened by new sign-ins any
+  more; a phone already signed in to one keeps it until it signs out. The test database had two with anything in them on
+  2026-12-30, both ours. Move one by hand if it matters, after its owner has signed in again: the new account then exists.
+  `joeyy-api-node` keeps the old rule until it is rebuilt from this code.
 - `POST /refresh` (`{ refreshToken }`): a new pair in the same family. Each refresh token works once; sending a used one
   again signs out the whole family, because whoever has the newer token and whoever sent the old one can't both be
   the owner. The warning in the log names the family only.

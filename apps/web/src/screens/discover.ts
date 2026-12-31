@@ -1,12 +1,11 @@
 import type { CardState, PlaceSummary, StampApi } from '../api';
 import { header } from '../ui/components';
-import { spotCard } from '../ui/discover';
+import { placeCard } from '../ui/discover';
 import { el, haptic } from '../ui/dom';
-import { emptyState, skeletonCards } from '../ui/placeholders';
-import { clearMerchantTheme } from '../ui/theme';
-import { accountSlot, footer, loading, messagePage, mount, plural } from './shared';
+import { emptyState } from '../ui/placeholders';
+import { footer, loading, messagePage, mount, plural } from './shared';
 
-// /discover: every place using JOEYY, the Discover tab. New places open their details; places
+// /discover: every place using JOEYY, the Find a café page. New places open their details; places
 // the diner already has a card at show their progress and open the card. The search box looks
 // places up by name through the shared backend's Places API (GET /v1/places?query=), so it finds
 // every live place, not only the ones listed here; /discover?q=… opens with a search in it.
@@ -22,11 +21,10 @@ const FILTERS: [Filter, string][] = [
 ];
 
 export async function discoverScreen(api: StampApi, initialQuery = '') {
-  clearMerchantTheme();
   let places: PlaceSummary[];
   let cards: CardState[];
   try {
-    [places, { cards }] = await loading(Promise.all([api.places(), api.myCards()]), 'Loading places…', skeletonCards(2));
+    [places, { cards }] = await loading(Promise.all([api.places(), api.myCards()]), 'Loading places…');
   } catch {
     messagePage({
       drawing: 'signal',
@@ -46,10 +44,10 @@ export async function discoverScreen(api: StampApi, initialQuery = '') {
   const draw = () => {
     const shown = places.filter((place) =>
       filter === 'all' || (filter === 'mine') === mine.has(place.business.id));
-    list.replaceChildren(...shown.map((place) => spotCard(place, mine.get(place.business.id))));
+    list.replaceChildren(...shown.map((place) => placeCard(place, mine.get(place.business.id))));
     if (!shown.length) {
       list.replaceChildren(el('li', {}, emptyState(filter === 'mine'
-        ? { title: 'No cards yet', text: 'Tap the JOEYY stand at any of these places to start one.', action: { label: 'See all places', href: '/discover' } }
+        ? { title: 'No cards yet', text: 'Hold your phone near the JOEYY stand at any of these places to start one.', action: { label: 'See all places', href: '/discover' } }
         : { title: 'You’ve been everywhere', text: 'You have a card at every place using JOEYY so far.', action: { label: 'Open your cards', href: '/c' } })));
     }
   };
@@ -115,7 +113,7 @@ export async function discoverScreen(api: StampApi, initialQuery = '') {
       if (ticket !== latest) return;
       // A place already in the Discover list has more to show (category, address, hours).
       const shown = found.map((place) => listed.get(place.business.id) ?? place);
-      list.replaceChildren(...shown.map((place) => spotCard(place, mine.get(place.business.id))));
+      list.replaceChildren(...shown.map((place) => placeCard(place, mine.get(place.business.id))));
       status.textContent = found.length ? `${plural(found.length, 'place', 'places')} found` : '';
       if (!found.length) {
         list.replaceChildren(el('li', {}, emptyState({
@@ -152,11 +150,11 @@ export async function discoverScreen(api: StampApi, initialQuery = '') {
     el(
       'main',
       { class: 'page page-discover' },
-      header({ account: accountSlot(api) }),
+      header(),
       el('section', { class: 'hero' },
-        el('h1', { class: 'headline' }, 'Places with JOEYY'),
+        el('h1', { class: 'headline' }, 'Find a place'),
         el('p', { class: 'subline' }, newCount
-          ? `${plural(newCount, 'place', 'places')} you haven’t tried yet. Your first tap at the stand starts a card.`
+          ? `${plural(newCount, 'place', 'places')} you haven’t tried yet. Your first stamp starts a card.`
           : 'You have a card at every place so far.')),
       form,
       filters,
