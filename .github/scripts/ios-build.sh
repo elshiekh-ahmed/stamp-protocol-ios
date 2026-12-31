@@ -35,10 +35,13 @@ status=0
 if [ "${1:-}" != --boot-only ]; then
   SECONDS=0
   xcodebuild build-for-testing -project JOEYY.xcodeproj -scheme JOEYY \
-    -destination "id=$UDID" -derivedDataPath DerivedData \
-    COMPILER_INDEX_STORE_ENABLE=NO COMPILATION_CACHE_ENABLE_CACHING=YES > build.log 2>&1
+    -destination "id=$UDID" -derivedDataPath DerivedData -showBuildTimingSummary \
+    COMPILER_INDEX_STORE_ENABLE=NO COMPILATION_CACHE_ENABLE_CACHING=YES \
+    COMPILATION_CACHE_ENABLE_DIAGNOSTIC_REMARKS=YES > build.log 2>&1
   status=$?
   grep -E "error:|warning: .*(Swift 6|concurren|Sendable)|\*\* " build.log | head -80
+  echo "Compilation cache: $(grep -ci 'cache hit' build.log) hits, $(grep -ci 'cache miss' build.log) misses"
+  sed -n '/Build Timing Summary/,$p' build.log | head -25
   echo "Build took ${SECONDS}s"
 fi
 
