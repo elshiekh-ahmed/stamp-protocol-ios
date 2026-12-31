@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ApiError } from "../src/errors.ts";
-import { characterCount, contrast, parseBusiness, parseProgram, parseTheme, timeZones } from "../src/validation.ts";
+import { characterCount, contrast, parseBusiness, parseProgram, parseTheme, sameProgram, timeZones } from "../src/validation.ts";
 import { validTheme } from "./helpers.ts";
 
 const code = (fn: () => unknown) => {
@@ -65,6 +65,14 @@ test("program rules match ProgramDraft.validated()", () => {
     for (const minutes of [0, 1441, 2.5, "30"]) {
         assert.equal(code(() => parseProgram({ ...base, minMinutesBetweenStamps: minutes })), "invalidMinMinutes");
     }
+});
+
+test("changing only the picture or the stamp area is a change to publish", () => {
+    const program = (theme: object) => parseProgram({ requiredPunches: 10, rewardDescription: "One drink", theme: { ...validTheme, ...theme } });
+    const live = program({ look: "cutOut", mood: "light" });
+    assert.equal(sameProgram(program({ look: "cutOut", mood: "light" }), live), true);
+    assert.equal(sameProgram(program({ look: "checks", mood: "light" }), live), false);
+    assert.equal(sameProgram(program({ look: "cutOut", mood: "dark" }), live), false);
 });
 
 test("business rules match PartnerStore.saveBusiness", () => {

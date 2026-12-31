@@ -1,14 +1,12 @@
 import type { CardState, Identity, Reward, SignInResult, StampApi } from '../api';
-import { cardRules, nextReward, otherCards, placeSection } from '../ui/details';
-import { pageStyle, passportPage, type PassportView } from '../ui/passport';
-import { drawing, type Drawing } from '../ui/placeholders';
-import { accountChip, accountName, cardActions, header, rewardTicket, signInBanner, type SignedIn } from '../ui/components';
+import { stampCard, type CardView } from '../ui/card';
+import { cardStyle } from '../ui/card-colors';
+import { cardRules, otherCards, placeSection } from '../ui/details';
+import { drawing, skeleton, type Drawing } from '../ui/placeholders';
+import { accountName, cardActions, header, rewardTicket, signInBanner, type SignedIn } from '../ui/components';
 import { panelTitle } from '../ui/icons';
 import { el, prefersReducedMotion } from '../ui/dom';
 import { howItWorks, logoMark, verifiedSeal, visitHistory } from '../ui/sections';
-import { enterPage, reinkStamps, revealOnScroll, attachTilt, sheen } from '../ui/motion';
-import { applyMerchantTheme } from '../ui/theme';
-import { syncTabBar } from '../ui/tabbar';
 import { token } from '../ui/spring';
 import { pageMounted } from '../ui/page-transition';
 import { startRedeem } from './redeem';
@@ -23,31 +21,13 @@ export function mount(...nodes: (Node | null)[]) {
     heading.tabIndex = -1;
     heading.focus({ preventScroll: true });
   }
-  syncTabBar(app.firstElementChild);
-  // Moving between pages, the whole page slides in (page-transition.ts); the entrance wave is
-  // for a page's first load, so the two never play at once.
-  if (!document.documentElement.dataset.nav) enterPage(app);
-  requestAnimationFrame(() => revealOnScroll(app));
-}
-
-/** The page's shape while it loads: a breathing headline and a blank passport page. */
-export function skeletonPassport() {
-  const slots = Array.from({ length: 10 }, () => el('span', { class: 'ink-slot' }, el('span', { class: 'ink-empty' })));
-  return el(
-    'div',
-    { class: 'passport is-skeleton', 'aria-hidden': 'true' },
-    el('div', { class: 'passport-head' }, el('span', { class: 'passport-mark' }), el('span', { class: 'skeleton-line is-short' })),
-    el('div', { class: 'ink-grid' }, ...slots),
-    el('span', { class: 'skeleton-line is-short' }),
-  );
 }
 
 /**
  * Runs `work`, and if it takes longer than a blink, shows the page's shape meanwhile (so a fast
- * answer never flashes a skeleton): `skeleton` when the caller has one (card stacks), or a
- * passport page. Screen readers hear `label`.
+ * answer never flashes a skeleton). Screen readers hear `label`.
  */
-export async function loading<T>(work: Promise<T>, label: string, skeleton?: Node): Promise<T> {
+export async function loading<T>(work: Promise<T>, label: string): Promise<T> {
   const timer = window.setTimeout(() => {
     mount(
       el(
@@ -55,9 +35,7 @@ export async function loading<T>(work: Promise<T>, label: string, skeleton?: Nod
         { class: 'page page-loading', 'aria-busy': 'true' },
         header(),
         el('h1', { class: 'visually-hidden' }, label),
-        ...(skeleton
-          ? [skeleton]
-          : [el('section', { class: 'hero', 'aria-hidden': 'true' }, el('span', { class: 'skeleton-line is-title' }), el('span', { class: 'skeleton-line is-short' })), skeletonPassport()]),
+        skeleton(),
       ),
     );
   }, 150);
@@ -69,7 +47,8 @@ export async function loading<T>(work: Promise<T>, label: string, skeleton?: Nod
 }
 
 interface CardPageOptions {
-  headline: string;
+  /** The news above the card. Without it, the card speaks for itself, under a link back to the list. */
+  headline?: string;
   subline?: string;
   identity: Identity;
   /** When this page came from a verified tap: shows the seal with the tap's time. */
@@ -85,17 +64,13 @@ interface CardPageOptions {
 }
 
 interface CardPageView {
-  passport: PassportView;
+  card: CardView;
   /** The reward tickets, so a just-completed card can "print" its new one. */
   tickets: HTMLElement[];
 }
 
-/**
- * Everything under a card, in order: progress, rewards, Wallet, the place, visits, the card's
- * rules and how JOEYY works. The tap page and a card opened in Your cards both use this, so a
- * card looks the same wherever you open it.
- */
-export function cardSections(
+/** Everything under a card, in order: rewards, Wallet, the place, visits, the card's rules and how JOEYY works. */
+function cardSections(
   api: StampApi,
   state: CardState,
   options: { identity: Identity; onSignedIn: SignedIn; firstTime?: boolean },
@@ -103,11 +78,10 @@ export function cardSections(
   const rewards = state.rewardsAvailable;
   const tickets = rewards.map((reward: Reward) => rewardTicket(reward, () => startRedeem(api, state, reward)));
   const sections = [
-    nextReward(state),
     rewards.length
       ? el(
           'section',
-          { class: 'block panel rewards', 'aria-labelledby': 'rewards-title', style: pageStyle(state) },
+          { class: 'block panel rewards', 'aria-labelledby': 'rewards-title', style: cardStyle(state) },
           panelTitle('gift', rewards.length === 1 ? 'Your reward' : `Your rewards (${rewards.length})`, 'rewards-title'),
           ...tickets,
         )
@@ -127,16 +101,11 @@ export function cardSections(
 }
 
 export function cardPage(api: StampApi, state: CardState, options: CardPageOptions): CardPageView {
-  applyMerchantTheme(state.program.theme);
   const newest = state.card.punches - 1;
   const moved = options.welcome?.moved.find((entry) => entry.businessId === state.business.id);
   const animateIn = options.justStamped || Boolean(moved);
-  const passport = passportPage(state, {
-    justStamped: animateIn,
-    shown: animateIn ? newest : state.card.punches,
-  });
+  const card = stampCard(state, { shown: animateIn ? newest : state.card.punches });
 
-  // The same frame as a card opened in Your cards: All cards above it, the rest of the wallet below.
   const others = el('div', { class: 'other-cards-slot' });
   void api.myCards().then(({ cards }) => {
     const rest = otherCards(cards.filter((other) => other.business.id !== state.business.id));
@@ -162,22 +131,24 @@ export function cardPage(api: StampApi, state: CardState, options: CardPageOptio
 
   const page = el(
     'main',
-    { class: 'page page-card' },
-    header({ account: accountChip(options.identity) }),
-    el(
-      'section',
-      { class: 'hero', 'aria-labelledby': 'headline' },
-      options.welcome
-        ? el('p', { class: 'seal-chip' }, 'Signed in. Your cards are back.')
-        : options.fromPass
-          ? el('p', { class: 'seal-chip' }, 'Opened from your Wallet')
-          : options.verified ? verifiedSeal(options.verified.at, options.verified.label) : null,
-      el('h1', { class: 'headline', id: 'headline' }, options.headline),
-      options.subline ? el('p', { class: 'subline' }, options.subline) : null,
-    ),
-    el('section', { class: 'wallet-stack has-glow', 'aria-label': 'Your card', style: pageStyle(state) },
-      el('a', { class: 'wallet-back', href: '/c' }, 'All cards'),
-      passport.root),
+    { class: 'page page-card', style: cardStyle(state) },
+    header(),
+    options.headline
+      ? el(
+          'section',
+          { class: 'hero', 'aria-labelledby': 'headline' },
+          options.welcome
+            ? el('p', { class: 'seal-chip' }, 'Signed in. Your cards are back.')
+            : options.fromPass
+              ? el('p', { class: 'seal-chip' }, 'Opened from your Wallet')
+              : options.verified ? verifiedSeal(options.verified.at, options.verified.label) : null,
+          el('h1', { class: 'headline', id: 'headline' }, options.headline),
+          options.subline ? el('p', { class: 'subline' }, options.subline) : null,
+        )
+      : el('div', { class: 'card-back' },
+          el('h1', { class: 'visually-hidden' }, state.business.name),
+          el('a', { class: 'back-link', href: '/c' }, 'All cards')),
+    el('section', { class: 'card-stage', 'aria-label': 'Your card' }, card.root),
     // Under the card, not above it: the stamp stays the first thing you see.
     anonymous && options.justStamped ? signInBanner(api, onSignedIn) : null,
     restored,
@@ -186,19 +157,9 @@ export function cardPage(api: StampApi, state: CardState, options: CardPageOptio
     footer(),
   );
   mount(page);
-  passport.root.classList.add('is-tiltable');
-  attachTilt(passport.root);
-  // A page arriving from a tap gets its stamp pressed in; a page you're just viewing re-inks.
-  if (moved) {
-    // After the card arrives (enterPage), the moved stamp comes down onto it.
-    window.setTimeout(() => void passport.stampIn(newest, 'Moved'), prefersReducedMotion() ? 0 : 420);
-    sheen(passport.root, 520);
-  } else if (options.justStamped) sheen(passport.root, 520);
-  else {
-    reinkStamps(passport.root, 200);
-    sheen(passport.root, 300);
-  }
-  return { passport, tickets: body.tickets };
+  // Signed in with a stamp on this phone: it lands on the account's card.
+  if (moved) window.setTimeout(() => void card.stampIn(newest), prefersReducedMotion() ? 0 : 420);
+  return { card, tickets: body.tickets };
 }
 
 function restoredText(result: SignInResult) {
@@ -254,7 +215,7 @@ export function footer() {
   return el(
     'footer',
     { class: 'footer' },
-    el('p', { class: 'footer-brand', translate: 'no' }, logoMark(20), 'Joeyy passport'),
+    el('p', { class: 'footer-brand', translate: 'no' }, logoMark(20), 'Joeyy'),
     el('p', {}, 'Stamp cards for the places you love. Every stamp is verified at the counter, and restaurants see your visits, never your name or number.'),
     el('nav', { class: 'footer-links', 'aria-label': 'Legal' },
       el('a', { href: '/privacy' }, 'Privacy'),
@@ -262,17 +223,10 @@ export function footer() {
   );
 }
 
-/** The header's account chip for a page that hasn't loaded the diner's cards: filled in when they arrive. */
-export function accountSlot(api: StampApi) {
-  const slot = el('span', { class: 'chip-slot' });
-  api.myCards().then(({ identity }) => slot.replaceChildren(accountChip(identity))).catch(() => undefined);
-  return slot;
-}
-
 /**
  * A page with news instead of a card: a problem with a tap or a link, no connection, the legal
  * pages. The same panel as an empty state (a drawing, the headline, a line of text) and always a
- * way on, so no message is a dead end. With `api`, the header shows who's signed in, as elsewhere.
+ * way on, so no message is a dead end.
  */
 export function messagePage(options: {
   headline: string;
@@ -280,7 +234,6 @@ export function messagePage(options: {
   action: { label: string; onClick: () => void } | { label: string; href: string };
   secondary?: { label: string; href: string };
   drawing?: Drawing;
-  api?: StampApi;
 }) {
   const action = 'href' in options.action
     ? el('a', { class: 'button button-primary', href: options.action.href }, options.action.label)
@@ -289,7 +242,7 @@ export function messagePage(options: {
     el(
       'main',
       { class: 'page page-message' },
-      header({ account: options.api ? accountSlot(options.api) : null }),
+      header(),
       el(
         'section',
         { class: 'empty message' },

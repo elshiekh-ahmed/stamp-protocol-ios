@@ -99,6 +99,12 @@ public sealed class WebTaps(NpgsqlDataSource pool, WebSessions sessions, bool cl
             return new WebTapResult("redeemed") { State = await WebCards.State(db, customerId, businessId), Redemption = redemption, Identity = identity };
         }
 
+        // Paused by its owner: no stamp until they turn it back on. Older apps know the outcome, so they say something sensible.
+        if (await db.QueryFirst("SELECT paused_at IS NOT NULL FROM businesses WHERE id = $1", row => row.GetBoolean(0), businessId))
+        {
+            return new WebTapResult("tagNotActive") { Business = await Business(db, businessId), Paused = true };
+        }
+
         // No built-in limit on repeat taps; only the business's own minimum gap, if it set one.
         var gap = await db.QueryFirst(
             """
@@ -129,7 +135,8 @@ public sealed class WebTaps(NpgsqlDataSource pool, WebSessions sessions, bool cl
 
     private static async Task<WebTapResult> Linked(NpgsqlConnection db, Guid businessId)
     {
-        await db.Execute("UPDATE businesses SET pairing_expires_at = NULL WHERE id = $1", businessId);
+        // A stand arrived, so the request for one is done and its address is no longer kept.
+        await db.Execute("UPDATE businesses SET pairing_expires_at = NULL, stand_address = NULL, stand_requested_at = NULL WHERE id = $1", businessId);
         return new WebTapResult("standLinked") { Business = await Business(db, businessId) };
     }
 
