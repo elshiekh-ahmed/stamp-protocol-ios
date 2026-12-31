@@ -121,6 +121,31 @@ public sealed class CustomerTests(SignInFixture fixture) : IClassFixture<SignInF
     }
 
     [Fact]
+    public async Task TapsAreLimitedPerAccount()
+    {
+        var cafe = await fixture.Web.Cafe();
+        await using var app = await fixture.Web.Start(new WebServices { Tags = new StandTags(true), TapLimits = new TapLimits(perDiner: 2) });
+        var token = await Account(app);
+        Assert.Equal("stamped", Outcome(await Tap(token, Link(cafe.Tag, 1), app)));
+        Assert.Equal("stamped", Outcome(await Tap(token, Link(cafe.Tag, 2), app)));
+        var refused = await app.Post(Taps, token, new { url = Link(cafe.Tag, 3) });
+        Assert.Equal(429, refused.Code);
+        JsonAssert.Equal(new { error = "tooManyRequests", message = "Too many tries. Wait a bit and try again." }, refused.Json);
+        Assert.InRange(int.Parse(refused.Header("Retry-After")!, System.Globalization.CultureInfo.InvariantCulture), 1, 60);
+        Assert.Equal(2, await fixture.Db.Scalar<long>("SELECT count(*) FROM punches WHERE business_id = $1", cafe.Id));
+
+        // Another account isn't held up by the first.
+        Assert.Equal("stamped", Outcome(await Tap(await Account(app), Link(cafe.Tag, 4), app)));
+    }
+
+    private async Task<string> Account(TestApp app)
+    {
+        var subject = $"apple:{Guid.NewGuid():N}";
+        await fixture.Db.Execute("INSERT INTO customers (subject) VALUES ($1)", subject);
+        return app.CustomerToken(subject);
+    }
+
+    [Fact]
     public async Task ARealChipLinkIsCheckedWithTheStandKeys()
     {
         // NXP AN12196's worked example, as StandTagsTests uses it: factory (all zero) keys.

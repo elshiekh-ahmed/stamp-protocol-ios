@@ -6,6 +6,9 @@
 #   infra/deploy.sh --upload-secrets      also (re)upload the Wallet signing files, verifier key and, if given,
 #                                         the sign-in signing key to that environment's Key Vault
 #
+# Before switching to the new version it applies pending database migrations (infra/migrate.sh, which needs the
+# .NET 10 SDK and PGUSER). MIGRATE=check only stops if any are pending; MIGRATE=skip doesn't look.
+#
 # Dev: any joeyy-devs member, or GitHub Actions after the "API (.NET)" tests pass on main.
 # Prod: GitHub Actions in the "production" environment (needs an approval), or a prod admin by hand.
 #
@@ -90,6 +93,21 @@ else
   : "${PASS_TYPE_ID:?Set PASS_TYPE_ID to the prod Wallet pass type (repository variable PROD_PASS_TYPE_ID).}"
   echo "Promoting images ${IMAGE_TAG} to prod…"
 fi
+
+# The database goes first: the new version refuses to start without the migrations it needs. MIGRATE says how:
+#   apply  run pending migrations (infra/migrate.sh; needs PGUSER, see there)
+#   check  stop here if any are pending, without changing the database
+#   skip   don't look (you applied them another way, for example infra/prod-migrate.sh in Cloud Shell)
+case ${MIGRATE:-apply} in
+  apply) infra/migrate.sh ;;
+  check)
+    if ! infra/migrate.sh --check; then
+      echo "Not deploying: apply the pending migrations first (infra/migrate.sh, or Actions → Migrate database)." >&2
+      exit 1
+    fi ;;
+  skip) echo "Not checking database migrations (MIGRATE=skip)." ;;
+  *) echo "MIGRATE must be apply, check or skip." >&2; exit 1 ;;
+esac
 
 echo "Deploying to ${RG}…"
 # Retries cover Azure's delay in applying new access rights on the very first deploy.

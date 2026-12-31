@@ -75,11 +75,30 @@ node Tools/archive-live-tap.mjs https://joeyy-api.….azurecontainerapps.io --pr
 
 Merge to `main`. GitHub Actions tests the change and then runs `infra/deploy.sh`. You can also run `infra/deploy.sh` yourself.
 
-Database migrations remain a manual, reviewed step (from `services/api/`, or the .NET equivalent in `services/api-dotnet/README.md`):
+### Migrations during deploys
 
-```sh
-MIGRATION_ROLE=joeyyadmin npm run migrate
-```
+`infra/deploy.sh` applies pending database migrations (`infra/migrate.sh`) just before it switches to the new version,
+so a new version never starts without the tables it needs. Migrations must keep the running version working (add
+first; remove in a later release), because it keeps serving while they run and keeps running if the deploy fails.
+`MIGRATE` picks what it does: `apply` (the default by hand), `check` (stop if any are pending), or `skip`.
+
+By hand it needs the .NET 10 SDK and `PGUSER` set to your Entra login. In GitHub it is off (`skip`) until:
+
+1. The deploy identity has a database login in `joeyyadmin`. Dev doesn't yet (the "Migrate database" run on
+   2026-12-27 failed with `password authentication failed for user "joeyy-github-deployer"`). As a database admin,
+   in the `postgres` database of `joeyy-dev-pg`:
+   ```sql
+   SELECT * FROM pgaadauth_create_principal_with_oid('joeyy-github-deployer', '<its principal (object) ID>', 'service', false, false);
+   GRANT joeyyadmin TO "joeyy-github-deployer";
+   ```
+   Prod's identity is
+   `joeyy-prod-github-deployer` (the steps `ENV_NAME=prod infra/owner-setup.sh` prints); it also needs to be able to
+   add firewall rules to `joeyy-prod-pg`, as the "Migrate database" workflow already does.
+2. Check it works: Actions → Migrate database → `dev` with "Only list" ticked.
+3. Set the repository variable `DEPLOY_MIGRATE=apply` (dev) and, for prod, `PROD_DEPLOY_MIGRATE=apply`. Prod's
+   migrations then run after the approval and the verified-commit check, before the new version.
+
+Actions → Migrate database still runs them on their own, for example ahead of a release.
 
 ## Going back to the Node backend
 

@@ -8,7 +8,7 @@ import { partnerRoutes } from "./routes/partner.ts";
 import type { NativeServices } from "./native/index.ts";
 import { nativeRoutes } from "./native/routes.ts";
 import { placesRoutes } from "./routes/places.ts";
-import { webRoutes } from "./routes/web.ts";
+import { webRoutes, type TapLimits } from "./routes/web.ts";
 import { signInRoutes, type SignInOptions } from "./signIn.ts";
 import { tagVerifier, type TagVerifier } from "./tags.ts";
 import { passkitRoutes, type WebWallet } from "./wallet/service.ts";
@@ -33,10 +33,34 @@ export interface AppOptions {
     native?: NativeServices;
     /** Apple Wallet passes for the website's cards (WALLET_*). */
     wallet?: WebWallet;
+    /** Limits on the website's taps and redeem windows; the defaults suit production. */
+    tapLimits?: TapLimits;
 }
 
 /** Routes the website calls from its own origin, so CORS applies to them and nothing else. */
 const CORS_PREFIXES = ["/v1/web", "/v1/places", "/v1/auth", "/v1/partner"];
+
+const MAX_PROXY_HOPS = 10;
+
+/**
+ * TRUST_PROXY as Fastify's trustProxy, so rate limits see each phone's address instead of the proxy's. Unset or
+ * "false": no proxy. "true": every proxy. A whole number: that many proxy hops (Azure's ingress is 1). Anything else:
+ * comma-separated proxy addresses or CIDRs. A number goes in as a function, because Fastify reads the text "1" as the
+ * address 0.0.0.1 and, since 5.12.8, a number as trusting nobody.
+ */
+export function trustProxyFromEnv(value: string | undefined): FastifyServerOptions["trustProxy"] {
+    const text = value?.trim();
+    if (!text || text === "false") return false;
+    if (text === "true") return true;
+    if (/^\d+$/.test(text)) {
+        const hops = Number(text);
+        if (hops > MAX_PROXY_HOPS) {
+            throw new Error(`TRUST_PROXY must be true, false, a number of proxy hops (1-${MAX_PROXY_HOPS}), or comma-separated IP addresses and CIDR ranges.`);
+        }
+        return hops === 0 ? false : (_address: string, hop: number) => hop < hops;
+    }
+    return text;
+}
 
 /** The single backend application (spec section 2). Handlers are modules registered under /v1. */
 export function buildApp({
@@ -52,6 +76,7 @@ export function buildApp({
     devRoutes: dev = false,
     native,
     wallet,
+    tapLimits,
 }: AppOptions) {
     const app = Fastify({
         logger,
@@ -128,7 +153,7 @@ export function buildApp({
     }
     app.register(partnerRoutes, { prefix: "/v1/partner", pool, auth, images, wallet });
     app.register(placesRoutes, { prefix: "/v1/places", pool, images });
-    app.register(webRoutes, { prefix: "/v1/web", pool, images, tags, signIn, secureCookie, origins: webOrigins, claimUnknownStands: dev, wallet });
+    app.register(webRoutes, { prefix: "/v1/web", pool, images, tags, signIn, secureCookie, origins: webOrigins, claimUnknownStands: dev, wallet, tapLimits });
     if (wallet) app.register(passkitRoutes, { prefix: "/v1/web/passkit", wallet });
     if (dev) app.register(devRoutes, { prefix: "/v1/dev", pool, auth });
     if (images.routes) app.register(images.routes);

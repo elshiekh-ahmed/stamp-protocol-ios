@@ -102,7 +102,7 @@ The TypeScript types in `src/api/types.ts` are the contract: `TapResult`, `CardS
 | `redeemed` | A redeem window was open for this business | Staff screen |
 | `replayed` | Signature valid but the counter isn't higher than the last one seen. `state` when this browser has a card there; `alreadyStamped: true` when that link's stamp is on this browser's card (its answer was lost, or the page reloaded) | "Stamp's on your card" with `alreadyStamped`, otherwise "This link was already used" |
 | `invalidTag` | Signature or tag unknown | "We couldn't read that stand" |
-| `tagNotActive` | Tag allocated but not activated by the business | "This stand isn't set up yet" |
+| `tagNotActive` | Tag allocated but not activated by the business. With `paused: true`, the business paused its card | "This stand isn't set up yet", or "Stamps are paused here" |
 | `tagDisabled` | Tag disabled (lost, stolen, replaced) | "This stand is no longer in use" |
 | `standLinked` | The business opened a pairing window on its business site and this is the first tap on one of its allocated stands: the stand is linked, no stamp | "Stand linked" |
 
