@@ -47,6 +47,9 @@ param signInMethods string = 'google'
 @description('Comma-separated Google OAuth client IDs accepted by POST /v1/auth/google (public identifiers, not secrets). Empty: Google is off.')
 param googleClientIds string = ''
 
+@description('The website\'s Google OAuth client ID (type Web application). Turns on Continue with Google there and loads the google-web-client-secret secret. Empty: off.')
+param googleWebClientId string = ''
+
 @description('Apple bundle or Services IDs (APPLE_AUDIENCES). Empty: Apple is off.')
 param appleAudiences string = ''
 
@@ -83,7 +86,8 @@ var issuer = !empty(authIssuer) ? authIssuer : (envName == 'dev' ? 'https://joey
 var vaultSecret = '${vault.properties.vaultUri}secrets/'
 var email = !empty(emailEndpoint)
 var website = !empty(webOrigin)
-var secretNames = concat(['signer-cert', 'signer-key', 'wwdr-cert', 'sdm-master-key', 'auth-signing-key'], email ? ['sign-in-pepper'] : [], website ? ['sun-meta-read-key', 'sun-file-read-key'] : [])
+var googleWeb = !empty(googleWebClientId)
+var secretNames = concat(['signer-cert', 'signer-key', 'wwdr-cert', 'sdm-master-key', 'auth-signing-key'], email ? ['sign-in-pepper'] : [], website ? ['sun-meta-read-key', 'sun-file-read-key'] : [], googleWeb ? ['google-web-client-secret'] : [])
 var optionalSettings = {
   SIGN_IN_METHODS: signInMethods
   GOOGLE_CLIENT_IDS: googleClientIds
@@ -94,6 +98,10 @@ var optionalSettings = {
 var optionalEnv = concat(
   filter(map(items(optionalSettings), item => { name: item.key, value: item.value }), setting => !empty(setting.value)),
   email ? [{ name: 'SIGN_IN_HASH_PEPPER', secretRef: 'sign-in-pepper' }] : [],
+  googleWeb ? [
+    { name: 'GOOGLE_WEB_CLIENT_ID', value: googleWebClientId }
+    { name: 'GOOGLE_WEB_CLIENT_SECRET', secretRef: 'google-web-client-secret' }
+  ] : [],
   // The website's stamps and passes. Same Wallet pass type and certificate as the app's, so one environment has one.
   website ? [
     { name: 'WEB_ROUTES', value: '1' }

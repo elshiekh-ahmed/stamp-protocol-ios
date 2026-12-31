@@ -426,7 +426,7 @@ public sealed class WebWalletTests : IClassFixture<WebFixture>, IAsyncLifetime
         {
             await using var transaction = await tap.BeginTransactionAsync();
             await tap.Execute("UPDATE cards SET punches = punches + 1 WHERE customer_id = $1", customerId);
-            await wallet.MarkChanged(tap, customerId);
+            await WebWallet.MarkChanged(tap, customerId);
             // Meanwhile Wallet registers the pass, and the worker runs.
             var registered = Register(diner, "race-1", Token(45));
             await Task.Delay(100);

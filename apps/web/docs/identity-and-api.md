@@ -142,9 +142,8 @@ signature and whatever this browser stores. So the page lets the stamp land, the
 2. **Sign in with Google.**
 3. **Email plus a 6-digit code.** Text codes are off for now because each one costs money.
 
-The shared API can't finish Apple or Google for the website yet (it has no
-`/v1/web/auth/{provider}` routes, only the app's ID-token sign-in), so outside the demo the sheet
-offers email only. `VITE_SIGN_IN_PROVIDERS=apple,google` turns the buttons back on once it can.
+The shared API can finish both, once each has its settings (services/api-dotnet/README.md). Until then the
+sheet offers email only outside the demo; `VITE_SIGN_IN_PROVIDERS=apple,google` turns on the buttons.
 
 The **Wallet pass link** (`/w/{token}`) still opens the card for diners who added the pass but
 never signed in. Passes move to a new iPhone through iCloud.
@@ -181,10 +180,10 @@ sees a token; it only follows redirects, and the session cookie does the rest.
    `GET /v1/web/auth/{provider}/start?return_to=/c/norema`. `return_to` is the card page the diner
    was on (a tap link can't be opened twice), else `/c`.
 2. `start` checks `return_to` is a path on the page's own site (starts with `/c`, never `//` or a
-   full URL), stores it with a random `state` and `nonce` (and a PKCE verifier for Google) in a
+   full URL), stores it with a random `state` and `nonce` in a
    short-lived HttpOnly cookie, and redirects to the provider:
    - Apple: `https://appleid.apple.com/auth/authorize?response_type=code&response_mode=form_post&scope=name%20email&client_id=<Services ID>&redirect_uri=…&state=…&nonce=…`
-   - Google: `https://accounts.google.com/o/oauth2/v2/auth?response_type=code&scope=openid%20email%20profile&client_id=<client ID>&redirect_uri=…&state=…&nonce=…&code_challenge=…&code_challenge_method=S256`
+   - Google: `https://accounts.google.com/o/oauth2/v2/auth?response_type=code&scope=openid%20email&prompt=select_account&client_id=<client ID>&redirect_uri=…&state=…&nonce=…`
 3. The provider sends the diner to `/v1/web/auth/{provider}/callback`. Apple **POSTs** a form
    (`code`, `state`, and `user` with the name on the very first sign-in only); Google uses a `GET`.
    Apple's POST comes from another site, so `SameSite=Lax` cookies (the customer cookie) don't come
@@ -194,12 +193,13 @@ sees a token; it only follows redirects, and the session cookie does the rest.
    - checks `state` against the cookie;
    - exchanges `code` at the token endpoint (Apple: `https://appleid.apple.com/auth/token` with a
      client secret JWT, ES256, signed with the Sign in with Apple key; Google:
-     `https://oauth2.googleapis.com/token` with the client secret and PKCE verifier);
+     `https://oauth2.googleapis.com/token` with the client secret);
    - verifies the ID token: signature against the provider's JWKS
      (`https://appleid.apple.com/auth/keys`, `https://www.googleapis.com/oauth2/v3/certs`), `iss`,
      `aud` = the Services ID or client ID, `exp`, and `nonce`;
-   - finds the account by the provider and `sub` (never by email: Apple may give a private relay
-     address, and emails can change), or creates one. It stores the email to show the diner, masked;
+   - finds the account, or creates one. For Google with a Gmail or Google Workspace address that is the account an
+     emailed code for the address opens, so both ways in show the same cards. Otherwise it goes by the provider and
+     `sub`, never by email: Apple may give a private relay address, and Google can't say who owns other addresses. It stores the email to show the diner, masked;
    - applies the merge rules above, exactly as `email/verify` does, and keeps the `SignInResult`
      for this browser's session;
    - redirects to `<page origin>/signed-in?next=<return_to>`, or
@@ -230,7 +230,7 @@ first sign-in if it's ever needed (the page doesn't use it).
 **Google** (Google Cloud console, APIs & Services):
 
 - An **OAuth consent screen**: app name JOEYY, support email, the page's domain as an authorised
-  domain, privacy policy and terms links (`/privacy`, `/terms`), scopes `openid`, `email`, `profile`.
+  domain, privacy policy and terms links (`/privacy`, `/terms`), scopes `openid`, `email`.
   Publish it to production so it isn't limited to test users.
 - An **OAuth client ID** of type *Web application*, with the authorised redirect URI
   `https://<api domain>/v1/web/auth/google/callback` (and `http://localhost:<port>/…` for local

@@ -425,7 +425,12 @@ routes as built are listed in `services/api/README.md`.
 - **One side per token.** `role` is `customer` or `partner`. Access tokens carry audience
   `joeyy-customer` or `joeyy-partner`, and every route checks it, so a customer's sign-in can't be
   used as a business owner's, or the other way around. The same person on both sides has two
-  accounts. Accounts aren't linked across sign-in methods.
+  accounts.
+- **Google and email share an account.** When Google itself runs the address (Gmail or Google
+  Workspace), "Continue with Google" opens the `email:` account for it, so an emailed code reaches
+  the same cards. A `google:` account from before this rule is joined at its owner's next sign-in:
+  stamps, rewards, Wallet passes and signed-in devices move across. Other Google accounts, and Apple
+  ones, stay separate. If both accounts of an owner have a business, they stay separate too.
 - **Tokens.** Access tokens are RS256 JWTs and last 15 minutes. Refresh tokens last 60 days from
   last use, rotate on every refresh, and are stored only as hashes. Reusing an old one revokes the
   session.

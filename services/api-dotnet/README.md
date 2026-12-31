@@ -73,8 +73,23 @@ settings below.
   `WebSignIn.Complete` in the same transaction, which puts the browser on the account and merges its guest stamps and
   passes. Phone codes aren't ported yet: `phone/*` answers `503 signInUnavailable`, so keep phone off on the website
   while it is served from here.
-- **Sign in with Apple** (`WebProviderEndpoints.cs`, `AppleWebSignIn.cs`), below. Google on the website isn't built
-  yet: `auth/google/start` sends the diner back with `error=failed`.
+- **Sign in with Apple and Google** (`WebProviderEndpoints.cs`, `AppleWebSignIn.cs`, `GoogleWebSignIn.cs`), below.
+
+### Sign in with Google on the website
+
+The same flow as Apple's, next, with three differences: Google sends the browser back with a `GET`, gets the nonce as
+it is, and wants a plain client secret. `LinkedAccounts` then picks the account.
+
+| Setting | What it does |
+|---|---|
+| `GOOGLE_WEB_CLIENT_ID` | The OAuth client of type *Web application* (not the iPhone app's). Switches it on; the verifier then also accepts it as a Google audience. |
+| `GOOGLE_WEB_CLIENT_SECRET` | **Secret.** That client's secret. In Azure: Key Vault, `google-web-client-secret`. |
+| `PUBLIC_BASE_URL` | This API's https address. `<it>/v1/web/auth/google/callback` must be an authorised redirect URI of the client, exactly. |
+
+To switch it on for the test site: create the client, put its secret in the test Key Vault, set `googleWebClientId` in
+`infra/dev.bicepparam`, deploy the api, then build the website with `VITE_SIGN_IN_PROVIDERS=google` (in
+`apps/web/deploy/Dockerfile`). In that order, or the button shows before it works. While Google's consent screen is in
+"Testing", only the test users listed there can sign in.
 
 ### Sign in with Apple on the website
 
@@ -194,6 +209,12 @@ Same paths, bodies, status codes and `{ "error", "message" }` codes as `services
   (outside any database transaction), create or update the account for that side (`role` is `customer` or `partner`;
   the same person has a separate account on each side), and answer `{ accessToken, tokenType, expiresIn, refreshToken }`:
   a 15-minute access token and a 60-day refresh token.
+- **One account for Google and email** (`LinkedAccounts.cs`), unlike Node: a Google sign-in for a Gmail or Google
+  Workspace address opens the `email:<hash>` account. A `google:<id>` account from before is joined to it at the next
+  sign-in either way, in the same transaction: cards, rewards, passes, browsers and refresh tokens move, then the old row
+  goes. An email code only finds older accounts with a Gmail address; a Workspace one is joined when they next use
+  Google. Google accounts under any other address stay apart, because Google can't say who owns that address today.
+  For owners the business moves; two businesses never merge.
 - `POST /refresh` (`{ refreshToken }`): a new pair in the same family. Each refresh token works once; sending a used one
   again signs out the whole family, because whoever has the newer token and whoever sent the old one can't both be
   the owner. The warning in the log names the family only.

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Joeyy.Api.Auth;
 using Joeyy.Api.Images;
 using Joeyy.Api.Infrastructure;
 using Joeyy.Api.SignIn;
@@ -205,7 +206,7 @@ public static partial class WebEndpoints
             return Results.StatusCode(204);
         });
 
-        MapAccount(web, pool, sessions, wallet, app.Services.GetRequiredService<SignInCodes>(), clock);
+        MapAccount(web, pool, sessions, wallet, app.Services.GetRequiredService<SignInCodes>(), app.Services.GetRequiredService<LinkedAccounts>(), clock);
         MapProviders(app, web, pool, sessions, services, clock, log);
     }
 

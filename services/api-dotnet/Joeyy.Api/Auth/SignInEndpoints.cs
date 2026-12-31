@@ -45,6 +45,7 @@ public static partial class SignInEndpoints
         services.AddSingleton<IConfigureOptions<SignInMethods>, ConfigureSignInMethods>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<SignInMethods>, ValidateSignInMethods>());
         services.AddOptions<SignInMethods>().ValidateOnStart();
+        services.AddSingleton<LinkedAccounts>();
         services.AddSingleton<SignInStore>();
         if (runCleanupWorker) services.AddHostedService<AuthCleanupService>();
 
@@ -142,7 +143,7 @@ public static partial class SignInEndpoints
                 StatusCodes.Status202Accepted);
         }).RequireRateLimiting(RateLimitPolicy);
 
-        auth.MapPost("/email/verify", async (HttpContext context, [FromServices] SignInCodes codes, [FromServices] SignInStore store, [FromServices] NpgsqlDataSource pool) =>
+        auth.MapPost("/email/verify", async (HttpContext context, [FromServices] SignInCodes codes, [FromServices] SignInStore store, [FromServices] LinkedAccounts accounts, [FromServices] NpgsqlDataSource pool) =>
         {
             if (!codes.EmailEnabled) throw SignInUnavailable();
             var body = ObjectBody(await ReadBody(context));
@@ -156,8 +157,11 @@ public static partial class SignInEndpoints
             // proven by the code, so it is saved on the account. codes.Use takes no cancellation token on purpose: hanging
             // up must not stop a wrong guess from being counted.
             var session = await pool.Transaction<AuthSession?>(async (db, ct) =>
-                await codes.Use(db, key, code) ? await store.SignInAsync(db, audience, $"email:{key}", address, ct) : null,
-                context.RequestAborted);
+            {
+                if (!await codes.Use(db, key, code)) return null;
+                await accounts.JoinOlder(db, audience, $"email:{key}", address);
+                return await store.SignInAsync(db, audience, $"email:{key}", address, ct);
+            }, context.RequestAborted);
             return session is null ? throw InvalidCode() : Json.Send(session);
         }).RequireRateLimiting(RateLimitPolicy);
 

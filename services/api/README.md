@@ -320,7 +320,9 @@ Sign-in returns `{ accessToken, tokenType: "Bearer", expiresIn, refreshToken }`.
 - **Two sides, two accounts.** `role` is `customer` or `partner`. The access token's audience is
   `joeyy-customer` or `joeyy-partner`, and every route checks it, so a customer token gets `401` on
   partner routes and the other way around. The same Google account, email address, Apple ID, or
-  phone number used on both sides is two separate accounts. Accounts aren't linked across methods.
+  phone number used on both sides is two separate accounts. This
+  API doesn't link accounts across methods; the ASP.NET one opens the email account for a Google
+  sign-in (`services/api-dotnet/README.md`), so don't take sign-ins here on a database it uses.
 - **Tokens.** Access tokens are RS256 JWTs that last 15 minutes. Refresh tokens last 60 days from
   their last use and rotate on every refresh. If an old one comes back, the whole session is revoked.
   Only their SHA-256 hashes are stored.

@@ -4,8 +4,8 @@ using Npgsql;
 namespace Joeyy.Api.Web;
 
 /// <summary>An account someone has just proven is theirs, for example with an emailed code.</summary>
-/// <param name="Subject">customers.subject, exactly as /v1/auth makes it (email:…, phone:… or apple:…). Any other value opens a new, empty account.</param>
-/// <param name="Method">"email", "phone" or "apple".</param>
+/// <param name="Subject">customers.subject, exactly as /v1/auth makes it (email:…, phone:…, apple:… or google:…). Any other value opens a new, empty account.</param>
+/// <param name="Method">"email", "phone", "apple" or "google".</param>
 public sealed record ProvenAccount(string Subject, string Method, string? Email = null, string? MaskedPhone = null);
 
 public sealed record MovedStamps(Guid BusinessId, int Stamps);
@@ -61,7 +61,7 @@ public sealed class WebSignIn(WebSessions sessions, WebWallet? wallet, TimeProvi
         // The guest is now empty; anything still pointing at it goes with it.
         if (guest && accountId != session.CustomerId) await db.Execute("DELETE FROM customers WHERE id = $1", session.CustomerId);
         // Merged stamps change the account's passes, including any that just moved to it.
-        if (wallet is not null) await wallet.MarkChanged(db, accountId);
+        if (wallet is not null) await WebWallet.MarkChanged(db, accountId);
         return new WebSignInResult((await sessions.Read(db, session.Id)).Identity(), moved, restored.Cards, restored.Rewards);
     }
 
@@ -70,7 +70,7 @@ public sealed class WebSignIn(WebSessions sessions, WebWallet? wallet, TimeProvi
     /// reward, and extra stamps start the next card. Full cards move as they are: their stamps already paid for
     /// their rewards.
     /// </summary>
-    private static async Task<List<MovedStamps>> Merge(NpgsqlConnection db, Guid guestId, Guid accountId, DateTimeOffset now)
+    internal static async Task<List<MovedStamps>> Merge(NpgsqlConnection db, Guid guestId, Guid accountId, DateTimeOffset now)
     {
         var moved = new List<MovedStamps>();
         var cards = await db.QueryAll(

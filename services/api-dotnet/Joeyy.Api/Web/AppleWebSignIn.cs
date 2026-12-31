@@ -1,6 +1,5 @@
-using System.Net.Http.Headers;
 using System.Security.Cryptography;
-using System.Text.Json;
+using System.Text;
 using System.Text.RegularExpressions;
 using Joeyy.Api.Identity;
 using Microsoft.Extensions.Options;
@@ -41,6 +40,9 @@ public sealed class AppleWebOptions
     public bool Configured => ServicesId is not null;
 
     public string RedirectUri => $"{PublicBaseUrl}{CallbackPath}";
+
+    internal static bool IsHttpsOrigin(string? address) =>
+        Uri.TryCreate(address, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps && uri.GetLeftPart(UriPartial.Authority) == address;
 }
 
 internal sealed class ConfigureAppleWebOptions(IConfiguration configuration) : IConfigureOptions<AppleWebOptions>
@@ -80,7 +82,7 @@ internal sealed partial class ValidateAppleWebOptions : IValidateOptions<AppleWe
         if (options.TeamId is null || !AppleCode().IsMatch(options.TeamId)) problems.Add($"{AppleWebOptions.TeamIdSetting} must be the 10-character Apple team ID.");
         if (options.KeyId is null || !AppleCode().IsMatch(options.KeyId)) problems.Add($"{AppleWebOptions.KeyIdSetting} must be the 10-character key ID Apple shows for the key.");
         if (!IsP256Key(options.Key)) problems.Add($"{AppleWebOptions.KeySetting} must be the Sign in with Apple key (.p8 file contents).");
-        if (!(Uri.TryCreate(options.PublicBaseUrl, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps && uri.GetLeftPart(UriPartial.Authority) == options.PublicBaseUrl))
+        if (!AppleWebOptions.IsHttpsOrigin(options.PublicBaseUrl))
         {
             problems.Add($"Website Apple sign-in needs {AppleWebOptions.BaseUrlSetting}, this API's https:// address with no path (Apple only returns to https).");
         }
@@ -113,12 +115,11 @@ internal sealed class AcceptAppleWebAudience(IOptions<AppleWebOptions> apple) : 
 }
 
 /// <summary>
-/// Talks to Apple's token endpoint: swaps the one-time code from the callback for the ID token. Apple wants a
-/// "client secret" with each request, a short JWT signed with the Sign in with Apple key.
+/// Apple's half of website sign-in. Apple wants a "client secret" with each token request, a short JWT signed with the
+/// Sign in with Apple key.
 /// </summary>
-public sealed partial class AppleTokenClient(IOptions<AppleWebOptions> options, IHttpClientFactory http, TimeProvider clock, ILogger<AppleTokenClient> log) : IDisposable
+public sealed class AppleTokenClient(IOptions<AppleWebOptions> options, IHttpClientFactory http, TimeProvider clock, ILogger<AppleTokenClient> log) : IWebProvider, IDisposable
 {
-    public const string HttpClientName = "apple-sign-in";
     public const string AuthorizeEndpoint = "https://appleid.apple.com/auth/authorize";
     public const string TokenEndpoint = "https://appleid.apple.com/auth/token";
     private const string Audience = "https://appleid.apple.com";
@@ -131,13 +132,17 @@ public sealed partial class AppleTokenClient(IOptions<AppleWebOptions> options, 
     });
     private readonly JsonWebTokenHandler handler = new() { SetDefaultTimesOnTokenCreation = false };
 
+    public IdentityProvider Provider => IdentityProvider.Apple;
+    public string Name => "apple";
+    public string CancelledError => "user_cancelled_authorize";
+    public string CallbackMethod => HttpMethods.Post;
     public bool Configured => options.Value.Configured;
 
-    /// <summary>Where to send the diner. Apple returns them with a form POST to the callback.</summary>
-    public string AuthorizeUrl(string state, string hashedNonce) =>
+    /// <summary>Apple puts the nonce it's given in the token; the verifier expects SHA-256(nonce), as from the app.</summary>
+    public string AuthorizeUrl(string state, string nonce) =>
         $"{AuthorizeEndpoint}?response_type=code&response_mode=form_post&scope=name%20email" +
         $"&client_id={Uri.EscapeDataString(options.Value.ServicesId!)}&redirect_uri={Uri.EscapeDataString(options.Value.RedirectUri)}" +
-        $"&state={Uri.EscapeDataString(state)}&nonce={Uri.EscapeDataString(hashedNonce)}";
+        $"&state={Uri.EscapeDataString(state)}&nonce={Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(nonce)))}";
 
     /// <summary>Valid for 5 minutes: it's used once, straight away. Apple allows up to 6 months.</summary>
     internal string ClientSecret()
@@ -155,81 +160,18 @@ public sealed partial class AppleTokenClient(IOptions<AppleWebOptions> options, 
         });
     }
 
-    /// <summary>The ID token for this code, or null if Apple refused it or couldn't be reached. The caller still verifies it.</summary>
-    public async Task<string?> ExchangeCode(string code, CancellationToken cancellationToken)
-    {
-        var settings = options.Value;
-        using var request = new HttpRequestMessage(HttpMethod.Post, TokenEndpoint)
+    public Task<string?> ExchangeCode(string code, CancellationToken cancellationToken) =>
+        TokenExchange.Send(http, log, "Apple", TokenEndpoint, new()
         {
-            Content = new FormUrlEncodedContent(new Dictionary<string, string>
-            {
-                ["client_id"] = settings.ServicesId!,
-                ["client_secret"] = ClientSecret(),
-                ["code"] = code,
-                ["grant_type"] = "authorization_code",
-                ["redirect_uri"] = settings.RedirectUri,
-            }),
-        };
-        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-        try
-        {
-            using var response = await http.CreateClient(HttpClientName).SendAsync(request, cancellationToken);
-            var body = await response.Content.ReadAsStringAsync(cancellationToken);
-            using var json = JsonDocument.Parse(body.Length == 0 ? "{}" : body);
-            var root = json.RootElement;
-            if (response.IsSuccessStatusCode && root.ValueKind == JsonValueKind.Object
-                && root.TryGetProperty("id_token", out var token) && token.ValueKind == JsonValueKind.String)
-            {
-                return token.GetString();
-            }
-            // Apple's error is a fixed word such as invalid_grant; anything else isn't logged.
-            var reason = root.ValueKind == JsonValueKind.Object && root.TryGetProperty("error", out var error) && error.ValueKind == JsonValueKind.String
-                && ErrorWord().IsMatch(error.GetString()!) ? error.GetString()! : "none";
-            LogRefused((int)response.StatusCode, reason);
-            return null;
-        }
-        catch (Exception error) when (!cancellationToken.IsCancellationRequested && error is HttpRequestException or TaskCanceledException or JsonException)
-        {
-            LogUnreachable(error.GetType().Name);
-            return null;
-        }
-    }
-
-    [GeneratedRegex(@"^[a-z_]{1,40}\z", RegexOptions.CultureInvariant)]
-    private static partial Regex ErrorWord();
-
-    // Never log the code, the client secret or the token.
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Apple refused the sign-in code: HTTP {Status}, {Reason}.")]
-    private partial void LogRefused(int status, string reason);
-
-    [LoggerMessage(Level = LogLevel.Error, Message = "Apple's token endpoint couldn't be reached: {Reason}.")]
-    private partial void LogUnreachable(string reason);
+            ["client_id"] = options.Value.ServicesId!,
+            ["client_secret"] = ClientSecret(),
+            ["code"] = code,
+            ["grant_type"] = "authorization_code",
+            ["redirect_uri"] = options.Value.RedirectUri,
+        }, cancellationToken);
 
     public void Dispose()
     {
         if (key.IsValueCreated) key.Value.Dispose();
-    }
-}
-
-public static class AppleWebSignInServiceCollectionExtensions
-{
-    /// <summary>Adds website Sign in with Apple. Its settings are checked at startup only when it's switched on.</summary>
-    public static IServiceCollection AddAppleWebSignIn(this IServiceCollection services)
-    {
-        services.AddSingleton<IConfigureOptions<AppleWebOptions>, ConfigureAppleWebOptions>();
-        services.AddSingleton<IValidateOptions<AppleWebOptions>, ValidateAppleWebOptions>();
-        services.AddOptions<AppleWebOptions>().ValidateOnStart();
-        services.AddSingleton<IPostConfigureOptions<IdTokenOptions>, AcceptAppleWebAudience>();
-        services.AddHttpClient(AppleTokenClient.HttpClientName, client =>
-            {
-                client.Timeout = TimeSpan.FromSeconds(10);
-                client.MaxResponseContentBufferSize = 64 * 1024;
-            })
-            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
-        services.AddSingleton<AppleTokenClient>();
-        // Seals the short-lived sign-in cookies. Keys live in the container, so a restart only fails sign-ins that
-        // were halfway through at that moment.
-        services.AddDataProtection();
-        return services;
     }
 }

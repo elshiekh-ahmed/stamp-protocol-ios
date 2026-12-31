@@ -225,7 +225,7 @@ from the dev registry, so it runs exactly what dev ran. It never builds its own.
    `sign-in-pepper` only if they're missing (replacing them would break chips, sessions or email accounts).
 4. **GitHub.** Settings → Environments → `production` (created 2026-12-16, no required reviewers yet), and the variables
    `PROD_AZURE_CLIENT_ID`, `PROD_PASS_TYPE_ID`, `PROD_ACS_EMAIL_ENDPOINT`, `PROD_EMAIL_FROM`, `PROD_SIGN_IN_METHODS`
-   (`email` for now), and, once they exist, `PROD_GOOGLE_CLIENT_IDS`, `PROD_APPLE_AUDIENCES` (`com.joeyy.customer`).
+   (`email` for now), and, once they exist, `PROD_GOOGLE_CLIENT_IDS`, `PROD_GOOGLE_WEB_CLIENT_ID` (with its secret in Key Vault as `google-web-client-secret`), `PROD_APPLE_AUDIENCES` (`com.joeyy.customer`).
    Prod variables all start with `PROD_`, so a missing one never falls back to a dev value. Then set the repository
    variable `PROD_DEPLOY_ENABLED` to `true`.
 5. **Migrate**, then **deploy**: Actions → Migrate database → `prod`; Actions → Deploy backend → `prod`.
