@@ -1,7 +1,7 @@
 #!/bin/bash
 # Runs one test selection on an already built project and classifies the result.
 # Run from apps/ios after ios-build.sh, with UDID set. Tests the products in DerivedData/Build/Products
-# through their .xctestrun, so they can come from another job (post-merge.yml builds once for all shards).
+# through their .xctestrun (the build targets a generic simulator, the tests the booted one).
 #   ios-test.sh <name> unit
 #   ios-test.sh <name> smoke | shard <N> | all [--include-quarantine]
 # Writes results/<name>.log, .json (see ui-tests.mjs summarize), and .xcresult. A failing test is
