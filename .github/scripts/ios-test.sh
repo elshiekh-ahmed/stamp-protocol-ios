@@ -3,7 +3,7 @@
 # Run from apps/ios after ios-build.sh, with UDID set. Tests the products in DerivedData/Build/Products
 # through their .xctestrun (the build targets a generic simulator, the tests the booted one).
 #   ios-test.sh <name> unit
-#   ios-test.sh <name> smoke | shard <N> | all [--include-quarantine]
+#   ios-test.sh <name> smoke | shard <N> | all [--include-quarantine | --only-quarantine]
 # Writes results/<name>.log, .json (see ui-tests.mjs summarize), and .xcresult. A failing test is
 # retried once; the script exits non-zero unless every test passed (possibly on retry).
 set -uo pipefail
@@ -19,7 +19,7 @@ else
   while IFS= read -r arg; do ONLY+=("$arg"); done < <(node "$PLAN" args "$@")
   EXPECTED=(--expected "results/$NAME.expected")
   if [ ${#ONLY[@]} -eq 0 ]; then
-    echo "No tests selected (all quarantined)."
+    echo "No tests selected."
     : > "results/$NAME.log"
   fi
 fi

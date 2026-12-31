@@ -10,7 +10,8 @@
 //             comment on the pull request and open or update the "UI tests failed after merge" issue
 // Safety: never reverts a rollback commit, never force-pushes, and only reverts when the failure is
 // new in this commit (it didn't already fail on the previous commit). Anything it can't do safely
-// becomes an issue instead. Environment: SHA, BRANCH, BASE, MODE (merge|manual|nightly), ROLLBACK,
+// becomes an issue instead. Suites named quarantine-* (the nightly's quarantined tests) are report-only:
+// listed in the summary and verdict.json, never part of the outcome. Environment: SHA, BRANCH, BASE, MODE (merge|manual|nightly), ROLLBACK,
 // EXPECTED (comma-separated suites), RESULTS_DIR, GITHUB_* and GH_TOKEN. DRY_RUN=1 prints actions instead.
 import { readFileSync, readdirSync, writeFileSync, appendFileSync, existsSync, mkdtempSync } from "node:fs";
 import { execFileSync } from "node:child_process";
@@ -45,10 +46,16 @@ function act(description, fn) {
 
 const short = (sha) => sha.slice(0, 7);
 
+// Report-only suites (the nightly's quarantined tests, from ios-test.sh quarantine-shard-N): they are
+// reported separately and never change the outcome.
+export const isQuarantineSuite = (suite) => suite.startsWith("quarantine-");
+
 export function collect(dir, expected) {
-  const results = existsSync(dir)
+  const all = existsSync(dir)
     ? readdirSync(dir).filter((f) => f.endsWith(".json")).map((f) => JSON.parse(readFileSync(join(dir, f), "utf8")))
     : [];
+  const results = all.filter((r) => !isQuarantineSuite(r.suite));
+  const quarantined = all.filter((r) => isQuarantineSuite(r.suite));
   for (const suite of expected) {
     if (!results.some((r) => r.suite === suite)) {
       results.push({ suite, status: "error", broken: [], flaky: [], infra: [],
@@ -59,7 +66,13 @@ export function collect(dir, expected) {
   const errors = results.filter((r) => r.status === "error").map((r) => r.suite);
   const flaky = results.flatMap((r) => (r.flaky ?? []).map((f) => ({ suite: r.suite, ...f })));
   const outcome = failures.length ? "failed" : errors.length ? "error" : "passed";
-  return { outcome, failures, errors, flaky, suites: results.map((r) => ({ suite: r.suite, status: r.status })) };
+  const quarantine = {
+    suites: quarantined.map((r) => ({ suite: r.suite, status: r.status })),
+    failing: quarantined.flatMap((r) => [...(r.broken ?? []), ...(r.infra ?? [])].map((b) => ({ suite: r.suite, ...b }))),
+    flaky: quarantined.flatMap((r) => (r.flaky ?? []).map((f) => ({ suite: r.suite, ...f }))),
+    passing: quarantined.flatMap((r) => r.passed ?? []),
+  };
+  return { outcome, failures, errors, flaky, suites: results.map((r) => ({ suite: r.suite, status: r.status })), quarantine };
 }
 
 const failureList = (failures) =>
@@ -206,6 +219,16 @@ async function main() {
     "| Suite | Result |", "|---|---|", ...verdict.suites.map((s) => `| ${s.suite} | ${s.status} |`), ""];
   if (verdict.failures.length) summary.push("**Failed twice**", failureList(verdict.failures), "");
   if (verdict.flaky.length) summary.push("**Flaky (passed on retry)**", failureList(verdict.flaky), "");
+  const q = verdict.quarantine;
+  if (q.suites.length) {
+    summary.push("### Quarantined tests (report only; they don't affect the result)", "",
+      `${q.failing.length} still failing, ${q.flaky.length} flaky, ${q.passing.length} passing. See apps/ios/JOEYYUITests/quarantine.txt and #9.`, "");
+    if (q.failing.length) summary.push("**Still failing**", failureList(q.failing), "");
+    if (q.flaky.length) summary.push("**Flaky (passed on retry)**", failureList(q.flaky), "");
+    if (q.passing.length) summary.push("**Passed: remove from quarantine.txt once they keep passing**", q.passing.map((t) => `- \`${t}\``).join("\n"), "");
+    const unfinished = q.suites.filter((s) => s.status === "error").map((s) => s.suite);
+    if (unfinished.length) summary.push(`Didn't finish: ${unfinished.join(", ")}.`, "");
+  }
   const report = (line) => { summary.push(line); console.log(line); };
 
   const pr = mode === "merge" ? pullRequestFor(sha) : null;
@@ -213,7 +236,9 @@ async function main() {
   const commits = base ? sh("git", ["rev-list", "--first-parent", `${base}..${sha}`]).split("\n").filter(Boolean) : [sha];
 
   if (mode === "nightly") {
-    report(verdict.outcome === "passed" ? "Nightly run passed, including quarantined tests." : "Nightly run: see failures above (quarantined tests included; nothing is reverted).");
+    report(verdict.outcome === "passed"
+      ? "Nightly run passed (quarantined tests are reported separately and don't count)."
+      : "Nightly run failed: see the failures above (quarantined tests don't count; nothing is reverted).");
   } else if (verdict.outcome === "passed") {
     setStatus(sha, "success", "Full test suite passed after merge");
     moveVerifiedTag(sha, branch);

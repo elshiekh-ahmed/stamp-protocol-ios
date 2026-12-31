@@ -12,9 +12,11 @@ name: Post-merge validation
 #     `verified` tag stays on the last fully green commit, so releases still ship only green commits.
 #   - Build, runner, simulator, or audit-timeout errors: an error status and a comment; no revert.
 # Runs are never cancelled, so every merge is checked. The revert is pushed with the workflow token,
-# which doesn't start another run. Nightly, the same suite runs with the quarantined tests and never
-# reverts anything. Manual runs can target another branch (for example a throwaway branch to test
-# the rollback) and only roll back when asked.
+# which doesn't start another run. Nightly, the same suite runs (red only for real failures; it never
+# reverts anything), and then the quarantined tests run in a separate, report-only step: the run
+# summary lists which still fail and which now pass, but they never affect the result. Manual runs
+# can target another branch (for example a throwaway branch to test the rollback) and only roll back
+# when asked.
 on:
   push:
     branches: [main]
@@ -30,7 +32,7 @@ on:
         type: boolean
         default: false
       include_quarantine:
-        description: Include quarantined tests
+        description: Also run the quarantined tests (report only)
         type: boolean
         default: false
 
@@ -142,8 +144,16 @@ jobs:
         if: always() && steps.build.outcome == 'success'
         env:
           UDID: ${{ steps.build.outputs.udid }}
-          QUARANTINE: ${{ needs.plan.outputs.quarantine == 'true' && '--include-quarantine' || '' }}
-        run: bash ../../.github/scripts/ios-test.sh ui-shard-${{ matrix.shard }} shard ${{ matrix.shard }} $QUARANTINE
+        run: bash ../../.github/scripts/ios-test.sh ui-shard-${{ matrix.shard }} shard ${{ matrix.shard }}
+      # Report only: runs after the shard so it can't disturb it, and never fails the job or the verdict.
+      - name: Quarantined UI tests, shard ${{ matrix.shard }} (report only)
+        id: quarantine
+        if: always() && steps.build.outcome == 'success' && needs.plan.outputs.quarantine == 'true'
+        continue-on-error: true
+        timeout-minutes: 15
+        env:
+          UDID: ${{ steps.build.outputs.udid }}
+        run: bash ../../.github/scripts/ios-test.sh quarantine-shard-${{ matrix.shard }} shard ${{ matrix.shard }} --only-quarantine
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -154,7 +164,7 @@ jobs:
             apps/ios/build.log
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
-        if: failure()
+        if: failure() || steps.quarantine.outcome == 'failure'
         with:
           name: xcresult-shard-${{ matrix.shard }}
           path: apps/ios/results/*.xcresult
