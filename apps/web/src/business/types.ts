@@ -72,8 +72,8 @@ export interface ProgramInput {
   requiredPunches: number;
   rewardDescription: string;
   theme: Omit<MerchantTheme, 'coverURL'> & { coverKey: string | null };
-  /** Always sent: leaving it out keeps the live wait, null clears it. */
-  minMinutesBetweenStamps: number | null;
+  /** Left out keeps the live wait, null clears it. */
+  minMinutesBetweenStamps?: number | null;
 }
 
 export interface Stand {
@@ -89,7 +89,7 @@ export interface Stand {
 export interface Stands {
   stands: Stand[];
   pairing: { expiresAt: string } | null;
-  /** The owner's last request for a stand (PUT /v1/partner/stands/request). */
+  /** The owner's open request for a stand (PUT /v1/partner/stands/request). Linking a stand closes it. */
   request: { address: string; requestedAt: string } | null;
   /** The owner paused their card (PUT and DELETE /v1/partner/pause): no stand stamps. */
   paused: boolean;

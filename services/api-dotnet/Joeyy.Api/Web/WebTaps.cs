@@ -135,7 +135,8 @@ public sealed class WebTaps(NpgsqlDataSource pool, WebSessions sessions, bool cl
 
     private static async Task<WebTapResult> Linked(NpgsqlConnection db, Guid businessId)
     {
-        await db.Execute("UPDATE businesses SET pairing_expires_at = NULL WHERE id = $1", businessId);
+        // A stand arrived, so the request for one is done and its address is no longer kept.
+        await db.Execute("UPDATE businesses SET pairing_expires_at = NULL, stand_address = NULL, stand_requested_at = NULL WHERE id = $1", businessId);
         return new WebTapResult("standLinked") { Business = await Business(db, businessId) };
     }
 

@@ -107,7 +107,7 @@ function draw(account: OpenAccount) {
     actions(signOut));
 }
 
-/** Changing the wait publishes the live card again with only that changed. */
+/** Changing the wait publishes the live card again with only that changed. It's read again first: it may have changed since this page opened. */
 function waitPage(account: OpenAccount) {
   const live = account.program.minMinutesBetweenStamps ?? null;
   const wait = waitChoice(live, () => undefined);
@@ -115,6 +115,7 @@ function waitPage(account: OpenAccount) {
   const save = button('Save', async () => {
     const done = busy(save, 'Saving…');
     try {
+      account.program = (await partnerApi().program()) ?? account.program;
       const published = await partnerApi().publish(programInput({ ...draftFrom(account.business, account.program), wait: wait.value() }));
       if (published) account.program = published;
       draw(account);

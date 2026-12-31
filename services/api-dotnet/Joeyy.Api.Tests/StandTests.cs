@@ -74,6 +74,7 @@ public sealed class StandTests(WebFixture web) : IClassFixture<WebFixture>
         Assert.Equal(JsonValueKind.Null, closed.GetProperty("pairing").ValueKind);
         Assert.Equal("tagNotActive", Outcome(await new TestBrowser(App).Tap(tag, Next())));
 
+        await App.Partner("owner-link", HttpMethod.Put, "/v1/partner/stands/request", new { address = "1 Pine St, Seattle" });
         await AsOwner("owner-link", HttpMethod.Post, "/v1/partner/stands/pairing");
         var owner = new TestBrowser(App);
         var linked = await owner.Tap(tag, Next());
@@ -84,6 +85,8 @@ public sealed class StandTests(WebFixture web) : IClassFixture<WebFixture>
 
         var body = (await AsOwner("owner-link", HttpMethod.Get, "/v1/partner/stands")).Json;
         Assert.Equal(JsonValueKind.Null, body.GetProperty("pairing").ValueKind);
+        // The stand arrived: the request is closed and its address gone.
+        Assert.Equal(JsonValueKind.Null, body.GetProperty("request").ValueKind);
         var stand = Assert.Single(body.GetProperty("stands").EnumerateArray());
         Assert.Equal(["standId", "label", "status", "linkedAt", "lastTapAt"], stand.EnumerateObject().Select(p => p.Name));
         Assert.Equal(("Counter stand", "active"), (stand.GetProperty("label").GetString(), stand.GetProperty("status").GetString()));
@@ -140,10 +143,12 @@ public sealed class StandTests(WebFixture web) : IClassFixture<WebFixture>
     public async Task LaterStandsAreNumbered()
     {
         await BusinessWithStand("owner-many");
+        await App.Partner("owner-many", HttpMethod.Put, "/v1/partner/stands/request", new { address = "1 Pine St, Seattle" });
         await AsOwner("owner-many", HttpMethod.Post, "/v1/partner/stands/pairing");
         var body = (await AsOwner("owner-many", HttpMethod.Post, "/v1/dev/stands/touch")).Json;
         Assert.Equal(["Counter stand", "Stand 2"], body.GetProperty("stands").EnumerateArray().Select(stand => stand.GetProperty("label").GetString()));
         Assert.Equal(JsonValueKind.Null, body.GetProperty("pairing").ValueKind);
+        Assert.Equal(JsonValueKind.Null, body.GetProperty("request").ValueKind);
     }
 
     [Fact]
@@ -153,6 +158,7 @@ public sealed class StandTests(WebFixture web) : IClassFixture<WebFixture>
         Task<Reply> Ask(object body) => App.Partner("owner-ask", HttpMethod.Put, "/v1/partner/stands/request", body);
         Assert.Equal("missingAddress", (await Ask(new { address = "  " })).Error());
         Assert.Equal("missingAddress", (await Ask(new { })).Error());
+        Assert.Equal("missingAddress", (await Ask(new { address = "a\0b" })).Error());
         Assert.Equal("addressTooLong", (await Ask(new { address = new string('a', 201) })).Error());
 
         Assert.Equal(200, (await Ask(new { address = " 1 Pine St, Seattle " })).Code);

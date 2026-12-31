@@ -86,9 +86,12 @@ function linkStep(account: OpenAccount) {
     announce('Stand linked.');
     navigate(known ? '/business/settings' : '/business/setup?step=first', { replace: true });
   };
+  /** Moves on if a stand has linked, and says whether it did. */
   const check = async () => {
     const fresh = await partnerApi().stands().catch(() => null);
-    if (fresh && status.isConnected && fresh.stands.length > known) linked();
+    const found = Boolean(fresh && status.isConnected && fresh.stands.length > known);
+    if (found) linked();
+    return found;
   };
   const stopped = (message: string) => {
     window.clearInterval(timer);
@@ -123,9 +126,14 @@ function linkStep(account: OpenAccount) {
         navigate(known ? '/business/settings' : '/business/today');
       }, 'quiet'));
     let ticks = 0;
-    timer = window.setInterval(() => {
+    timer = window.setInterval(async () => {
       if (!status.isConnected) return window.clearInterval(timer);
-      if (expires <= Date.now()) return stopped('No stand was tapped in 2 minutes. Nothing changed.');
+      if (expires <= Date.now()) {
+        window.clearInterval(timer);
+        // A phone pauses this page while the stand's own page is open, so look once more before giving up.
+        if (!(await check()) && status.isConnected) stopped('We didn’t see a stand in 2 minutes.');
+        return;
+      }
       draw();
       if ((ticks += 1) % 2 === 0) void check();
     }, 1000);
@@ -151,7 +159,8 @@ function linkStep(account: OpenAccount) {
 /** Linked and waiting for the first stamp, which lands on this page as it happens. */
 async function firstStep(account: OpenAccount) {
   const from = new Date(account.stands[0].linkedAt);
-  const firstStamp = async () => (await partnerApi().activity(from, new Date(Date.now() + 60_000)).catch(() => [])).find((item) => item.kind !== 'used');
+  // Newest first, so the first stamp is the last one listed.
+  const firstStamp = async () => (await partnerApi().activity(from, new Date(Date.now() + 60_000)).catch(() => [])).filter((item) => item.kind !== 'used').at(-1);
   const arrived = async (at: string) => {
     const state = previewState(draftFrom(account.business, account.program), 1);
     const card = stampCard(state, { shown: 0 });
@@ -163,8 +172,8 @@ async function firstStep(account: OpenAccount) {
     await card.stampIn(0);
     await card.celebrate();
   };
-  const already = await firstStamp();
-  if (already) return arrived(already.at);
+  // Already collecting: Today has the news.
+  if (await firstStamp()) return navigate('/business/today', { replace: true });
 
   const say = panel('One line your staff can say', el('p', { class: 'say' }, '“Tap here for your stamp.”'), linkButton('See the staff card', '/business/staff-card', 'secondary'));
   page({ tab: 'today', name: 'first' },
