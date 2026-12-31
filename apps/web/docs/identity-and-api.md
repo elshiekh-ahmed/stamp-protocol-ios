@@ -233,8 +233,7 @@ first sign-in if it's ever needed (the page doesn't use it).
   domain, privacy policy and terms links (`/privacy`, `/terms`), scopes `openid`, `email`.
   Publish it to production so it isn't limited to test users.
 - An **OAuth client ID** of type *Web application*, with the authorised redirect URI
-  `https://<api domain>/v1/web/auth/google/callback` (and `http://localhost:<port>/…` for local
-  testing if wanted). The backend keeps the client secret.
+  `https://<api domain>/v1/web/auth/google/callback`. The backend keeps the client secret.
 
 The buttons follow each brand's rules: Apple's white "Continue with Apple" button for dark
 backgrounds with Apple's logo, and Google's light-theme "Continue with Google" button with the

@@ -46,6 +46,7 @@ public sealed class SignInCodes(NpgsqlDataSource pool, IOptions<SignInOptions> o
     /// The account (customers.subject or business_owners.subject) an Apple or Google sign-in opens. A Gmail address
     /// opens the account an emailed code for it opens, whether or not codes are on. Everyone else has the provider's own
     /// account: Google checked other companies' addresses once, and those can pass to someone new, Workspace ones too.
+    /// Someone who changes their Gmail address gets a new account; a code to the old address still opens the old one.
     /// </summary>
     public string AccountFor(VerifiedIdentity identity) =>
         identity is { Provider: IdentityProvider.Google, Email: { } address } && address.EndsWith("@gmail.com", StringComparison.Ordinal)

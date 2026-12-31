@@ -429,6 +429,7 @@ routes as built are listed in `services/api/README.md`.
 - **Gmail and email share an account.** For a `@gmail.com` address, "Continue with Google" opens the
   `email:` account for it, so an emailed code reaches the same cards. Other Google accounts (Google
   Workspace included, since those addresses can pass to someone else) and Apple ones stay separate.
+  Someone who changes their Gmail address gets a new account; an emailed code to the old one opens the old account.
 - **Tokens.** Access tokens are RS256 JWTs and last 15 minutes. Refresh tokens last 60 days from
   last use, rotate on every refresh, and are stored only as hashes. Reusing an old one revokes the
   session.

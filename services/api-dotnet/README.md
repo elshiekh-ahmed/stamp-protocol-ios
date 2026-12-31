@@ -211,11 +211,24 @@ Same paths, bodies, status codes and `{ "error", "message" }` codes as `services
   a 15-minute access token and a 60-day refresh token.
 - **One account for Gmail and email** (`SignInCodes.AccountFor`), unlike Node: a Google sign-in for a `@gmail.com`
   address opens the `email:<hash>` account, whether or not email codes are on. Every other Google account, Google
-  Workspace included, keeps its own `google:<id>`, because its address can change or pass to someone else.
-  Gmail users' `google:<id>` accounts from before this rule are **not** opened any more. Before deploying to a database
-  that has some, prepare a one-time repair that moves their cards, businesses and sessions, and run it with the deploy.
-  Keep the api stopped from the repair until 15 minutes later: an older owner token could otherwise create a second,
-  empty business.
+  Workspace included, keeps its own `google:<id>`, because its address can pass to someone else.
+  If someone changes their Gmail address, Google opens a new, empty account. An emailed code to the old address still
+  opens the old one, while email codes are on.
+- **Before merging the Gmail rule:** merging to `main` deploys dev, and Gmail users' `google:<id>` accounts from before
+  the rule are **not** opened any more. Count them first (no email means it isn't known whether it's Gmail):
+
+  ```sql
+  SELECT 'customers' AS side, count(*) FROM customers
+  WHERE subject LIKE 'google:%' AND (email IS NULL OR email LIKE '%@gmail.com')
+  UNION ALL
+  SELECT 'owners', count(*) FROM business_owners
+  WHERE subject LIKE 'google:%' AND (email IS NULL OR email LIKE '%@gmail.com');
+  ```
+
+  If there are any, don't merge until the database's owner says they can be abandoned, or a tested one-time repair that
+  moves their cards, businesses and sessions exists (**there is none yet**). With a repair: stop the api, wait 15
+  minutes for its access tokens to expire (an older owner token could otherwise create a second, empty business), run
+  the repair, then merge and deploy.
 - `POST /refresh` (`{ refreshToken }`): a new pair in the same family. Each refresh token works once; sending a used one
   again signs out the whole family, because whoever has the newer token and whoever sent the old one can't both be
   the owner. The warning in the log names the family only.
