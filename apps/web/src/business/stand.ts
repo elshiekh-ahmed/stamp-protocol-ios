@@ -49,7 +49,7 @@ function standStep(account: OpenAccount, changing = false) {
     const done = busy(send, 'Sending…');
     try {
       Object.assign(account, await partnerApi().requestStand(address));
-      standStep(account);
+      if (send.isConnected) standStep(account);
     } catch (problem) {
       done();
       error.textContent = problemText(problem, 'Couldn’t send that. Check your connection and try again.');
@@ -159,8 +159,8 @@ function linkStep(account: OpenAccount) {
 /** Linked and waiting for the first stamp, which lands on this page as it happens. */
 async function firstStep(account: OpenAccount) {
   const from = new Date(account.stands[0].linkedAt);
-  // Newest first, so the first stamp is the last one listed.
-  const firstStamp = async () => (await partnerApi().activity(from, new Date(Date.now() + 60_000)).catch(() => [])).filter((item) => item.kind !== 'used').at(-1);
+  // Newest first, so the first stamp is the last one listed. The end is a day ahead, in case this device's clock is slow.
+  const firstStamp = async () => (await partnerApi().activity(from, new Date(Date.now() + 86_400_000)).catch(() => [])).filter((item) => item.kind !== 'used').at(-1);
   const arrived = async (at: string) => {
     const state = previewState(draftFrom(account.business, account.program), 1);
     const card = stampCard(state, { shown: 0 });
