@@ -116,7 +116,7 @@ jobs:
         id: setup
         with:
           cache: true
-      - name: Build for testing (simulator boots in parallel)
+      - name: Build for testing, then boot a simulator
         id: build
         run: bash ../../.github/scripts/ios-build.sh
       - name: Package the build for the UI shards
