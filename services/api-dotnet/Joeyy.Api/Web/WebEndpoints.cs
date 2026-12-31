@@ -99,13 +99,18 @@ public static partial class WebEndpoints
 
         var web = app.MapGroup(Prefix).AddEndpointFilter(Guard);
 
+        var limits = services.TapLimits;
+
         web.MapPost("/taps", async (HttpContext context) =>
         {
+            limits.Address(context);
             var body = await ObjectBody(context.Request);
             var (picc, cmac, enc) = (Text(body, "picc"), Text(body, "cmac"), Text(body, "enc"));
             var tap = body.TryGetProperty("enc", out _) && enc is null ? null : services.Tags.Verify(picc, cmac, enc);
             if (tap is null) return WebJson.Send(new WebTapResult("invalidTag"));
-            var (answer, token, stamped) = await taps.Tap(tap, await sessions.Load(context.Request));
+            var session = await sessions.Load(context.Request);
+            if (session is not null) limits.Diner(context, session.CustomerId);
+            var (answer, token, stamped) = await taps.Tap(tap, session);
             if (token is not null) sessions.SetCookie(context.Response, token);
             // Not awaited: the worker works out the pushes, and Apple's answer mustn't slow the diner's.
             if (stamped is not null) _ = wallet?.Kick();
@@ -185,8 +190,11 @@ public static partial class WebEndpoints
 
         web.MapPost("/redeem-intents", async (HttpContext context) =>
         {
+            limits.Address(context);
             var body = await ObjectBody(context.Request);
-            var intent = await sessions.Load(context.Request) is { } session && Uuid(Text(body, "rewardId")) is { } rewardId
+            var session = await sessions.Load(context.Request);
+            if (session is not null) limits.Diner(context, session.CustomerId);
+            var intent = session is not null && Uuid(Text(body, "rewardId")) is { } rewardId
                 ? await redeem.Open(session.CustomerId, rewardId)
                 : null;
             return WebJson.Send(intent ?? throw ApiError.NotFound("This reward is already used."));

@@ -61,7 +61,7 @@ public sealed class WebWalletTests : IClassFixture<WebFixture>, IAsyncLifetime
             };
         };
         wallet = new WebWallet(web.Db.Pool, config, token => push(token));
-        app = await web.Start(new WebServices { Tags = new StandTags(true), Wallet = wallet });
+        app = await web.Start(new WebServices { Tags = new StandTags(true), Wallet = wallet, TapLimits = WebFixture.Unlimited });
     }
 
     public async Task DisposeAsync()
