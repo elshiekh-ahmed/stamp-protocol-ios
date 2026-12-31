@@ -71,7 +71,7 @@ jobs:
         with:
           name: xcodeproj
           path: apps/ios/JOEYY.xcodeproj/project.pbxproj
-      - name: Build for testing, then boot a simulator
+      - name: Build for testing (simulator boots in parallel)
         id: build
         run: bash ../../.github/scripts/ios-build.sh
       - name: Unit tests
