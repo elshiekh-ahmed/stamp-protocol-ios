@@ -86,6 +86,9 @@ it is, and wants a plain client secret. It needs migration `0009_web_provider_si
 | `GOOGLE_WEB_CLIENT_SECRET` | **Secret.** That client's secret. In Azure: Key Vault, `google-web-client-secret`. |
 | `PUBLIC_BASE_URL` | This API's https address. `<it>/v1/web/auth/google/callback` must be an authorised redirect URI of the client, exactly. |
 
+It also needs `google` in `SIGN_IN_METHODS`, or every tap on the button ends in `error=failed`, and with that,
+`GOOGLE_CLIENT_IDS` (the iPhone app's client), or the api refuses to start.
+
 To switch it on for the test site: create the client, put its secret in the test Key Vault, set `googleWebClientId` in
 `infra/dev.bicepparam`, deploy the api, then build the website with `VITE_SIGN_IN_PROVIDERS=google` (in
 `apps/web/deploy/Dockerfile`). In that order, or the button shows before it works. While Google's consent screen is in
@@ -209,13 +212,15 @@ Same paths, bodies, status codes and `{ "error", "message" }` codes as `services
   (outside any database transaction), create or update the account for that side (`role` is `customer` or `partner`;
   the same person has a separate account on each side), and answer `{ accessToken, tokenType, expiresIn, refreshToken }`:
   a 15-minute access token and a 60-day refresh token.
-- **One account for Gmail and email** (`SignInCodes.AccountFor`), unlike Node: a Google sign-in for a `@gmail.com`
+- **One account for Gmail and email** (`SignInCodes.AccountFor`, and the same rule in Node): a Google sign-in for a `@gmail.com`
   address opens the `email:<hash>` account, whether or not email codes are on. Every other Google account, Google
   Workspace included, keeps its own `google:<id>`, because its address can pass to someone else.
   If someone changes their Gmail address, Google opens a new, empty account. An emailed code to the old address still
   opens the old one, while email codes are on.
 - **Before merging the Gmail rule:** merging to `main` deploys dev, and Gmail users' `google:<id>` accounts from before
-  the rule are **not** opened any more. Count them first (no email means it isn't known whether it's Gmail):
+  the rule are **not** opened by new sign-ins any more. A phone already signed in keeps using its old account, for as
+  long as it keeps refreshing, until it signs out; then that account can't be reached. Count them first (no email means
+  it isn't known whether it's Gmail):
 
   ```sql
   SELECT 'customers' AS side, count(*) FROM customers
@@ -228,7 +233,8 @@ Same paths, bodies, status codes and `{ "error", "message" }` codes as `services
   If there are any, don't merge until the database's owner says they can be abandoned, or a tested one-time repair that
   moves their cards, businesses and sessions exists (**there is none yet**). With a repair: stop the api, wait 15
   minutes for its access tokens to expire (an older owner token could otherwise create a second, empty business), run
-  the repair, then merge and deploy.
+  the repair, then merge and deploy. `joeyy-api-node` is deployed separately and keeps the old rule until it is
+  rebuilt from this code, so deploy it at the same time.
 - `POST /refresh` (`{ refreshToken }`): a new pair in the same family. Each refresh token works once; sending a used one
   again signs out the whole family, because whoever has the newer token and whoever sent the old one can't both be
   the owner. The warning in the log names the family only.

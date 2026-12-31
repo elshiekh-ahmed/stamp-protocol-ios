@@ -47,7 +47,7 @@ param signInMethods string = 'google'
 @description('Comma-separated Google OAuth client IDs accepted by POST /v1/auth/google (public identifiers, not secrets). Empty: Google is off.')
 param googleClientIds string = ''
 
-@description('The website\'s Google OAuth client ID (type Web application). Turns on Continue with Google there and loads the google-web-client-secret secret. Empty: off.')
+@description('The website\'s Google OAuth client ID (type Web application). Loads the google-web-client-secret secret. Continue with Google there also needs google in signInMethods, and googleClientIds. Empty: off.')
 param googleWebClientId string = ''
 
 @description('Apple bundle or Services IDs (APPLE_AUDIENCES). Empty: Apple is off.')

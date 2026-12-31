@@ -336,7 +336,11 @@ export async function signInRoutes(app: FastifyInstance, options: SignInOptions 
         if (verifier.audiences.length === 0) throw signInUnavailable();
         const identity = await verifyIdToken(verifier, token, nonce);
         if (!identity) throw signInFailed();
-        return signIn(pool, options, role, `${verifier.provider}:${identity.sub}`, identity.email);
+        // A Gmail address opens the account an emailed code for it opens. Other addresses can pass to someone else, so
+        // those keep the provider's own account. The ASP.NET API has the same rule (SignInCodes.AccountFor).
+        const gmail = verifier.provider === "google" && identity.email?.endsWith("@gmail.com") ? identity.email : undefined;
+        const subject = gmail ? `email:${targetHash(options.hashPepper, "email", gmail)}` : `${verifier.provider}:${identity.sub}`;
+        return signIn(pool, options, role, subject, identity.email);
     };
 
     app.post("/apple", providerRoute(options.apple, "identityToken"));

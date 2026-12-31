@@ -55,6 +55,7 @@ public sealed class EnvironmentGuardTests
         Refuses(new(ProdApi()) { ["WEB_ORIGINS"] = "https://app.thejoeyy.site,https://try.thejoeyy.site" }, "belong to test: WEB_ORIGINS");
         Refuses(new(TestApi()) { ["WEB_ORIGINS"] = "https://thejoeyy.site" }, "belong to prod: WEB_ORIGINS");
         Refuses(new(ProdApi()) { ["APPLE_AUDIENCES"] = "com.joeyy.customer,com.joeyy.customer.dev" }, "belong to test: APPLE_AUDIENCES");
+        Refuses(new(ProdApi()) { ["GOOGLE_WEB_CLIENT_ID"] = "461007702405-web.apps.googleusercontent.com" }, "belong to test: GOOGLE_WEB_CLIENT_ID");
         // A laptop with no NODE_ENV is not prod either.
         Refuses(new() { ["PGHOST"] = "joeyy-prod-pg.postgres.database.azure.com" }, "belong to prod: PGHOST");
     }

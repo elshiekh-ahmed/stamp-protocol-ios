@@ -146,21 +146,38 @@ describe("Google", () => {
 
     test("saves the verified email and sign-in time for customers and business owners", async () => {
         for (const [role, table] of [["customer", "customers"], ["partner", "business_owners"]] as const) {
-            const signedIn = await googleSignIn(role, "google-email", { email: "Pat@Gmail.com", email_verified: true });
+            const signedIn = await googleSignIn(role, "google-email", { email: "Pat@Example.com", email_verified: true });
             assert.equal(signedIn.status, 200);
             const row = await account(table, "google:google-email");
-            assert.equal(row?.email, "pat@gmail.com");
+            assert.equal(row?.email, "pat@example.com");
             assert.ok(row?.last_sign_in_at);
 
             // A later sign-in updates both, and a token without an email keeps the saved one.
             ctx.clockOffsetMs += 60_000;
-            await googleSignIn(role, "google-email", { email: "pat.new@gmail.com", email_verified: true });
+            await googleSignIn(role, "google-email", { email: "pat.new@example.com", email_verified: true });
             const updated = await account(table, "google:google-email");
-            assert.equal(updated?.email, "pat.new@gmail.com");
+            assert.equal(updated?.email, "pat.new@example.com");
             assert.ok(updated!.last_sign_in_at! > row!.last_sign_in_at!);
             await googleSignIn(role, "google-email");
-            assert.equal((await account(table, "google:google-email"))?.email, "pat.new@gmail.com");
+            assert.equal((await account(table, "google:google-email"))?.email, "pat.new@example.com");
         }
+    });
+
+    test("a Gmail address opens the same account as an emailed code, on each side", async () => {
+        for (const role of ["customer", "partner"]) {
+            const google = await googleSignIn(role, `gmail-${role}`, { email: "One.Account@Gmail.com", email_verified: true });
+            assert.equal(google.status, 200);
+            await post("/v1/auth/email/start", { email: "one.account@gmail.com" });
+            const code = ctx.email.lastCode("one.account@gmail.com");
+            const emailed = await post("/v1/auth/email/verify", { role, email: "one.account@gmail.com", code });
+            assert.equal(emailed.status, 200);
+            const subject = decodeJwt(google.body.accessToken).sub!;
+            assert.match(subject, /^email:[0-9a-f]{64}$/);
+            assert.equal(decodeJwt(emailed.body.accessToken).sub, subject);
+            ctx.clockOffsetMs += 31_000;
+        }
+        const lookalike = await googleSignIn("customer", "lookalike", { email: "pat@notgmail.com", email_verified: true });
+        assert.equal(decodeJwt(lookalike.body.accessToken).sub, "google:lookalike");
     });
 
     test("doesn't save an email Google hasn't verified", async () => {
@@ -419,7 +436,7 @@ describe("docs/setup/see-signed-up-users.sql", () => {
         const rows = (await ctx.pool.query(sql)).rows;
         const ownerRow = rows.find((row) => row.email === "report.owner@gmail.com");
         assert.equal(ownerRow?.side, "business owner");
-        assert.equal(ownerRow?.provider, "google");
+        assert.equal(ownerRow?.provider, "email", "a Gmail address, even through Google");
         assert.equal(ownerRow?.business, "Report Cafe");
         assert.equal(Number(ownerRow?.active_devices), 2, "two devices, one of them refreshed");
         assert.ok(ownerRow?.last_sign_in_at);
