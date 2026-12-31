@@ -45,6 +45,16 @@ const KNOWN = [
         steps: ["app: account cards", "app: account cards without a token"],
         why: "only .NET has /v1/customer (the app's account cards); Node answers 404",
     },
+    {
+        steps: ["stands before any", "open pairing", "stands while pairing", "stands after linking", "close pairing"],
+        drop: ["paused", "request"],
+        why: "only .NET sends whether stamps are paused and the owner's stand request (PUT /v1/partner/stands/request); Node's partner stands were never updated",
+    },
+    {
+        steps: ["dashboard"],
+        drop: ["oneStampAway", "returningCardholders"],
+        why: "only .NET's dashboard counts customers one stamp away and returning cardholders; Node's was never updated",
+    },
 ];
 
 // Fixed test data, the same in both databases.

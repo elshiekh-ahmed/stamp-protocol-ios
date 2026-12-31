@@ -11,7 +11,8 @@ JOEYY has two backends that do almost the same job: the original one in Node (`s
 ASP.NET (`services/api-dotnet`). Every customer-facing address already goes to the .NET one: the iPhone app, the test
 website and all of prod. The Node one still runs in dev as `joeyy-api-node`, but as far as the code shows, nothing calls
 it any more. Keeping two copies means every change has to be made twice, and they slowly drift apart: the .NET one
-already has three things Node doesn't (using a free drink, punch shapes on chip cards, and the app's account cards).
+already has things Node doesn't (using a free drink, punch shapes on chip cards, the app's account cards, and the
+owner's stand request, paused stamps and two extra dashboard numbers).
 This plan finishes the move: a few small things are ported, Node is switched off, and after four quiet weeks it is
 deleted.
 
@@ -27,6 +28,7 @@ deleted.
 | Sign-in: phone codes | Yes (switched off in Azure) | **No**, answers "unavailable" |
 | Website Sign in with Apple | No | Yes |
 | Business owner routes, places, stands, images | Yes | Yes |
+| Business owner: stand request, paused stamps, `oneStampAway` and `returningCardholders` on the dashboard | **No** | Yes |
 | Website taps, cards, Wallet | Yes | Yes |
 | Chip cards (`/api/v1`): use a free drink, punch shapes | **No** | Yes |
 | The app's account cards (`/v1/customer`) | **No** | Yes |
@@ -42,7 +44,7 @@ Two checks now run in GitHub on every pull request that touches them:
 - **API parity** (`.github/workflows/api-parity.yml`). Starts both backends on a throwaway database, sends both the
   same 110 requests (sign-in, business owner, website taps and cards, chip taps, Wallet) and fails if any answer
   differs. Run it yourself with `npm run parity` in `services/api` (see the top of `services/api/scripts/parity.mjs`).
-  The answers that differ on purpose are listed in that script with the reason; today there are three: the three
+  The answers that differ on purpose are listed in that script with the reason; today there are five: the five
   .NET-only features above. This replaces the 47-request comparison from November, which was never saved in the repo.
 - **Shared lists** (`.github/workflows/shared-lists.yml`). The card options (punch shapes, looks, moods, lettering,
   original artwork) are each written in four to six places: the app, the website, both backends and the database. They now
