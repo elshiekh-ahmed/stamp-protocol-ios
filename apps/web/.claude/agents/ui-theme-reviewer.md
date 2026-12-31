@@ -9,9 +9,10 @@ You review UI changes to the JOEYY web app (see CLAUDE.md). Read the diff (`git 
 unless told otherwise) and the files it touches.
 
 Check:
-- **Theme:** colours come only from tokens in src/styles/tokens.css or the restaurant's
-  `--card-paper` / `--page-paper` / `--page-ink`. Flag any new hex or rgb colour.
-- **Type:** Instrument Serif for headings, Oswald for figures, the system font for UI text.
+- **Theme:** colours come only from tokens in src/styles/tokens.css or the card's own
+  variables from `cardStyle()` (`--solid`, `--panel`, `--stamp`…). Orange is for pressing, teal only for
+  something earned. Flag any new hex or rgb colour.
+- **Type:** Nunito (`--font-display`) for headings and figures, the system font for UI text, `--m-font` for a café's name.
 - **Consistency:** a card looks the same on the tap page and when opened in Your cards (both use
   `cardSections()`). New pieces reuse existing ones instead of near-copies.
 - **Mobile:** nothing overflows at 320px; tap targets are at least 40px; it works one-handed.

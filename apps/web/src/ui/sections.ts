@@ -1,15 +1,16 @@
 import type { CardState } from '../api';
 import { el, svg } from './dom';
 import { icon, panelTitle } from './icons';
-import { pageStyle } from './passport';
+import { cardStyle } from './card-colors';
+import { milestones } from './progress';
 
 const timeFormat = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
 
 let introPlayed = false;
 
 /**
- * The JOEYY mark: an ivory tile with one punched hole. The header's mark plays its intro once
- * per visit (the tile lands, the hole punches through, its rim draws round), not on every page.
+ * The JOEYY mark: an orange tile with one punched hole. The header's mark plays its intro once
+ * per visit (the tile lands, the hole punches through), not on every page.
  */
 export function logoMark(size = 26, intro = false) {
   const playIntro = intro && !introPlayed;
@@ -19,7 +20,6 @@ export function logoMark(size = 26, intro = false) {
     { class: `logo-mark${playIntro ? ' is-intro' : ''}`, width: size, height: size, viewBox: '0 0 32 32', 'aria-hidden': 'true' },
     svg('rect', { width: 32, height: 32, rx: 8, class: 'logo-tile' }),
     svg('circle', { cx: 16, cy: 16, r: 6.5, class: 'logo-hole' }),
-    svg('circle', { cx: 16, cy: 16, r: 6.5, class: 'logo-ring', pathLength: 1 }),
   );
 }
 
@@ -59,8 +59,9 @@ export function visitHistory(state: CardState) {
     'section',
     { class: 'block panel', 'aria-labelledby': 'visits-title' },
     panelTitle('calendar', 'Your visits', 'visits-title'),
+    milestones(state),
     // Scrolls sideways, so it takes focus: arrow keys can scroll it too.
-    el('ol', { class: 'visit-strip', style: pageStyle(state), tabindex: 0, 'aria-labelledby': 'visits-title' }, ...visits.map((iso, index) => {
+    el('ol', { class: 'visit-strip', style: cardStyle(state), tabindex: 0, 'aria-labelledby': 'visits-title' }, ...visits.map((iso, index) => {
       const { day, time } = visitLabel(iso);
       return el(
         'li',
@@ -75,9 +76,9 @@ export function visitHistory(state: CardState) {
 /** A three-step explainer. Open by default the first time someone uses JOEYY. */
 export function howItWorks(open: boolean) {
   const steps: [string, string][] = [
-    ['Tap the stand', 'Hold the top of your phone on the JOEYY stand after you pay. No app needed.'],
+    ['Hold near the stand', 'Hold the top of your phone near the JOEYY stand after you pay. No app needed.'],
     ['Collect stamps', 'Each visit adds one stamp. Your card is kept here, and in Apple Wallet if you add it.'],
-    ['Get your reward', 'When the card fills, tap Use now, then Start, and tap the stand at the counter. Show the screen to the staff.'],
+    ['Get your reward', 'When the card is full, press Use now at the counter, hold your phone near the stand, and show your screen to the staff.'],
   ];
   return el(
     'details',

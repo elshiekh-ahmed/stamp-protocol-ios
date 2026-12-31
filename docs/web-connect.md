@@ -61,10 +61,12 @@ limits in `src/signIn.ts`. Response shapes are the TypeScript types in `apps/web
 
 | Method | Route | Answer |
 | --- | --- | --- |
-| GET | `/v1/partner/stands` | `{ stands: Stand[], pairing: { expiresAt } \| null }` |
+| GET | `/v1/partner/stands` | `{ stands: Stand[], pairing: { expiresAt } \| null, request: { address, requestedAt } \| null, paused }` |
 | POST | `/v1/partner/stands/pairing` | Opens a 2-minute window. Same shape. `409 noLiveProgram` before a card is published |
 | DELETE | `/v1/partner/stands/pairing` | Closes it. Same shape |
 | POST | `/v1/partner/stands/{standId}/turn-off` | Same shape. Taps on it answer `tagDisabled` |
+| PUT | `/v1/partner/stands/request` | `{ address }`: asks JOEYY for a stand. Same shape. .NET API only |
+| PUT, DELETE | `/v1/partner/pause` | Pauses the card (taps answer `tagNotActive` with `paused: true`; earned rewards still work) or turns it back on. Same shape. .NET API only |
 | GET | `/v1/partner/activity?from&to` | `{ activity: Activity[] }`, newest first, at most 50, half-open range |
 
 ```ts

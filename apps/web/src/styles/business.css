@@ -1,15 +1,12 @@
-/* The business site (src/business): the same passport cover, serif and Oswald figures as the diner
-   side, laid out wider for a laptop. On a phone it's one column, like the diner pages. */
+/* The business site (src/business): the same paper, type and cards as the customer
+   side. One column on a phone; on a computer the words sit on the left and the card,
+   stand or numbers (.own-side) on the right. */
 
-.page-business {
-  --measure: 30rem;
-}
-
-@media (min-width: 900px) {
-  .page-business {
-    --measure: 68rem;
-  }
-}
+.page-business { --measure: 30rem; }
+.own > * + * { margin-top: var(--space-4); }
+.own > .topbar + * { margin-top: var(--space-3); }
+.own > .biz-footer { margin-top: var(--space-7); }
+.own .headline { font-size: 2rem; line-height: 1.08; }
 
 /* ---------- Header ---------- */
 
@@ -45,16 +42,6 @@
   }
 }
 
-.biz-signout {
-  padding: var(--space-2) 0;
-  border: 0;
-  background: none;
-  color: var(--muted);
-  font: inherit;
-  font-size: var(--step-0);
-  cursor: pointer;
-}
-
 /* A phone has room for the wordmark or the tabs: the tabs win, on a row of their own. */
 @media (max-width: 899px) {
   .biz-topbar {
@@ -77,57 +64,6 @@
   }
 }
 
-/* ---------- Two columns: words on the left, the card on the right ---------- */
-
-.biz-split {
-  display: grid;
-  gap: var(--space-5);
-  margin-top: var(--space-4);
-}
-
-@media (min-width: 900px) {
-  .biz-split {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 26rem);
-    align-items: start;
-    gap: var(--space-7);
-  }
-
-  .biz-side {
-    position: sticky;
-    top: 80px;
-  }
-}
-
-.biz-side {
-  display: grid;
-  gap: var(--space-3);
-}
-
-.biz-hero {
-  margin-top: var(--space-6);
-}
-
-@media (min-width: 900px) {
-  .biz-hero .headline {
-    font-size: clamp(2.5rem, 4.4vw, 3.75rem);
-  }
-}
-
-.biz-cta {
-  margin-top: var(--space-3);
-  justify-self: start;
-  min-width: 14rem;
-}
-
-.biz-aside {
-  color: var(--muted);
-  font-size: var(--step-0);
-}
-
-.biz-aside a {
-  color: var(--accent);
-}
-
 .biz-steps {
   display: grid;
   gap: var(--space-3);
@@ -144,7 +80,7 @@
 
 .biz-steps li::marker {
   color: var(--accent);
-  font-family: var(--font-stamp);
+  font-family: var(--font-display);
 }
 
 /* ---------- Forms ---------- */
@@ -157,10 +93,6 @@
 
 .biz-form .button {
   margin-top: var(--space-2);
-}
-
-.biz-signin {
-  max-width: 26rem;
 }
 
 fieldset.biz-field {
@@ -236,7 +168,7 @@ fieldset.biz-field legend {
 
 .stepper-value {
   min-width: 3ch;
-  font-family: var(--font-stamp);
+  font-family: var(--font-display);
   font-size: 1.625rem;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
@@ -278,26 +210,11 @@ fieldset.biz-field legend {
 }
 
 .swatch,
-.type-face,
-.art-face {
+.type-face {
   display: grid;
   place-items: center;
   box-shadow: 0 0 0 1px var(--rule);
   transition: box-shadow var(--press), transform var(--press);
-}
-
-/* Eight papers: one row on a laptop, two even rows of four on a phone. */
-.is-paper .choice-row {
-  display: grid;
-  grid-template-columns: repeat(4, max-content);
-  gap: var(--space-3) var(--space-4);
-}
-
-@media (min-width: 900px) {
-  .is-paper .choice-row {
-    grid-template-columns: repeat(8, max-content);
-    gap: var(--space-3);
-  }
 }
 
 .swatch {
@@ -305,15 +222,6 @@ fieldset.biz-field legend {
   height: 40px;
   border-radius: 50%;
   background: var(--swatch);
-}
-
-/* The ink shows as a dot, so a swatch says both colours. */
-.swatch::after {
-  content: '';
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--swatch-ink);
 }
 
 .type-face {
@@ -324,23 +232,7 @@ fieldset.biz-field legend {
   font-size: 1.375rem;
 }
 
-.art-face {
-  width: 88px;
-  height: 48px;
-  border-radius: var(--radius-control);
-  background: var(--paper);
-  color: var(--muted);
-  overflow: hidden;
-}
-
-.art-face .cover-art {
-  width: 100%;
-  height: 100%;
-}
-
-.choice-input:checked + .swatch,
-.choice-input:checked + .type-face,
-.choice-input:checked + .art-face {
+.choice-input:checked + * {
   box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--accent);
 }
 
@@ -349,9 +241,7 @@ fieldset.biz-field legend {
   outline-offset: 6px;
 }
 
-.choice:active .swatch,
-.choice:active .type-face,
-.choice:active .art-face {
+.choice:active > span:not(.choice-name) {
   transform: scale(var(--press-scale));
 }
 
@@ -361,52 +251,6 @@ fieldset.biz-field legend {
   display: grid;
   gap: var(--space-3);
   margin: 0;
-}
-
-.preview .passport {
-  margin: 0;
-}
-
-/* ---------- Setup ---------- */
-
-.setup {
-  display: grid;
-  gap: var(--space-5);
-  margin-top: var(--space-4);
-}
-
-/* On a phone: the question, then the card, then the fields. On a laptop the card sits to the right
-   of both and stays in view while the owner types. */
-@media (min-width: 900px) {
-  .setup {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 26rem);
-    grid-template-areas: 'head card' 'body card';
-    align-items: start;
-    column-gap: var(--space-7);
-  }
-
-  .setup-head { grid-area: head; }
-  .setup-body { grid-area: body; }
-
-  .setup > .preview {
-    grid-area: card;
-    position: sticky;
-    top: 96px;
-  }
-}
-
-/* Linking a stand is about the stand, not the card: on a phone the card goes last. */
-@media (max-width: 899px) {
-  .setup.is-stand > .preview {
-    order: 1;
-  }
-}
-
-.setup-head,
-.setup-body {
-  display: grid;
-  gap: var(--space-3);
-  align-content: start;
 }
 
 /* Four steps as four stamp slots: a finished step gets its stamp. */
@@ -432,7 +276,7 @@ fieldset.biz-field legend {
   border: 1.5px dashed var(--rule);
   border-radius: 50%;
   color: var(--muted);
-  font-family: var(--font-stamp);
+  font-family: var(--font-display);
   font-size: var(--step-0);
 }
 
@@ -458,134 +302,7 @@ fieldset.biz-field legend {
   font-weight: 500;
 }
 
-.setup-kicker {
-  color: var(--muted);
-  font-size: var(--step-0);
-}
-
-.setup-question {
-  margin-top: calc(-1 * var(--space-2));
-}
-
-.setup-fields {
-  display: grid;
-  gap: var(--space-4);
-  margin-top: var(--space-3);
-}
-
-.setup-actions {
-  display: grid;
-  gap: var(--space-2);
-  margin-top: var(--space-3);
-}
-
-@media (min-width: 900px) {
-  .setup-actions {
-    grid-auto-flow: column;
-    justify-content: start;
-  }
-
-  .setup-actions .button {
-    min-width: 11rem;
-  }
-}
-
-/* ---------- Linking a stand ---------- */
-
-.linker {
-  display: grid;
-  gap: var(--space-3);
-}
-
-.linker .headline {
-  margin-top: 0;
-}
-
-.linker-ring {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 168px;
-  height: 168px;
-  margin: var(--space-4) auto;
-  border: 2px solid var(--accent);
-  border-radius: 50%;
-}
-
-@media (min-width: 900px) {
-  .linker-ring {
-    margin-left: 0;
-  }
-}
-
-/* A slow ring outward, like the phone looking for the tag. */
-.linker-pulse {
-  position: absolute;
-  inset: -2px;
-  border: 2px solid var(--accent);
-  border-radius: 50%;
-  animation: linker-pulse 1.8s var(--ease-out) infinite;
-}
-
-@keyframes linker-pulse {
-  from { transform: scale(1); opacity: 0.6; }
-  to { transform: scale(1.35); opacity: 0; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .linker-pulse {
-    animation: none;
-    opacity: 0;
-  }
-}
-
-.linker-time {
-  font-family: var(--font-stamp);
-  font-size: 2.25rem;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-}
-
-.linker-done {
-  display: grid;
-  place-items: center;
-  width: 64px;
-  height: 64px;
-  border: 2px solid var(--ok);
-  border-radius: 50%;
-  color: var(--ok);
-  transform: rotate(-10deg);
-}
-
 /* ---------- Today ---------- */
-
-.biz-figures {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: var(--space-3);
-}
-
-.biz-figure {
-  display: grid;
-  gap: var(--space-1);
-  padding: var(--space-4);
-  border-radius: var(--radius-card);
-  background: var(--surface);
-  box-shadow: 0 0 0 1px var(--rule);
-}
-
-.biz-figure-num {
-  font-family: var(--font-stamp);
-  font-size: clamp(1.875rem, 8vw, 2.75rem);
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
-}
-
-.biz-figure-label {
-  color: var(--muted);
-  font-size: var(--step--1);
-}
 
 /* The day's taps, newest first, like a till roll. */
 .till {
@@ -608,38 +325,10 @@ fieldset.biz-field legend {
   font-variant-numeric: tabular-nums;
 }
 
+/* Teal: something earned. */
 .till-row.is-earned span,
 .till-row.is-used span {
-  color: var(--accent);
-}
-
-.till-empty {
-  margin-top: var(--space-3);
-}
-
-.till + .button {
-  margin-top: var(--space-3);
-}
-
-.biz-alert .button {
-  margin-top: var(--space-3);
-}
-
-/* ---------- Card ---------- */
-
-.desk-form {
-  display: grid;
-}
-
-.desk-form .block.panel {
-  display: grid;
-  gap: var(--space-4);
-}
-
-.desk-title {
-  font-family: var(--font-display);
-  font-size: var(--step-2);
-  font-weight: 400;
+  color: var(--ok);
 }
 
 /* ---------- Stands ---------- */
@@ -696,11 +385,261 @@ fieldset.biz-field legend {
   min-height: 40px;
 }
 
-.linker:not(:empty) {
-  margin-top: var(--space-4);
-}
-
-/* The demo's Sample data bar drives the diner side; the business pages have their own preview buttons. */
+/* The demo's Sample data bar drives the customer side; the business pages have their own preview buttons. */
 body:has(.page-business) .demo-bar {
   display: none;
+}
+
+/* ---------- Page pieces ---------- */
+
+.help-button { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 var(--space-1); border: 0; background: none; color: var(--accent); font: inherit; font-size: var(--step-0); font-weight: 600; text-decoration: none; cursor: pointer; }
+.biz-topbar .topbar-end { display: flex; gap: var(--space-3); margin-left: auto; }
+
+/* A decision the team hasn't made yet (undecided.ts). Demo and test site only. */
+.undecided { padding: 1px 7px; border: 1.5px dashed var(--draft-rule); border-radius: 7px; background: var(--draft-wash); color: var(--draft-ink); font-size: 0.94em; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+
+.own-head, .own-hero, .own-actions, .own-try, .own-news, .own-fields { display: grid; gap: var(--space-3); }
+.own-head > *, .own-hero > * { margin: 0; }
+.own-hero { padding-top: var(--space-3); }
+.own-price { font-size: var(--step-0); line-height: 1.9; }
+.own-news { gap: var(--space-4); }
+.own .own-panel { display: grid; align-content: start; gap: var(--space-3); }
+.own-panel > * { margin: 0; }
+.own-panel .section-title { font-size: 1.25rem; line-height: 1.2; }
+.own-panel .panel-note { line-height: 1.7; }
+.own-foot { color: var(--muted); font-size: var(--step-0); line-height: 1.8; }
+
+.price-list { display: grid; gap: var(--space-3); font-size: var(--step-0); }
+.price-list div { display: grid; grid-template-columns: 7rem 1fr; gap: var(--space-4); }
+.price-list dt { color: var(--muted); }
+.price-list dd { margin: 0; font-weight: 600; line-height: 1.8; }
+
+.ask { border-top: 1px solid var(--rule); }
+.ask summary { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 52px; font-weight: 600; cursor: pointer; list-style: none; }
+.ask summary::-webkit-details-marker { display: none; }
+.ask summary::after { content: '+'; color: var(--accent); font: 500 1.5rem var(--font-display); }
+.ask[open] summary::after { content: '−'; }
+.ask-text { margin: 0; padding-bottom: var(--space-4); color: var(--muted); font-size: var(--step-0); line-height: 1.7; }
+
+/* ---------- The stand ---------- */
+
+.stand-art { display: block; width: calc(100% + 2 * var(--gutter)); margin-inline: calc(-1 * var(--gutter)); }
+.stand-counter { fill: var(--lip); }
+.stand-shadow { fill: rgb(var(--shade) / 0.22); }
+.stand-back { fill: var(--accent-lip); }
+.stand-front { fill: var(--accent-fill); }
+.stand-label { fill: var(--label); }
+.stand-arc { fill: none; stroke: var(--label); stroke-width: 5; stroke-linecap: round; }
+.stand-word { fill: var(--label-ink); font: 800 20px var(--font-display); letter-spacing: 0.02em; }
+.stand-case { fill: var(--text); }
+.stand-screen { fill: var(--paper); }
+.stand-card { fill: var(--solid); }
+.stand-line { fill: var(--lip); }
+.stand-phone { transform: rotate(14deg); transform-origin: 225px 60px; animation: near 3.4s ease-in-out infinite; }
+
+@keyframes near {
+  0%, 60%, 100% { transform: translate(14px, -2px) rotate(16deg); }
+  25%, 40% { transform: translate(-8px, 6px) rotate(8deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stand-phone { animation: none; }
+}
+
+/* ---------- Making the card ---------- */
+
+/* Kinds of place: a strip you swipe, each with the stamp you'd get. */
+.place-row { display: flex; gap: 10px; margin-inline: calc(-1 * var(--gutter)); padding: var(--space-1) var(--gutter) var(--space-2); overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+.place-row::-webkit-scrollbar { display: none; }
+.place-chip { flex: 0 0 104px; display: grid; justify-items: center; align-content: start; gap: var(--space-2); min-height: 108px; padding: var(--space-3) 6px; border: 0; border-radius: var(--radius-control); background: var(--surface); box-shadow: var(--shadow-raised); color: var(--text); font: inherit; font-size: 0.875rem; font-weight: 600; line-height: 1.2; cursor: pointer; }
+.place-chip[aria-pressed='true'], .big-choice:has(:checked) { box-shadow: 0 0 0 2.5px var(--accent), 0 3px 0 2px var(--accent-lip); }
+.place-mark { display: grid; place-items: center; width: 48px; height: 48px; padding: 9px; border-radius: 50%; background: var(--chip); }
+
+/* On a phone the card stays pinned, small, while you type. */
+.own-pinned { position: sticky; top: 60px; z-index: 5; margin-inline: calc(-1 * var(--gutter)); padding: 6px var(--gutter) var(--space-3); background: var(--grain) fixed, var(--paper); }
+.is-card .own-pinned { top: 108px; }
+.own-pinned .card-top, .own-small-card .card-top { min-height: 116px; }
+.own-pinned .card-panel, .own-small-card .card-panel { gap: var(--space-2); padding-block: var(--space-3); }
+.own-pinned .slots, .own-small-card .slots { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 31px); }
+.own-pinned .slot-label, .own-small-card .slot-label { display: none; }
+.example-tag { position: absolute; right: calc(var(--gutter) + 10px); top: 88px; padding: 3px 9px; border-radius: 7px; background: var(--label); color: var(--label-ink); font-size: var(--step--1); font-weight: 600; }
+.own-fields { gap: 18px; }
+.look-slot { padding: var(--space-1) 2px var(--space-4); }
+.own-dock { position: sticky; bottom: 0; z-index: 6; display: grid; gap: var(--space-2); margin-inline: calc(-1 * var(--gutter)); padding: var(--space-3) var(--gutter) max(18px, env(safe-area-inset-bottom)); background: var(--grain) fixed, var(--paper); box-shadow: 0 -1px 0 var(--rule); }
+.own .field-error { margin: 0; }
+.own .field-error:empty { display: none; }
+
+/* ---------- The wait between stamps ---------- */
+
+.wait-choice, .big-choices { display: grid; gap: var(--space-3); }
+.big-choices { margin: 0; padding: 0; border: 0; }
+.big-choice { display: grid; grid-template-columns: 24px 1fr; gap: var(--space-3); padding: var(--space-4); border-radius: 18px; background: var(--surface); box-shadow: var(--shadow-raised); color: var(--muted); font-size: var(--step-0); cursor: pointer; }
+.big-choice b { display: block; margin-bottom: 2px; color: var(--text); font-size: var(--step-1); }
+.big-choice input { width: 22px; height: 22px; margin: 1px 0 0; accent-color: var(--accent-fill); }
+.biz-field[hidden] { display: none; }
+
+/* ---------- Getting and linking a stand ---------- */
+
+.track { display: grid; margin: var(--space-5) 0 0; padding: 0; list-style: none; }
+.track li { position: relative; display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-3); padding: 0 0 22px 34px; }
+.track li::before { content: ''; position: absolute; z-index: 1; left: 2px; top: 3px; width: 16px; height: 16px; border: 2px dashed var(--muted); border-radius: 50%; background: var(--paper); }
+.track li:not(:last-child)::after { content: ''; position: absolute; left: 11px; top: 20px; bottom: 0; border-left: 2px dashed var(--lip); }
+.track .is-done::before { border: 2px solid var(--accent); background: var(--accent-fill); }
+.track .is-now::before { border: 5px solid var(--accent-fill); }
+.big-steps { display: grid; gap: 10px; margin: var(--space-5) 0 0; padding-left: 1.5em; font-size: 1.125rem; }
+.big-steps li::marker { color: var(--accent); font-weight: 800; }
+.say { font: 800 1.5rem/1.2 var(--font-display); }
+
+.staff-card { padding: 22px 20px; border-radius: 6px; background: var(--label); box-shadow: var(--shadow-card); transform: rotate(-0.6deg); }
+.staff-name { margin: 0; padding-bottom: var(--space-3); border-bottom: 2px solid var(--text); font: 800 1.5rem/1.1 var(--font-display); }
+.staff-card dl { display: grid; gap: 14px; margin: 14px 0 0; }
+.staff-card dt { font-weight: 800; }
+.staff-card dd { margin: 0; }
+
+/* ---------- Today's numbers: stamps counted as stamps ---------- */
+
+.week-side { display: grid; gap: var(--space-4); }
+.week-side[hidden] { display: none; }
+.stamp-row { display: grid; gap: var(--space-2); --stamp: var(--accent-fill); --panel: var(--surface); }
+.stamp-row p { margin: 0; }
+.stamp-row + .stamp-row { padding-top: 14px; border-top: 1px dashed var(--rule); }
+.stamp-row b { font: 800 1.75rem/1 var(--font-display); }
+.stamp-row.is-before { --stamp: var(--lip); color: var(--muted); }
+.stamp-line { display: flex; flex-wrap: wrap; gap: 5px; }
+.stamp-line .punch { width: 19px; height: 19px; }
+.stamp-line .punch:nth-child(odd) { transform: rotate(16deg); }
+.stamp-line .punch:nth-child(3n) { transform: rotate(-14deg); }
+.facts { display: grid; margin: 0; }
+.facts div { display: flex; align-items: baseline; gap: var(--space-3); padding: 10px 0; border-top: 1px dashed var(--lip); }
+.facts dd { min-width: 2.2ch; margin: 0; font: 800 1.625rem/1 var(--font-display); font-variant-numeric: tabular-nums; }
+
+/* ---------- Computer ---------- */
+
+.laptop-only { display: none; }
+
+@media (min-width: 900px) {
+  .own { --measure: 70rem; --gutter: 40px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 27rem); grid-auto-rows: max-content; column-gap: 72px; align-items: start; align-content: start; min-height: 100dvh; }
+  .own > * { grid-column: 1; min-width: 0; }
+  .own > .topbar, .own > .biz-footer { grid-column: 1 / -1; }
+  .own .laptop-only { display: block; }
+  .own > .topbar + * { margin-top: 28px; }
+  .own .headline { font-size: 2.75rem; line-height: 1.04; }
+  .own .subline { max-width: 40ch; font-size: 1.1875rem; }
+  .own > .own-side { grid-column: 2; grid-row: 2 / span 12; position: sticky; top: 100px; margin-top: 28px; }
+  .own > .stand-art { width: 100%; margin-inline: 0; border-radius: 24px; background: var(--accent-wash); }
+  .own-actions { justify-items: start; }
+  .own-actions .button, .own-panel > .button, .own-hero .button, .own-dock .button { width: auto; min-width: 15rem; justify-self: start; }
+  .own-actions .button-quiet, .own-panel > .button-quiet { min-width: 0; }
+  .own-actions:has(.button + .button) { grid-auto-flow: column; justify-content: start; align-items: center; }
+
+  /* Front page: a full-width opening, then pairs. */
+  .own.is-landing { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 32px; }
+  .own.is-landing > .own-hero { align-content: center; gap: 18px; min-height: 460px; padding: 0 24px 0 0; }
+  .own.is-landing .own-hero .headline { font-size: clamp(3.25rem, 5vw, 4.25rem); line-height: 0.98; }
+  .own.is-landing > .stand-art { position: static; grid-row: 2; height: 460px; }
+  .own.is-landing > .own-try { grid-row: 3 / span 3; margin-top: 40px; }
+  .own.is-landing > .own-panel { grid-column: 2; }
+  .own.is-landing > .own-try + .own-panel { margin-top: 84px; }
+  .own.is-landing > .own-actions { grid-column: 1 / -1; justify-content: center; margin-top: 40px; }
+
+  /* Making the card: every kind of place at once, and the card full height beside the questions. */
+  .place-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-inline: 0; padding-inline: 0; overflow: visible; }
+  .own > .own-pinned { margin-inline: 0; padding: 0; background: none; }
+  .own .own-side .card-top { min-height: 220px; }
+  .own .own-side .card-panel { gap: var(--space-4); padding-block: 20px; }
+  .own-pinned .example-tag { top: 14px; right: 14px; }
+  .own-fields { grid-template-columns: 1fr 1fr; column-gap: 20px; }
+  .own-fields > :nth-child(n + 3) { grid-column: 1 / -1; }
+  .own-dock { margin-inline: 0; padding-inline: 0; }
+
+  .own .biz-form { max-width: 26rem; }
+  .big-choices { grid-template-columns: 1fr 1fr; }
+  .big-choice { align-content: start; }
+  .big-steps { gap: 14px; font-size: 1.3125rem; }
+  .staff-card { padding: 30px 28px; }
+  .stamp-line { gap: var(--space-2); }
+  .stamp-line .punch { width: 25px; height: 25px; }
+
+  /* Settings: panels in two columns. */
+  .own.is-settings { grid-template-columns: 1fr 1fr; column-gap: 24px; }
+  .own.is-settings > .own-panel { grid-column: auto; align-self: stretch; }
+  .own.is-settings > :is(.own-head, .own-actions) { grid-column: 1 / -1; }
+}
+
+@media print {
+  .topbar, .own-head, .own-actions, .biz-footer, .demo-bar { display: none; }
+  .staff-card { box-shadow: none; transform: none; }
+}
+
+/* ---------- The card designer's choices (card-form.ts lookFields) ---------- */
+
+.look-fields {
+  display: grid;
+  gap: var(--space-5);
+}
+
+fieldset.is-look .choice-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+}
+
+.look-face {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 64px;
+  border-radius: 14px;
+  background: var(--tint);
+  color: var(--on-solid);
+  box-shadow: 0 0 0 1px var(--rule);
+  overflow: hidden;
+}
+
+.look-face .art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.look-face b {
+  z-index: 1;
+  max-width: 100%;
+  overflow: hidden;
+  font-family: var(--m-font);
+  font-weight: 800;
+}
+
+.is-punch .choice-row {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.punch-face {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  padding: 8px;
+  border-radius: 50%;
+  background: var(--panel);
+}
+
+.mood-face {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 76px;
+  height: 48px;
+  border-radius: 14px;
+  box-shadow: 0 0 0 1px var(--rule);
+  font-weight: 700;
+}
+
+.mood-face i {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
 }

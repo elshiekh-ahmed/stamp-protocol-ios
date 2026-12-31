@@ -2,8 +2,9 @@ import { ApiError, type CardState, type Identity, type Reward, type SignInProvid
 import { isDemo, isTestSite } from '../api';
 import { announce, busy, el, haptic, lowerFirst, prefersReducedMotion, svg } from './dom';
 import { project, rubberband, SMOOTH, Spring, THROWN, VelocityTracker } from './spring';
+import { icon } from './icons';
 import { logoMark } from './sections';
-import { pageStyle } from './passport';
+import { cardStyle } from './card-colors';
 
 // ---------- Sheets ----------
 
@@ -179,37 +180,68 @@ export function wordmark(href: string, sub: string, label: string, foil = false)
     'a',
     { class: 'brand', href, 'aria-label': isTestSite ? `${label}, test site` : label },
     logoMark(26, foil),
-    el('span', { translate: 'no' }, 'Joeyy', el('span', { class: 'brand-sub' }, sub)),
+    el('span', { translate: 'no' }, 'Joeyy', sub ? el('span', { class: 'brand-sub' }, sub) : null),
     isTestSite ? el('span', { class: 'brand-test' }, 'Test') : null,
   );
 }
 
-/** The sticky bar at the top: the wordmark, and who's signed in. Pages move with the tab bar. */
-export function header(options: { account?: Node | null } = {}) {
+const PAGES = [
+  { href: '/c', label: 'Cards', matches: /^\/(c|w|t|tap|tag|tagtt)(\/|$)/ },
+  { href: '/rewards', label: 'Rewards', matches: /^\/(rewards|r)(\/|$)/ },
+];
+const MORE = [
+  { href: '/discover', label: 'Find a café', matches: /^\/discover/ },
+  { href: '/me', label: 'Your profile', matches: /^\/me/ },
+  { href: '/business', label: 'For cafés', matches: /^\/business/ },
+];
+
+/**
+ * The bar at the top of every page. Cards and Rewards always show; the rest sit in the menu on a
+ * phone and in the bar on a computer. `bare` leaves only the wordmark, for a tap
+ * being checked.
+ */
+export function header(options: { bare?: boolean } = {}) {
+  const path = window.location.pathname;
+  const link = (page: (typeof PAGES)[number]) =>
+    el('a', { class: 'nav-link', href: page.href, 'aria-current': page.matches.test(path) ? 'page' : undefined }, page.label);
+  const menu = el('details', { class: 'menu' },
+    el('summary', { class: 'menu-button', 'aria-label': 'Menu' }, el('span', { class: 'menu-lines', 'aria-hidden': 'true' })),
+    el('div', { class: 'menu-list' }, ...MORE.map(link)));
+  const shut = (event: Event) => {
+    if (!menu.isConnected) return document.removeEventListener('pointerdown', shut);
+    if (!menu.contains(event.target as Node)) menu.open = false;
+  };
+  document.addEventListener('pointerdown', shut);
+  menu.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || !menu.open) return;
+    menu.open = false;
+    menu.querySelector('summary')?.focus();
+  });
   return el(
     'header',
     { class: 'topbar' },
-    wordmark('/', ' passport', 'Joeyy home', true),
-    options.account ? el('div', { class: 'topbar-end' }, options.account) : null,
+    wordmark('/', '', 'Joeyy home', true),
+    options.bare ? null : el('nav', { class: 'nav', 'aria-label': 'Main' }, ...PAGES.map(link), el('span', { class: 'nav-more' }, ...MORE.map(link)), menu),
   );
 }
 
-// ---------- Reward ticket (TicketShape in Design.swift) ----------
+// ---------- Reward ticket ----------
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
 
-export function rewardTicket(reward: Reward, onUse: () => void, label?: string) {
+/** A reward ready to use: a teal ticket, because teal always means something earned. */
+export function rewardTicket(reward: Reward, onUse: () => void, place?: string) {
   return el(
     'article',
     { class: 'ticket' },
+    el('span', { class: 'ticket-icon' }, icon('gift', 26)),
     el(
       'div',
       { class: 'ticket-main' },
-      label ? el('p', { class: 'ticket-meta' }, label) : null,
       el('p', { class: 'ticket-reward' }, reward.rewardDescription),
-      label ? null : el('p', { class: 'ticket-meta' }, `Earned ${dateFormat.format(new Date(reward.earnedAt))}`),
+      el('p', { class: 'ticket-meta' }, place ? `At ${place}` : `Earned ${dateFormat.format(new Date(reward.earnedAt))}`),
     ),
-    el('button', { class: 'ticket-use', type: 'button', 'aria-label': `Use ${lowerFirst(reward.rewardDescription)} now`, onclick: () => { haptic(12); onUse(); } }, 'Use now'),
+    el('button', { class: 'button button-reward', type: 'button', 'aria-label': `Use ${lowerFirst(reward.rewardDescription)} now`, onclick: () => { haptic(12); onUse(); } }, 'Use now'),
   );
 }
 
@@ -319,7 +351,7 @@ export function cardActions(api: StampApi, state: CardState, identity: Identity,
     else notice('The app is on its way', 'JOEYY isn’t in the App Store yet. Add this card to your Wallet for now, and it will move into the app when it’s out.');
   });
 
-  return el('div', { class: 'dock', role: 'group', 'aria-label': 'Keep this card', style: pageStyle(state) }, wallet, account, app);
+  return el('div', { class: 'dock', role: 'group', 'aria-label': 'Keep this card', style: cardStyle(state) }, wallet, account, app);
 }
 
 // ---------- Identity ----------
@@ -362,7 +394,7 @@ function providerLogo(provider: SignInProvider) {
   );
 }
 
-/** "Continue with Apple" (white, for dark grounds) and "Continue with Google" (light theme). */
+/** "Continue with Apple" (black on a light page, white on a dark one) and "Continue with Google" (light theme). */
 function providerButton(provider: SignInProvider, onClick: (button: HTMLButtonElement) => void) {
   const button = el(
     'button',
@@ -530,24 +562,6 @@ export function signedInAs(identity: Identity) {
     return `Signed in with ${PROVIDER_NAME[identity.method]}${identity.maskedEmail ? ` as ${identity.maskedEmail}` : ''}`;
   }
   return `Signed in as ${identity.method === 'email' ? identity.maskedEmail : identity.maskedPhone}`;
-}
-
-/** The header chip: who this browser is signed in as, linking to the profile page (/me). */
-export function accountChip(identity: Identity) {
-  const saved = identity.kind !== 'anonymous';
-  const label = identity.kind === 'account' ? accountName(identity, 'short') : identity.kind === 'pass' ? 'Wallet pass' : 'Profile';
-  return el(
-    'a',
-    {
-      class: 'account-chip',
-      href: '/me',
-      'aria-label': saved
-        ? `Your profile. Signed in with ${identity.kind === 'account' ? accountName(identity, 'long') : 'your Wallet pass'}`
-        : 'Your profile',
-    },
-    el('span', { class: `account-dot${saved ? '' : ' is-local'}`, 'aria-hidden': 'true' }),
-    label,
-  );
 }
 
 /** Sign out, for shared phones. Confirms first, since it takes the cards off this browser. */
