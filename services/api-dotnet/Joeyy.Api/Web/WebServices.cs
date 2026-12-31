@@ -18,6 +18,8 @@ public sealed record WebServices
     public bool ClaimUnknownStands { get; init; }
     /// <summary>Null when Apple Wallet isn't set up: "Add to Apple Wallet" then answers with no link.</summary>
     public WebWallet? Wallet { get; init; }
+    /// <summary>Rate limits on taps and redeem windows, shared by /v1/web and /v1/customer.</summary>
+    public TapLimits TapLimits { get; init; } = new();
 
     /// <summary>
     /// Null unless WEB_ROUTES=1. Email sign-in is ported, phone codes aren't: before serving the website from here,

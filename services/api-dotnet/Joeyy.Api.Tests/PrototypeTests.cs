@@ -103,7 +103,9 @@ public sealed class PrototypeTests(PrototypeFixture f) : IClassFixture<Prototype
         await target.Execute("ALTER TABLE native_customers DROP COLUMN is_prototype; DELETE FROM schema_migrations WHERE version='0005_native_prototype'");
         var error = await Assert.ThrowsAsync<InvalidOperationException>(() => NativeReadiness.Assert(target.Pool));
         Assert.Contains("0005_native_prototype", error.Message);
+        Assert.Equal(["0005_native_prototype"], await Migrator.Pending(target.Pool));
         Assert.Equal(["0005_native_prototype"], await Migrator.Migrate(target.Pool));
+        Assert.Empty(await Migrator.Pending(target.Pool));
         await NativeReadiness.Assert(target.Pool);
         Assert.Equal(before, await target.Scalar<string>(snapshot));
         var again = await store.Authenticate($"Bearer {account.Token}");

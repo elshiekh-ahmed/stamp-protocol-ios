@@ -360,7 +360,7 @@ with the same key. Dev mode refuses to start when `NODE_ENV=production`.
 | `ACS_EMAIL_ENDPOINT`, `EMAIL_FROM` | An Azure Communication Services resource with a connected email domain, and a sender address on it (see below) |
 | `APPLE_AUDIENCES` | The app's bundle ID (`com.joeyy.customer`) and, for the website, its Services ID |
 | `ACS_ENDPOINT`, `SMS_FROM`, `PHONE_COUNTRY_CODES` | The Communication Services resource and its toll-free number for texts |
-| `TRUST_PROXY` | `true` behind a load balancer, so rate limits see the client's IP |
+| `TRUST_PROXY` | `1` behind Azure's ingress (one proxy hop), so rate limits see each phone's address. A number is that many hops; `true` trusts every proxy (and the leftmost `X-Forwarded-For` entry, which a client can fake); otherwise proxy IPs and CIDR ranges, comma-separated |
 
 The website adds:
 

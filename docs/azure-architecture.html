@@ -594,7 +594,7 @@ ENTRYPOINT ["dotnet", "Joeyy.Api.dll"]                   <span class="c"># 10. w
       <li><b>The script confirms.</b> It polls <code>/api/v1/healthz</code> until it says <code>ok</code> and prints “Live”.</li>
     </ol>
     <div class="note"><b>Prod is a promotion, not a build:</b> <code>ENV_NAME=prod infra/deploy.sh</code> (run by GitHub on a <code>v*</code> tag, after a reviewer approves) skips step 2 and points <code>joeyy-prod-api</code> at the image dev already built, using <code>prod.bicepparam</code>. It also fails unless the health check reports no prototype mode and no factory keys.</div>
-    <div class="note"><b>Not part of a deploy:</b> database changes. New SQL files are applied with Actions → Migrate database (dev first, then prod after approval), or by a person with <code>dotnet Joeyy.Api.dll migrate</code> (or <code>npm run migrate</code>), <i>before</i> deploying code that needs them.</div>
+    <div class="note"><b>Database changes go first:</b> <code>infra/deploy.sh</code> applies new SQL files (<code>infra/migrate.sh</code>, which runs <code>dotnet Joeyy.Api.dll migrate</code>) just before it switches to the new version. In GitHub this is off until the repository variables <code>DEPLOY_MIGRATE</code> / <code>PROD_DEPLOY_MIGRATE</code> are <code>apply</code>; until then, run Actions → Migrate database (dev first, then prod after approval) <i>before</i> deploying code that needs them.</div>
     <div class="note"><b>Going back to Node:</b> the last Node image is <code>joeyy-api:72959913a272</code>. One command puts it back in a few minutes; it is written in <code>infra/README.md</code> under “Going back to the Node backend”.</div>
   </section>
 
@@ -616,7 +616,7 @@ ENTRYPOINT ["dotnet", "Joeyy.Api.dll"]                   <span class="c"># 10. w
   <section class="explain">
     <h2>Known limits and things to watch</h2>
     <div class="cards">
-      <div class="card"><h3>Rate limits count each phone</h3><p>The limits (120 requests a minute; 10 guest or sign-in starts per 15 minutes) count by the caller’s address. Behind Azure’s front door the connection comes from Azure’s proxy, so the app sets <code>TRUST_PROXY=1</code> and the api uses the phone’s address that the proxy adds (<code>X-Forwarded-For</code>). <b>Not yet checked live.</b></p></div>
+      <div class="card"><h3>Rate limits count each phone</h3><p>The limits (120 requests a minute; 10 guest or sign-in starts per 15 minutes) count by the caller’s address; taps and redemptions also have 30 a minute per customer. Behind Azure’s front door the connection comes from Azure’s proxy, so the app sets <code>TRUST_PROXY=1</code> and the api uses the phone’s address that the proxy adds (<code>X-Forwarded-For</code>). <b>Not yet checked live.</b></p></div>
       <div class="card"><h3>One copy on purpose</h3><p>One replica keeps the rate limit simple and the worker predictable. The worker’s database locks mean two copies wouldn’t double-send pushes, but the limits would then be per copy.</p></div>
       <div class="card"><h3>Sign-in isn’t here yet</h3><p>Sign-in still exists only in the Node code. The ASP.NET api answers the business owner’s routes (<code>/v1/partner/…</code>: business, images, card versions, dashboard, stands) and <code>/v1/places</code> the same way Node does, for tokens Node issued.</p></div>
       <div class="card"><h3>Pass images drawn differently</h3><p>Node drew the strip with <code>sharp</code>; .NET draws it with SkiaSharp. Same layout and sizes, but tiny pixel differences in the circles and text are possible.</p></div>
@@ -752,7 +752,7 @@ const dotnetFlows = {
       { nodes: ["x-program"], arrows: [], title: "Read the settings",
         text: "Program.cs copies every environment variable into a dictionary. Those were set by infra/app.bicep when the container was created. If you start it with the word “migrate” it applies the database files instead and exits (next step shows that mode)." },
       { nodes: ["x-program", "x-migrator"], arrows: [], title: "Or: migrate mode",
-        text: "dotnet Joeyy.Api.dll migrate runs Migrator.cs: every numbered SQL file not yet recorded in schema_migrations is applied, in order, each in its own transaction. It never runs by itself at start-up; a person does it before deploying code that needs it." },
+        text: "dotnet Joeyy.Api.dll migrate runs Migrator.cs: every numbered SQL file not yet recorded in schema_migrations is applied, in order, each in its own transaction. It never runs by itself at start-up; the deploy script (or a person) runs it just before deploying code that needs it." },
       { nodes: ["x-program", "x-config"], arrows: ["xa-prog-config"], title: "Check every setting",
         text: "NativeConfig.cs refuses to start, with a message that names the setting (never its value), if anything is wrong: PUBLIC_BASE_URL must be https; the verifier address must be private; factory-test keys need two explicit switches; prototype mode is refused when NODE_ENV=production; the signing certificate and key must match and not be expired." },
       { nodes: ["x-db", "x-pg"], arrows: ["xa-db-pg"], title: "Open the database connection",
