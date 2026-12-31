@@ -1,6 +1,5 @@
 import type { CardState, Redemption } from '../api';
 import { announce, countdown, el, haptic, prefersReducedMotion } from '../ui/dom';
-import { applyMerchantTheme } from '../ui/theme';
 import { mount } from './shared';
 
 // The screen a diner shows staff. A screenshot gives itself away: the clock ticks, the
@@ -26,7 +25,6 @@ const dayFormat = new Intl.DateTimeFormat(undefined, { weekday: 'long', month: '
 let wakeLock: { release(): Promise<void> } | undefined;
 
 export function staffScreen(state: CardState, redemption: Redemption) {
-  applyMerchantTheme(state.program.theme);
   const today = DAY_COLOURS[new Date().getDay()];
   const redeemedAt = Date.parse(redemption.redeemedAt);
 

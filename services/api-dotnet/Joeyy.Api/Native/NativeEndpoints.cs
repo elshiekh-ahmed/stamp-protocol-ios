@@ -34,6 +34,7 @@ public static partial class NativeEndpoints
         var wallet = services.Wallet;
         var requests = new RateLimiter(services.RequestLimit, TimeSpan.FromMinutes(1));
         var logins = new RateLimiter(services.LoginLimit, TimeSpan.FromMinutes(15));
+        var taps = new RateLimiter(services.TapLimit, TimeSpan.FromMinutes(1));
         var log = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Joeyy.Native");
 
         async ValueTask<object?> Guard(EndpointFilterInvocationContext invocation, EndpointFilterDelegate next)
@@ -130,6 +131,7 @@ public static partial class NativeEndpoints
         {
             var raw = await Json.ReadBody(context.Request);
             var customer = await store.Authenticate(Authorization(context.Request));
+            taps.Check(customer.Id.ToString());
             var body = Json.ObjectBody(raw);
             var url = body.StringProperty("url");
             var rawRequestId = body.StringProperty("requestId");
@@ -162,6 +164,7 @@ public static partial class NativeEndpoints
         {
             var raw = await Json.ReadBody(context.Request);
             var customer = await store.Authenticate(Authorization(context.Request));
+            taps.Check(customer.Id.ToString());
             var body = Json.ObjectBody(raw);
             var url = body.StringProperty("url");
             if (url is null || url.Length > 4096) throw new HttpError(400, "Scan the cafe's stand to use a reward.");

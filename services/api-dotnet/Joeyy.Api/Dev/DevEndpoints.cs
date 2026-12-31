@@ -81,7 +81,7 @@ public static class DevEndpoints
                 throw new ApiError(409, "pairingClosed", "Start linking a stand first.");
             }
             await Allocate(db, business.Id, DevTag(), await WebTaps.NextStandLabel(db, business.Id), now);
-            await db.Execute("UPDATE businesses SET pairing_expires_at = NULL WHERE id = $1", business.Id);
+            await db.Execute("UPDATE businesses SET pairing_expires_at = NULL, stand_address = NULL, stand_requested_at = NULL WHERE id = $1", business.Id);
             return await StandEndpoints.StandsJson(db, business.Id, now);
         })));
 

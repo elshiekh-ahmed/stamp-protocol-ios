@@ -1,479 +1,469 @@
-/* ---------- The Wallet stack and the passport page ---------- */
+/* The loyalty card (src/ui/card.ts): cut paper in the cafe's own colours, which cardStyle() sets as
+   --solid, --tint, --deep, --panel, --panel-ink, --stamp, --rim, --reward-ink and --ready. */
 
-.wallet-stack {
-  display: flex;
-  flex-direction: column;
+.card-stage {
   margin-top: var(--space-5);
 }
 
-/* A card's name and count as a tab, for Your other cards. */
-.peek {
+/* A card opened from the list: a way back instead of a headline. */
+.card-back {
+  margin-top: var(--space-2);
+}
+
+.card-back + .card-stage {
+  margin-top: var(--space-1);
+}
+
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  color: var(--accent);
+  font-weight: 700;
   text-decoration: none;
+}
+
+.back-link::before {
+  content: '';
+  width: 9px;
+  height: 9px;
+  border: solid currentColor;
+  border-width: 0 0 2.5px 2.5px;
+  transform: rotate(45deg);
+}
+
+.card {
+  position: relative;
+  display: block;
+  border-radius: var(--radius-card);
+  background: var(--panel);
+  color: var(--panel-ink);
+  box-shadow: var(--shadow-card);
+}
+
+/* The paper's lit top edge and shaded bottom edge. */
+.card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 1.5px 0 rgb(255 255 255 / 0.4), inset 0 -1.5px 0 rgb(0 0 0 / 0.16);
+  pointer-events: none;
+}
+
+.card-top {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 212px;
+  border-radius: var(--radius-card) var(--radius-card) 0 0;
+  background: var(--tint);
+  overflow: hidden;
+}
+
+.card-top .art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Cut paper rises from the bottom, under the name. */
+.card-top .art.is-paper {
+  inset: auto 0 0;
+  height: 124px;
+}
+
+.nameplate {
+  position: relative;
+  padding: var(--space-4) 20px;
+  color: var(--on-solid);
+}
+
+.nameplate-name {
+  font-family: var(--m-font);
+  font-size: 1.875rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.05;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.nameplate-where {
+  margin-top: 4px;
+  font-size: var(--step-0);
+  font-weight: 500;
+}
+
+/* A paper label, where the picture is too busy to read on. */
+.nameplate.is-label {
+  align-self: flex-start;
+  max-width: calc(100% - 32px);
+  margin: var(--space-4);
+  padding: 9px 14px;
+  border-radius: 13px;
+  background: var(--label);
+  color: var(--label-ink);
+  box-shadow: 0 2px 5px rgb(var(--shade) / 0.3);
+}
+
+.nameplate.is-label .nameplate-name {
+  font-size: 1.5rem;
+}
+
+.card-top.is-filled .nameplate:not(.is-label, .is-big) {
+  max-width: 62%;
+}
+
+.nameplate.is-big .nameplate-name {
+  font-size: var(--fit);
+  line-height: 0.94;
+  letter-spacing: -0.03em;
+}
+
+.card-panel {
+  position: relative;
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-4) 20px 20px;
+}
+
+.card-line {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: var(--space-3);
-  height: 54px;
-  box-sizing: border-box;
-  padding: 13px var(--space-4);
-  border-radius: 14px;
-  background: var(--page-paper);
-  color: var(--page-ink);
 }
 
-.peek-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-family: var(--font-display);
+.card-status {
   font-size: var(--step-1);
-  font-weight: 400;
-}
-
-.peek-count {
-  flex: none;
-  font-variant-numeric: tabular-nums;
-  font-family: var(--font-stamp);
-  font-size: var(--step--1);
   font-weight: 600;
-}
-
-/* All cards, above a card shown on its own (a tap, the Wallet link), as in Your cards. */
-a.wallet-back {
-  align-self: flex-start;
-  margin-bottom: var(--space-2);
-  text-decoration: none;
-}
-
-/* The page is paper: its grain, fibres, security print and rosette are drawn once per business
-   (ink.ts) and set as --paper-texture after the first paint. Until then, and with Increase
-   Contrast, it's the plain paper colour. Light from the top and darker edges sit over it. */
-.passport {
-  position: relative;
-  isolation: isolate;
-  display: grid;
-  gap: var(--space-3);
-  padding: var(--space-4);
-  border-radius: 14px;
-  background-color: var(--page-paper);
-  background-image:
-    radial-gradient(140% 110% at 50% 35%, transparent 55%, rgb(0 0 0 / 0.1)),
-    linear-gradient(170deg, rgb(255 255 255 / 0.16), transparent 40%),
-    var(--paper-texture, none);
-  background-size: auto, auto, cover;
-  color: var(--page-ink);
-  box-shadow: 0 -6px 16px rgb(0 0 0 / 0.4);
-}
-
-@media (prefers-contrast: more) {
-  .passport {
-    background-image: none;
-  }
-}
-
-.passport-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-
-.passport-mark {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--page-ink) 40%, transparent);
-  font-family: var(--font-display);
-  font-size: var(--step-0);
-}
-
-.passport-title {
-  flex: 1;
-  display: grid;
-  min-width: 0;
-}
-
-.passport-name {
-  font-family: var(--font-display);
-  font-size: 1.25rem;
-  line-height: 1.1;
-}
-
-.passport-where {
-  font-size: 0.6875rem;
-  opacity: 0.75;
-}
-
-.badge-new {
-  justify-self: start;
-  margin-top: var(--space-1);
-  padding: 2px 8px;
-  border-radius: 10px;
-  background: var(--page-ink);
-  color: var(--page-paper);
-  font-size: 0.6875rem;
-  font-weight: 700;
-}
-
-.passport-count {
-  font-variant-numeric: tabular-nums;
-  display: grid;
-  justify-items: end;
-  font-variant-numeric: tabular-nums;
-  font-family: var(--font-stamp);
-  font-size: 1.25rem;
-  font-weight: 600;
-  line-height: 1.1;
-}
-
-.passport-label {
-  font-family: var(--font-ui);
-  font-size: 0.6875rem;
-  font-weight: 400;
-  opacity: 0.75;
-}
-
-.ink-grid {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: var(--space-1);
-  padding: 10px 0;
-  border-block: 1px solid color-mix(in srgb, var(--page-ink) 15%, transparent);
-  justify-items: center;
-  align-items: center;
-}
-
-.ink-slot {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 100%;
-  max-width: 64px;
-  aspect-ratio: 64 / 70;
-}
-
-/* Everything in a slot shares one cell, so the stamp's face can sit right over its ink. */
-.ink-slot > * {
-  grid-area: 1 / 1;
-}
-
-/* The stamp's rubber face, inked, just before and as it strikes: the same drawing as the ink it
-   leaves, darker and solid (not multiplied), with its own small shadow. It lifts away after. */
-.ink-head {
-  z-index: 2;
-  mix-blend-mode: normal;
-  filter: brightness(0.62) saturate(1.3) drop-shadow(0 3px 4px rgb(0 0 0 / 0.3));
-  pointer-events: none;
-}
-
-/* A drawn rubber-stamp impression (ink.ts), turned to its own angle. Multiply lays the ink into
-   the paper's grain under it instead of on top of it. The image has room around the stamp for
-   stray specks, so it's drawn a little larger than the slot. */
-.ink-stamp {
-  position: relative;
-  z-index: 1;
-  display: block;
-  width: 128%;
-  aspect-ratio: 1;
-  margin: -14%;
-  mix-blend-mode: multiply;
-  transform: rotate(var(--rot));
-}
-
-.ink-image {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-
-.ink-empty {
-  display: grid;
-  place-items: center;
-  width: 72%;
-  aspect-ratio: 1;
-  border-radius: 50%;
-  /* Printed on the page like a target, waiting for its stamp. */
-  border: 1px solid color-mix(in srgb, var(--page-ink) 40%, transparent);
-  outline: 1px solid color-mix(in srgb, var(--page-ink) 18%, transparent);
-  outline-offset: -5px;
-  color: color-mix(in srgb, var(--page-ink) 62%, transparent);
-  font-family: var(--font-stamp);
-  font-size: 0.875rem;
-  font-weight: 500;
-}
-
-/* The last slot is the reward: a heavier ring, so the goal reads at a glance. */
-.ink-slot:last-child .ink-empty {
-  border: 2px solid color-mix(in srgb, var(--page-ink) 70%, transparent);
-  color: var(--page-ink);
-  font-size: 0.8125rem;
-}
-
-/* The visit that just landed: a "New" tag under it (or "Sample" on the landing page). No ring:
-   the stamp keeps its own shape and ink. */
-.ink-slot.is-newest::after {
-  content: attr(data-tag);
-  position: absolute;
-  z-index: 2;
-  bottom: -4px;
-  left: 50%;
-  padding: 1px 6px;
-  border-radius: 8px;
-  background: var(--page-ink);
-  color: var(--page-paper);
-  font-size: 0.5625rem;
-  font-weight: 700;
-  transform: translateX(-50%);
-}
-
-.passport-foot {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: var(--space-3);
-}
-
-.passport-foot p {
-  display: grid;
-}
-
-.passport-foot .is-end {
-  justify-items: end;
-  text-align: right;
-}
-
-.passport-reward {
-  font-family: var(--font-display);
-  font-size: 1.1875rem;
-  line-height: 1.15;
+  line-height: 1.25;
   text-wrap: balance;
 }
 
-.passport-togo {
+.card-count {
+  flex: none;
+  font-size: var(--step-0);
   font-variant-numeric: tabular-nums;
-  font-family: var(--font-stamp);
-  font-size: 1.1875rem;
-  font-weight: 600;
-  line-height: 1.15;
 }
 
-/* ---------- Your cards: the wallet ---------- */
-
-.wallet {
-  position: relative;
-  /* Trim at the bottom edge, so cards dropping away disappear behind it, while outlines and
-     shadows can still spill over the top and sides. */
-  clip-path: inset(-24px -100vw 0 -100vw);
-  transition: height 600ms var(--spring-smooth);
+.card-number {
+  font-family: var(--font-display);
+  font-size: 1.625rem;
+  font-weight: 800;
 }
 
-/* Every card is a full page, stacked absolutely; layout() slides them with transforms. */
-.wallet-card {
+.card-full {
   position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  transform-origin: 50% 0;
-  --delay: 0ms;
-  --ease: var(--spring-smooth);
-  box-shadow: 0 -4px 14px rgb(0 0 0 / 0.38);
-  transition:
-    transform 600ms var(--ease) var(--delay),
-    scale var(--press-out) var(--ease-out),
-    opacity 320ms var(--ease-out) calc(var(--delay) + 60ms),
-    outline-color 300ms ease;
-  outline: 2px solid transparent;
-  outline-offset: 2px;
+  top: -15px;
+  right: 16px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--ready);
+  color: var(--on-ready);
+  font-size: var(--step-0);
+  font-weight: 700;
+  transform: rotate(3deg);
 }
 
-.wallet:not(.is-ready),
-.wallet:not(.is-ready) .wallet-card {
-  transition: none;
+.card-full[hidden] {
+  display: none;
 }
 
-/* The opened card lifts on a spring with a whisper of overshoot, like a pass out of Wallet. */
-.wallet-card.is-open {
-  --ease: var(--spring-lift);
+/* ---------- Stamps ---------- */
+
+.slots {
+  display: grid;
+  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+  gap: var(--space-3) var(--space-2);
 }
 
-.wallet-card.is-away {
-  opacity: 0;
-  visibility: hidden;
+.slot {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+}
+
+.slot-label {
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* An empty place is a hole pressed into the paper. */
+.spot {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  max-width: 58px;
+  aspect-ratio: 1;
+  border: max(1.3px, 0.09em) solid var(--rim);
+  border-radius: 50%;
+  box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.16);
+}
+
+.spot.is-stamped {
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.punch {
+  display: block;
+  width: 96%;
+  overflow: visible;
+  filter: drop-shadow(0 1.5px 0 rgb(0 0 0 / 0.22));
+  transform: rotate(var(--tilt));
+}
+
+.spot.is-reward {
+  border-color: var(--reward-ink);
+  color: var(--reward-ink);
+  box-shadow: none;
+}
+
+.spot.is-reward.is-ready {
+  background: var(--ready);
+  border-color: var(--ready);
+  color: var(--on-ready);
+}
+
+.reward-mark {
+  width: 54%;
+}
+
+/* ---------- The hole punch (card.ts stampIn, PunchMotion.swift in the app) ---------- */
+
+.punch-tool {
+  position: absolute;
+  left: calc(50% - 17px);
+  bottom: 28px;
+  z-index: 3;
+  width: 34px;
+  height: 96px;
+  background:
+    radial-gradient(circle 5px at 17px 80px, var(--accent-lip) 96%, transparent) no-repeat,
+    linear-gradient(var(--accent-fill), var(--accent-fill)) 7px 0 / 20px 68px no-repeat;
+  transform-origin: 50% 100%;
+  filter: drop-shadow(0 3px 0 rgb(0 0 0 / 0.25));
   pointer-events: none;
-  transition:
-    transform 600ms var(--ease) var(--delay),
-    opacity 260ms var(--ease-out) var(--delay),
-    visibility 0s linear calc(var(--delay) + 600ms);
 }
 
-/* Cards being dealt in on arrival. */
-.wallet.is-dealing .wallet-card {
-  opacity: 0;
+.punch-tool::before {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  z-index: -1;
+  height: 32px;
+  border: 3px solid var(--accent-lip);
+  border-radius: 10px;
+  background: var(--label);
 }
 
-/* A card gives under your finger the moment it lands, before it opens. */
-.wallet-card:has(.wallet-hit:active) {
-  scale: 0.975;
-  transition-duration: 600ms, var(--press-in), 320ms, 300ms;
+.burst {
+  position: absolute;
+  top: 42%;
+  left: 50%;
+  z-index: 4;
+  pointer-events: none;
 }
 
-/* Swiping between open cards: the finger (then a JS spring) drives the transform directly. */
-.wallet-card.is-swiping {
-  transition: opacity 260ms var(--ease-out), outline-color 300ms ease, visibility 0s linear 260ms;
+.bit {
+  position: absolute;
+  width: 8px;
+  height: 13px;
+  border-radius: 3px;
 }
 
-/* The next card, alongside the one you're swiping. */
-.wallet-card.is-away.is-peeking {
-  opacity: 1;
-  visibility: visible;
+.bit.is-round {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
 }
 
-.wallet-card:not(.is-away) {
-  opacity: 1;
-  visibility: visible;
+/* ---------- Posters: the swipeable cards ---------- */
+
+.posters {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: min(84%, 21rem);
+  gap: var(--space-3);
+  margin: var(--space-5) calc(-1 * var(--gutter)) 0;
+  padding: 0 var(--gutter) var(--space-4);
+  list-style: none;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-padding-inline: var(--gutter);
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
 }
 
-.wallet-toolbar {
+.posters > li {
+  scroll-snap-align: start;
+}
+
+.posters > li:only-child {
+  grid-column: 1;
+  width: calc(100vw - 2 * var(--gutter));
+  max-width: calc(var(--measure) - 2 * var(--gutter));
+}
+
+.poster-link {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-card);
+  background: none;
+  color: inherit;
+  text-align: left;
+  text-decoration: none;
+  transition: transform var(--press);
+}
+
+.poster-link:active {
+  transform: scale(var(--press-scale));
+  transition-duration: var(--press-in);
+}
+
+.card.is-poster {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.is-poster .card-top {
+  flex: 1;
+  min-height: 236px;
+}
+
+.is-poster .card-panel {
+  gap: var(--space-3);
+}
+
+.spot-row {
+  display: flex;
+  gap: 5px;
+}
+
+.spot-row .spot {
+  max-width: 31px;
+}
+
+/* ---------- Bars: a card in one line ---------- */
+
+.card-bars {
+  display: grid;
+  gap: var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+
+.card-bar-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.card-bar {
+  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
-}
-
-/* Only takes room when All cards or Edit order shows (never for a single card). */
-.wallet-toolbar:has(> :not([hidden])) {
-  min-height: 44px;
-  margin-bottom: var(--space-2);
-}
-
-.wallet-edit {
-  margin-left: auto;
-  min-height: 44px;
-  padding: 0 var(--space-1);
-  border: 0;
-  background: none;
-  color: var(--accent);
-  font-size: var(--step-0);
-  font-weight: 600;
-  transition: opacity var(--press);
-}
-
-.wallet-edit:active,
-.wallet-back:active {
-  opacity: 0.6;
-}
-
-.wallet-edit[hidden] {
-  display: none;
-}
-
-.wallet-back {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 44px;
-  padding: 0 var(--space-1);
-  border: 0;
-  background: none;
-  color: var(--accent);
-  font-size: var(--step-0);
-  font-weight: 600;
-  transition: opacity var(--press);
-}
-
-/* Chevron stroke matches the semibold label beside it. */
-.wallet-back::before {
-  content: '';
-  width: 8px;
-  height: 8px;
-  border: solid currentColor;
-  border-width: 0 0 2px 2px;
-  transform: rotate(45deg);
-}
-
-.wallet-back[hidden] {
-  display: none;
-}
-
-/* An invisible button over each card in the list or the pile. */
-.wallet-hit {
-  position: absolute;
-  inset: 0;
-  z-index: 3;
-  border: 0;
-  border-radius: inherit;
-  background: transparent;
-  cursor: pointer;
-}
-
-.wallet-hit:focus-visible {
-  outline-offset: -3px;
-}
-
-.wallet-hit:active {
-  background: rgb(0 0 0 / 0.04);
-}
-
-.stack-hint:empty {
-  display: none;
-}
-
-.stack-hint {
-  min-height: 1lh;
-  margin-top: var(--space-3);
-  text-align: center;
-  color: var(--muted);
-  font-size: var(--step--1);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .wallet,
-  .wallet-card {
-    transition: none;
-  }
-}
-
-/* Above Your cards. Two classes, so the general .rewards spacing (screens.css) doesn't win. */
-.rewards.list-rewards {
-  display: grid;
   gap: var(--space-3);
-  margin-top: var(--space-5);
+  min-height: 80px;
+  padding: var(--space-3) 18px;
+  border-radius: 16px;
+  background: var(--solid);
+  color: var(--on-solid);
+  text-decoration: none;
+  box-shadow: inset 0 1.5px 0 rgb(255 255 255 / 0.4), inset 0 -1.5px 0 rgb(0 0 0 / 0.14), var(--shadow-card);
+  transition: transform var(--press);
 }
 
-.list-rewards[hidden] {
-  display: none;
+.card-bar:active {
+  transform: scale(var(--press-scale));
+  transition-duration: var(--press-in);
 }
 
-/* ---------- Loading: the page's shape, breathing, before the real card arrives ---------- */
-
-.passport.is-skeleton {
-  --page-paper: color-mix(in srgb, var(--text) 8%, var(--paper));
-  --page-ink: var(--muted);
-  margin-top: var(--space-5);
-  background-image: none;
-  box-shadow: none;
-  animation: breathe 1.4s ease-in-out infinite alternate;
+.card-bar-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
 }
 
-@keyframes breathe {
-  to { opacity: 0.55; }
+.card-bar-name {
+  font-family: var(--m-font);
+  font-size: 1.25rem;
+  font-weight: 800;
+  line-height: 1.15;
 }
 
+.card-bar-status {
+  font-size: var(--step-0);
+  line-height: 1.3;
+}
 
-/* ---------- Reward ticket ---------- */
+.card-bar-count {
+  flex: none;
+  font-family: var(--font-display);
+  font-size: 2.25rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.card-bar-count span {
+  font-size: 1.125rem;
+}
+
+.move {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: var(--shadow-raised);
+}
+
+.move::before {
+  content: '';
+  width: 9px;
+  height: 9px;
+  border: solid currentColor;
+  border-width: 2.5px 0 0 2.5px;
+  transform: translateY(2px) rotate(45deg);
+}
+
+.move.is-down::before {
+  transform: translateY(-2px) rotate(-135deg);
+}
+
+.move:disabled {
+  opacity: 0.35;
+}
+
+/* ---------- Reward ticket: teal, because it's earned ---------- */
 
 .ticket {
   --notch: 10px;
   display: flex;
-  align-items: stretch;
-  min-height: 72px;
-  background: var(--page-paper, var(--card-paper));
-  color: var(--page-ink, var(--card-ink));
-  border-radius: 12px;
-  transition: scale var(--press);
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-4) calc(var(--notch) + var(--space-3));
+  border-radius: var(--radius-card);
+  background: var(--ok-wash);
+  color: var(--ok);
   -webkit-mask:
     radial-gradient(circle var(--notch) at 0 50%, #0000 98%, #000) 0 0 / 51% 100% no-repeat,
     radial-gradient(circle var(--notch) at 100% 50%, #0000 98%, #000) 100% 0 / 51% 100% no-repeat;
@@ -482,478 +472,55 @@ a.wallet-back {
     radial-gradient(circle var(--notch) at 100% 50%, #0000 98%, #000) 100% 0 / 51% 100% no-repeat;
 }
 
+.ticket-icon {
+  flex: none;
+}
+
 .ticket-main {
-  flex: 1;
-  display: grid;
-  align-content: center;
-  gap: 2px;
-  padding: var(--space-3) var(--space-3) var(--space-3) calc(var(--notch) + var(--space-4));
+  flex: 1 1 8rem;
+  min-width: 0;
 }
 
 .ticket-reward {
   font-family: var(--font-display);
-  font-size: 1.25rem;
-  line-height: 1.15;
-  text-wrap: balance;
+  font-size: 1.1875rem;
+  font-weight: 800;
+  line-height: 1.2;
 }
 
 .ticket-meta {
-  font-size: 0.75rem;
-  opacity: 0.75;
-}
-
-.ticket-use {
-  flex: none;
-  min-width: 104px;
-  padding: 0 calc(var(--notch) + var(--space-3)) 0 var(--space-4);
-  border: 0;
-  border-left: 1.5px dashed color-mix(in srgb, currentColor 45%, transparent);
-  background: none;
-  color: inherit;
   font-size: var(--step-0);
-  font-weight: 600;
 }
 
-.ticket-use:active {
-  background: color-mix(in srgb, currentColor 8%, transparent);
-}
-
-/* The ticket's notch mask would cut an outside ring off, so it sits inside the stub. */
-.ticket-use:focus-visible {
-  outline-color: currentColor;
-  outline-offset: -6px;
-}
-
-/* ---------- Card details (under an opened card, and on the card page) ---------- */
-
-.wallet-details:empty {
-  display: none;
-}
-
-.card-details {
-  display: grid;
-  margin-top: var(--space-4);
-  animation: details-in 480ms var(--ease-out) 140ms both;
-}
-
-/* Under an opened card, each section rises in on its own, 60ms apart, after the page lifts. */
-.card-details > * {
-  animation: details-in 420ms var(--ease-out) backwards;
-  animation-delay: calc(160ms + var(--n, 0) * 60ms);
-}
-
-.card-details > :nth-child(2) { --n: 1; }
-.card-details > :nth-child(3) { --n: 2; }
-.card-details > :nth-child(4) { --n: 3; }
-.card-details > :nth-child(n + 5) { --n: 4; }
-
-.other-cards-list {
-  display: grid;
-  gap: var(--space-2);
-}
-
-.other-cards-list .peek {
-  align-items: center;
-}
-
-@keyframes details-in {
-  from { opacity: 0; transform: translateY(16px); }
-}
-
-/* Progress is the first panel under a card, tinted with the place's paper. */
-.block.panel.next {
-  grid-template-columns: auto 1fr;
-  align-items: center;
-  gap: var(--space-3) var(--space-4);
-  margin-top: var(--space-4);
-  background:
-    radial-gradient(circle at 16% 40%, color-mix(in srgb, var(--page-paper) 16%, transparent), transparent 55%),
-    color-mix(in srgb, var(--page-paper) 6%, var(--surface));
-  box-shadow: var(--edge-light), 0 0 0 1px color-mix(in srgb, var(--page-paper) 20%, var(--rule)), var(--shadow-depth);
-}
-
-.next-art {
-  width: 92px;
-  aspect-ratio: 1;
-}
-
-.vessel {
-  display: block;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-}
-
-.vessel-line {
-  fill: none;
-  stroke: var(--page-paper);
-  stroke-width: 2.2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.vessel-fill {
-  fill: var(--page-paper);
-  opacity: 0.88;
-  transform: translateY(var(--level));
-}
-
-.next-text {
-  display: grid;
-  gap: 2px;
-}
-
-.next-count {
-  font-variant-numeric: tabular-nums;
-  color: var(--page-paper);
-  font-family: var(--font-stamp);
-  font-size: var(--step-1);
-  font-weight: 600;
-  letter-spacing: 0.02em;
-}
-
-.next-reward {
-  font-family: var(--font-display);
-  font-size: 1.625rem;
-  line-height: 1.05;
-  text-wrap: balance;
-}
-
-.next.is-done .next-reward {
-  color: var(--muted);
-  font-size: 1.25rem;
-}
-
-.rules-issuer {
-  color: var(--muted);
-  font-size: var(--step--1);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .card-details > * {
-    animation: none;
-  }
-}
-
-/* ---------- Depth and motion ---------- */
-
-/* Paper edge: a hairline of light along the top of every page. */
-.passport {
-  overflow: hidden;
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.5),
-    0 -6px 16px rgb(0 0 0 / 0.4),
-    0 18px 40px -18px rgb(0 0 0 / 0.6);
-}
-
-/* The page on the card screen tilts toward your finger. */
-.passport.is-tiltable {
-  transform: perspective(1100px) rotateX(var(--tx, 0deg)) rotateY(var(--ty, 0deg));
-  transition: transform 600ms var(--spring-lift);
-  touch-action: pan-y;
-}
-
-.passport.is-tiltable.is-tilting,
-.wallet-card.is-tilting {
-  transition: transform 70ms linear;
-}
-
-.wallet-card {
-  touch-action: pan-y;
-}
-
-/* Light follows your finger while you tilt. */
-.passport.is-tilting::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  border-radius: inherit;
-  background: radial-gradient(circle at var(--shine-x, 50%) var(--shine-y, 50%), rgb(255 255 255 / 0.32), transparent 55%);
-  mix-blend-mode: soft-light;
-  pointer-events: none;
-}
-
-/* One sweep of light as a page lifts open. */
-.sheen {
-  position: absolute;
-  top: -10%;
-  bottom: -10%;
-  left: 0;
-  z-index: 2;
-  width: 45%;
-  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.55), transparent);
-  mix-blend-mode: soft-light;
-  pointer-events: none;
-}
-
-/* A soft glow in the page's own colour sits behind the card in front. */
-.has-glow,
-.wallet-wrap {
-  position: relative;
-  isolation: isolate;
-}
-
-.has-glow::before,
-.wallet-wrap[data-open]::before {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  inset: -30px -40px;
-  background: radial-gradient(60% 45% at 50% 40%, color-mix(in srgb, var(--page-paper) 26%, transparent), transparent 72%);
-  filter: blur(8px);
-  pointer-events: none;
-  animation: glow-in 640ms var(--ease-out) 110ms both;
-}
-
-@keyframes glow-in {
-  from { opacity: 0; }
-}
-
-/* Sections ease up as they scroll into view. */
-.reveal {
-  opacity: 0;
-  transform: translateY(18px);
-  transition: opacity 600ms var(--ease-out), transform 600ms var(--ease-out);
-}
-
-.reveal.is-revealed {
-  opacity: 1;
-  transform: none;
-}
-
-/* The page's entrance (enterPage in motion.ts): the headline leads and comes into focus, the
-   rest follow a beat behind with less travel; decorations only fade. */
-[data-enter] {
-  animation: enter-support 480ms var(--ease-out) var(--enter-delay, 0ms) both;
-}
-
-[data-enter='lead'] {
-  animation-name: enter-lead;
-  animation-duration: 560ms;
-}
-
-[data-enter='card'] {
-  animation-name: enter-card;
-  animation-duration: 640ms;
-  animation-timing-function: var(--spring-smooth);
-}
-
-[data-enter='fade'] {
-  animation-name: enter-fade;
-  animation-duration: 400ms;
-}
-
-@keyframes enter-lead {
-  from { opacity: 0; transform: translateY(14px); filter: blur(6px); }
-}
-
-@keyframes enter-support {
-  from { opacity: 0; transform: translateY(8px); }
-}
-
-@keyframes enter-card {
-  from { opacity: 0; transform: translateY(22px) scale(0.98); }
-}
-
-@keyframes enter-fade {
-  from { opacity: 0; }
-}
-
-/* Reduce Motion: everything fades in together, nothing travels. */
-@media (prefers-reduced-motion: reduce) {
-  [data-enter] {
-    animation: enter-fade 200ms ease both;
-  }
-}
-
-/* ---------- Reordering ---------- */
-
-/* Long-press shouldn't select text or pop iOS's callout menu. */
-.wallet-card {
-  -webkit-user-select: none;
-  user-select: none;
-  -webkit-touch-callout: none;
-}
-
-/* The lifted card: raised, flat, following the finger with no lag. */
-.wallet-card.is-lifted {
-  transition: none;
-  outline-color: var(--accent);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.5),
-    0 28px 50px -14px rgb(0 0 0 / 0.75),
-    0 0 0 1px rgb(0 0 0 / 0.08);
-}
-
-/* The others slide aside quickly to make room. */
-.wallet.is-reordering .wallet-card:not(.is-lifted) {
-  transition: transform 280ms var(--ease-out);
-}
-
-/* Edit order: up and down buttons where the visit count sits. */
-.reorder-controls {
-  position: absolute;
-  top: 12px;
-  right: 12px;
-  z-index: 4;
-  display: none;
-  gap: var(--space-2);
-}
-
-.wallet.is-editing .reorder-controls {
-  display: flex;
-}
-
-.wallet.is-editing .passport-count {
-  visibility: hidden;
-}
-
-.reorder-button {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  border: 0;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--page-ink) 10%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--page-ink) 28%, transparent);
-  color: var(--page-ink);
-}
-
-.reorder-button::before {
-  content: '';
-  width: 9px;
-  height: 9px;
-  border: solid currentColor;
-  border-width: 2px 0 0 2px;
-  transform: translateY(2px) rotate(45deg);
-}
-
-/* 40px to see, 44px to hit: the 8px gap keeps the two hit areas apart. */
-.reorder-button::after {
-  content: '';
-  position: absolute;
-  inset: -2px;
-}
-
-.reorder-button.is-down::before {
-  transform: translateY(-2px) rotate(-135deg);
-}
-
-.reorder-button:disabled {
-  opacity: 0.3;
-}
-
-.reorder-button:not(:disabled):active {
-  background: color-mix(in srgb, var(--page-ink) 18%, transparent);
-}
-
-
-/* ---------- Stamp landing and the card-full moment (passport.ts) ---------- */
-
-.passport-num {
-  display: inline-block;
-  overflow: hidden;
-}
-
-.passport-tick {
-  display: inline-block;
-}
-
-/* The stamp's shadow on the page, gathering as it comes down. */
-.ink-shadow {
-  position: absolute;
-  inset: 12% 8%;
-  border-radius: 50%;
-  background: radial-gradient(closest-side, rgb(0 0 0 / 0.5), transparent);
-  filter: blur(4px);
-  pointer-events: none;
-}
-
-.ink-burst {
-  position: absolute;
-  z-index: 3;
-  pointer-events: none;
-}
-
-.ink-fleck {
-  position: absolute;
-  width: var(--size, 8px);
-  height: var(--size, 8px);
-  margin: calc(var(--size, 8px) / -2);
-  border-radius: 50% 40% 55% 45%;
-  background: var(--ink);
-}
-
-/* ---------- Hover (mouse and trackpad only) ---------- */
-
-@media (hover: hover) and (pointer: fine) {
-  .wallet-edit:hover,
-  .wallet-back:hover {
-    text-decoration: underline;
-    text-underline-offset: 3px;
-  }
-
-  .wallet-hit:hover {
-    background: color-mix(in srgb, var(--page-ink) 4%, transparent);
-  }
-
-  .ticket-use:hover {
-    background: color-mix(in srgb, currentColor 6%, transparent);
-  }
-
-  .reorder-button:not(:disabled):hover {
-    background: color-mix(in srgb, var(--page-ink) 16%, transparent);
-  }
-
-  .peek:hover {
-    filter: brightness(1.04);
-  }
+.ticket .button {
+  flex: none;
+  width: auto;
 }
 
 /* ---------- The stamp stage (stamp-stage.ts) ---------- */
 
-/* While the stamp is presented, everything on the page but the card steps back; the card rises
-   above a dimmed cover lit in the place's colour. When it settles, the page comes back in. */
-.page.is-presenting > :not(.wallet-stack) {
+/* While the stamp is presented, everything on the page but the card steps back. When the card
+   settles, the page comes back in. */
+.page.is-presenting > :not(.card-stage) {
   opacity: 0;
   transform: translateY(14px);
   pointer-events: none;
 }
 
-.page.is-presenting .wallet-stack {
+.page.is-presenting .card-stage {
   position: relative;
   z-index: 60;
 }
 
-.page.is-presenting .wallet-back,
-.page.is-presenting .stack-hint {
-  opacity: 0;
-}
-
-.page.is-revealing > :not(.wallet-stack) {
+.page.is-revealing > :not(.card-stage) {
   transition: opacity 420ms var(--ease-out), transform 420ms var(--ease-out);
-}
-
-.page.is-revealing > .topbar { transition-delay: 0ms; }
-.page.is-revealing > .hero { transition-delay: 60ms; }
-.page.is-revealing > :nth-child(n + 4) { transition-delay: 140ms; }
-
-.page.is-revealing .wallet-back {
-  transition: opacity 300ms var(--ease-out) 120ms;
 }
 
 .stamp-stage {
   position: fixed;
   inset: 0;
   z-index: 50;
-  background:
-    radial-gradient(70% 45% at 50% 42%, color-mix(in srgb, var(--page-paper) 26%, transparent), transparent 70%),
-    color-mix(in srgb, var(--paper) 94%, transparent);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
+  background: radial-gradient(80% 50% at 50% 42%, color-mix(in srgb, var(--solid) 45%, var(--paper)), var(--paper) 78%);
   pointer-events: none;
 }
 
@@ -971,18 +538,20 @@ a.wallet-back {
 }
 
 .stage-count {
-  color: var(--text);
-  font-family: var(--font-stamp);
+  font-family: var(--font-display);
   font-size: clamp(2rem, 10vw, 2.75rem);
-  font-weight: 600;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
-  font-variant-numeric: tabular-nums;
+  font-weight: 800;
   line-height: 1;
 }
 
 .stage-note {
   color: var(--muted);
-  font-family: var(--font-display);
-  font-size: var(--step-2);
+  font-size: var(--step-1);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .poster-link:hover,
+  .card-bar:hover {
+    transform: translateY(-2px);
+  }
 }

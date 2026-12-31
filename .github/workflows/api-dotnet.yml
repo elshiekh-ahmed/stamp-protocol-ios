@@ -3,6 +3,7 @@ name: API (.NET)
 # The ASP.NET NFC/Wallet api (services/api-dotnet), tested against PostgreSQL 17 with the shared migrations in
 # services/api/db/migrations, plus the Node tests for the release tools in apps/ios/Tools.
 # The Node API has its own gate (api.yml). Pushes to main run this too, then deploy-backend.yml can ship it.
+# After merge, post-merge.yml also calls it with the merged commit, so a failure can revert the merge.
 # services/verifier is listed so a verifier change also gets a dev image, which prod deploys later promote.
 on:
   push:
@@ -24,12 +25,22 @@ on:
       - .dockerignore
       - .github/workflows/api-dotnet.yml
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        type: string
+        default: ""
+      report:
+        description: Upload a result for the post-merge verdict
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: api-dotnet-${{ github.ref }}
+  # Post-merge calls get their own group, so they never cancel (or get cancelled by) the push run that deploys.
+  group: api-dotnet-${{ inputs.report && github.run_id || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -64,15 +75,53 @@ jobs:
       DOTNET_NOLOGO: 1
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
       - uses: actions/setup-dotnet@v4
+        id: setup
         with:
           global-json-file: services/api-dotnet/global.json
+      - uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('services/api-dotnet/**/*.csproj', 'services/api-dotnet/Directory.Build.props', 'services/api-dotnet/global.json') }}
+          restore-keys: nuget-${{ runner.os }}-
       - run: sudo apt-get install -y --no-install-recommends fonts-dejavu-core tzdata-legacy
-      - run: dotnet build -warnaserror
+        id: packages
+      - run: dotnet restore
+        id: restore
+      - run: dotnet build --no-restore -warnaserror
+        id: build
       - run: dotnet test --no-build
+        id: tests
+      # A failing build or `dotnet test` is a real failure (post-merge rolls back); a failed install or
+      # restore (network) is a setup error (notifies only).
+      - name: Report the result
+        if: always() && inputs.report
+        env:
+          SETUP: ${{ steps.setup.outcome == 'success' && steps.packages.outcome == 'success' && steps.restore.outcome == 'success' }}
+          BUILD: ${{ steps.build.outcome }}
+          OUTCOME: ${{ steps.tests.outcome }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/results"
+          node -e '
+            const { SETUP: setup, BUILD: b, OUTCOME: o } = process.env;
+            const broken = [];
+            if (setup === "true" && b === "failure") broken.push({ test: "services/api-dotnet: dotnet build", message: "see the API (.NET) job log" });
+            if (setup === "true" && o === "failure") broken.push({ test: "services/api-dotnet: dotnet test", message: "see the API (.NET) job log" });
+            const status = broken.length ? "failed" : o === "success" ? "passed" : "error";
+            console.log(JSON.stringify({ suite: "dotnet-tests", status, broken, flaky: [], infra: [], missing: [] }));
+          ' > "$RUNNER_TEMP/results/dotnet-tests.json"
+      - uses: actions/upload-artifact@v4
+        if: always() && inputs.report
+        with:
+          name: results-dotnet
+          path: ${{ runner.temp }}/results/dotnet-tests.json
 
   tools:
     name: Release tools
+    # Pull requests, pushes and manual runs only; post-merge validation runs just the api tests.
+    if: ${{ !inputs.report }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

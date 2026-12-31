@@ -69,7 +69,7 @@ reported but never reverted.
 
 | Workflow | Runs on changes to | Checks |
 | --- | --- | --- |
-| [`ios.yml`](.github/workflows/ios.yml) | `apps/ios/**`, `.github/scripts/**` | Every UI test is in a shard; Xcode project matches `project.yml`; build and unit tests; in parallel, a build and the UI smoke tests ([`smoke.txt`](apps/ios/JOEYYUITests/smoke.txt)) |
+| [`ios.yml`](.github/workflows/ios.yml) | `apps/ios/**`, `.github/scripts/**` | One macOS job: every UI test is in a shard; Xcode project matches `project.yml`; one build (with Xcode's compilation cache) for the unit tests and the UI smoke tests ([`smoke.txt`](apps/ios/JOEYYUITests/smoke.txt)); the prod app build check |
 | [`web.yml`](.github/workflows/web.yml) | `apps/web/**` | Type-check, demo and production builds |
 | [`api.yml`](.github/workflows/api.yml) | `services/api/**` | Type-check, migrations on an empty Postgres, tests |
 | [`api-dotnet.yml`](.github/workflows/api-dotnet.yml) | `services/api-dotnet/**`, the shared migrations, `apps/ios/Tools/**` | .NET build and tests on Postgres 17, and the Node tests for the release tools. Not yet part of post-merge validation, so it never reverts a merge |

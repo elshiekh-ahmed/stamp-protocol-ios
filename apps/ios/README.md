@@ -529,7 +529,7 @@ GitHub Actions runs these in two stages (see [Continuous integration](../../READ
 
 | When | What runs |
 | --- | --- |
-| Pull requests that change `apps/ios/` (`.github/workflows/ios.yml`, about 8 minutes) | Shard coverage check, the check that `JOEYY.xcodeproj` matches `xcodegen generate`, the build, unit tests, and in parallel the UI smoke tests in `JOEYYUITests/smoke.txt` |
+| Pull requests that change `apps/ios/` (`.github/workflows/ios.yml`, one macOS job) | Shard coverage check, the check that `JOEYY.xcodeproj` matches `xcodegen generate`, one build (Xcode's compilation cache is restored from earlier runs) shared by the unit tests and the UI smoke tests in `JOEYYUITests/smoke.txt`, then the prod app check |
 | After merge to `main` (`.github/workflows/post-merge.yml`, about 15 minutes) | Unit tests and every UI test, split across four parallel jobs by `JOEYYUITests/shards.txt`; a unit test failure reverts the merge, while a UI test that fails twice sets a failure status and opens an issue (no revert) |
 | Nightly at 09:00 UTC, on `main` | The post-merge suite (red only for real failures), then the quarantined tests as a separate report that never turns the run red; never reverts |
 

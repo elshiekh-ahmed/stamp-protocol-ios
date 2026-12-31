@@ -3,8 +3,8 @@ import { Resvg } from '@resvg/resvg-js';
 import { INKS, rotationOf, seedOf, stampLabel } from '../src/ui/stamp-style';
 
 // Wallet pass artwork, drawn as SVG and rendered to PNG. It uses the same stamp shapes,
-// angles, ink colours and fonts as the web passport page (src/ui/passport.ts), so the pass
-// in Wallet looks like the page the diner just saw.
+// angles, ink colours and fonts as the website had before v5.0, not the look
+// its cards have now.
 // services/api/src/wallet/art.ts is a copy for the real API's passes: change both together.
 
 const require = createRequire(import.meta.url);
@@ -36,7 +36,7 @@ interface StripCard {
   dates: string[];
 }
 
-/** The passport page as a 375 × 123 pt strip: dated ink stamps, then dashed empty slots. */
+/** The card as a 375 × 123 pt strip: dated ink stamps, then dashed empty slots. */
 export function strip(card: StripCard, scale: number) {
   const W = 375;
   const H = 123;
@@ -109,7 +109,7 @@ export function strip(card: StripCard, scale: number) {
   return render(svg, W * scale);
 }
 
-/** The logo slot: the restaurant's initials in a thin ring, like the passport page's header. */
+/** The logo slot: the restaurant's initials in a thin ring, as before v5.0. */
 export function monogram(initials: string, ink: string, scale: number) {
   const S = 50;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${S}" height="${S}" viewBox="0 0 ${S} ${S}">

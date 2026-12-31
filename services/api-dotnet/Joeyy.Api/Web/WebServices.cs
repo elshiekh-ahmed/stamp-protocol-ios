@@ -18,6 +18,8 @@ public sealed record WebServices
     public bool ClaimUnknownStands { get; init; }
     /// <summary>Null when Apple Wallet isn't set up: "Add to Apple Wallet" then answers with no link.</summary>
     public WebWallet? Wallet { get; init; }
+    /// <summary>Rate limits on taps and redeem windows, shared by /v1/web and /v1/customer.</summary>
+    public TapLimits TapLimits { get; init; } = new();
 
     /// <summary>
     /// Null unless WEB_ROUTES=1. Email sign-in is ported, phone codes aren't: before serving the website from here,
@@ -42,7 +44,7 @@ public sealed record WebServices
     public static async Task AssertReady(NpgsqlDataSource pool, bool appleSignIn = false)
     {
         await using var db = await pool.OpenConnectionAsync();
-        string[] needed = appleSignIn ? ["0007_web", "0008_web_wallet", "0009_web_provider_sign_in"] : ["0007_web", "0008_web_wallet"];
+        string[] needed = ["0007_web", "0008_web_wallet", "0013_owner_setup", .. appleSignIn ? new[] { "0009_web_provider_sign_in" } : []];
         foreach (var version in needed)
         {
             if (!await db.QueryFirst("SELECT 1 FROM schema_migrations WHERE version = $1", _ => true, version))

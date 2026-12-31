@@ -596,6 +596,26 @@ public sealed class NativeApiTests(NativeFixture f) : IClassFixture<NativeFixtur
     }
 
     [Fact]
+    public async Task TapsAndRedemptionsAreLimitedPerCustomer()
+    {
+        await using var limited = await TestApp.Start(f.Db.Pool, f.Services with { TapLimit = 2 });
+        var uid = await f.NewTag();
+        var token = (await limited.Post("/api/v1/accounts", null, new { username = "tap-limit-a", password = NativeFixture.Password })).Json.GetProperty("token").GetString()!;
+        var verified = f.Verified;
+        Assert.Equal(200, (await limited.Post("/api/v1/taps", token, new { url = NativeFixture.Tap(1, uid).Url, requestId = Guid.NewGuid() })).Code);
+        Assert.Equal(200, (await limited.Post("/api/v1/taps", token, new { url = NativeFixture.Tap(2, uid).Url, requestId = Guid.NewGuid() })).Code);
+        var blocked = await limited.Post("/api/v1/redemptions", token, new { url = NativeFixture.Tap(3, uid).Url, requestId = Guid.NewGuid(), cardId = Guid.NewGuid() });
+        Assert.Equal(429, blocked.Code);
+        JsonAssert.Equal(new { error = "Too many requests. Try again later." }, blocked.Json);
+        Assert.Equal(429, (await limited.Post("/api/v1/taps", token, new { url = NativeFixture.Tap(3, uid).Url, requestId = Guid.NewGuid() })).Code);
+        // Refused before the verifier is called.
+        Assert.Equal(verified + 2, f.Verified);
+
+        var other = (await limited.Post("/api/v1/accounts", null, new { username = "tap-limit-b", password = NativeFixture.Password })).Json.GetProperty("token").GetString()!;
+        Assert.Equal(200, (await limited.Post("/api/v1/taps", other, new { url = NativeFixture.Tap(4, uid).Url, requestId = Guid.NewGuid() })).Code);
+    }
+
+    [Fact]
     public async Task WorkerCatchesTransientFailuresRetriesDirtyPublicationsAndStopsCleanly()
     {
         var uid = await f.NewTag();
