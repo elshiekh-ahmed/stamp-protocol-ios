@@ -1,4 +1,4 @@
-import { buildApp } from "./app.ts";
+import { buildApp, trustProxyFromEnv } from "./app.ts";
 import { authFromEnv } from "./auth.ts";
 import { createPool } from "./db.ts";
 import { imageCleanupFromEnv, scheduleImageCleanup } from "./imageCleanup.ts";
@@ -19,15 +19,14 @@ const auth = await authFromEnv();
 const tags = tagsFromEnv();
 const walletConfig = walletFromEnv();
 const wallet = walletConfig ? new WebWallet(pool, walletConfig) : undefined;
-const trustProxy = process.env.TRUST_PROXY;
+const trustProxy = trustProxyFromEnv(process.env.TRUST_PROXY);
 if (nativeConfig) await assertNativeReady(pool);
 const native = nativeConfig ? createNativeServices(pool, nativeConfig) : undefined;
 const app = buildApp({
     pool,
     auth: auth.signer.config,
     signIn: auth.signIn,
-    // "true" trusts every proxy; otherwise a comma-separated list of proxy addresses or CIDRs.
-    trustProxy: !trustProxy || trustProxy === "false" ? false : trustProxy === "true" ? true : trustProxy,
+    trustProxy,
     images,
     tags,
     // The website's origins, comma-separated (for example https://joeyy.app). Unset: no CORS.

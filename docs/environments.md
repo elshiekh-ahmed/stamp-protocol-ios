@@ -85,7 +85,9 @@ from the `verified` tag (and after the `testflight-prod` environment's approval,
 1. **Merge to `main`.** The tests run. If they pass, dev updates itself ("Deploy backend", dev job).
 2. **Try it in dev** with the JOEYY Dev app.
 3. **Database changes first.** If the release has a new migration: Actions → **Migrate database** → `dev`, check dev,
-   then run it again with `prod` (a reviewer approves).
+   then run it again with `prod` (a reviewer approves). Once the repository variables `DEPLOY_MIGRATE` and
+   `PROD_DEPLOY_MIGRATE` are `apply`, the deploys do this themselves, just before the new version goes live
+   (`infra/README.md` → "Migrations during deploys").
 4. **Release.** Tag the verified commit, for example `git tag v1.2.3 verified && git push origin v1.2.3`. The prod
    deploy waits for a reviewer's approval, then puts the same version live and checks that prod is really in
    production mode (no prototype, no factory chip keys).
@@ -102,7 +104,8 @@ Done in the code:
 - Approved prod deploys and migrations in GitHub Actions.
 - The JOEYY and JOEYY Dev apps from one Xcode project. The prod app is built without any demo tools, and a CI
   job checks that.
-- The backend counts rate limits per phone, not per Azure proxy (`TRUST_PROXY`).
+- The backend counts rate limits per phone, not per Azure proxy (`TRUST_PROXY`), and limits taps and redemptions
+  per diner (30 a minute) as well as per address.
 
 Needs other people, in this order:
 

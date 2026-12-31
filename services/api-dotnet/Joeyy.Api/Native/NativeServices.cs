@@ -17,6 +17,11 @@ public sealed record NativeServices
     public int RequestLimit { get; init; } = 120;
     /// <summary>Sign-in and session starts per client IP per 15 minutes.</summary>
     public int LoginLimit { get; init; } = 10;
+    /// <summary>
+    /// Taps and redemptions per customer per minute. Each one calls the verifier and writes in a transaction; a person
+    /// at a counter never needs more. Per customer, not per address, so a busy café's shared Wi-Fi doesn't hit it.
+    /// </summary>
+    public int TapLimit { get; init; } = 30;
 
     public static NativeServices Create(NpgsqlDataSource pool, NativeConfig config, HttpClient verifierHttp, ApplePush push)
     {

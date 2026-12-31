@@ -34,6 +34,8 @@ public sealed record WebTapResult(string Outcome)
     /// <summary>On a replay: this browser's own stamp, from the same link.</summary>
     public bool? AlreadyStamped { get; init; }
     public bool? StartedNewCard { get; init; }
+    /// <summary>On tagNotActive: the stand is fine, but the owner paused their card.</summary>
+    public bool? Paused { get; init; }
     public WebReward? Reward { get; init; }
     public WebRedemption? Redemption { get; init; }
     public string? NextStampAt { get; init; }

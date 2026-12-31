@@ -5,7 +5,7 @@ import { after, before, describe, test } from "node:test";
 import { decodeJwt } from "jose";
 import { TOKEN_AUDIENCES, verifyBearer } from "../src/auth.ts";
 import { verifyIdToken, googleVerifier } from "../src/identity.ts";
-import { buildApp } from "../src/app.ts";
+import { buildApp, trustProxyFromEnv } from "../src/app.ts";
 import { CODE_MAX_ATTEMPTS, CODE_SENDS_PER_HOUR, SIGN_INS_PER_IP_PER_HOUR, parseEmail, parsePhoneNumber, pruneAuthRecords } from "../src/signIn.ts";
 import { setUp, type TestContext } from "./helpers.ts";
 
@@ -501,5 +501,31 @@ describe("sign-in surface", () => {
             last = (await post("/v1/auth/refresh", { refreshToken: "x".repeat(43) }, ip)).status;
         }
         assert.equal(last, 429);
+    });
+
+    test("TRUST_PROXY=1 counts each phone behind Azure's ingress, by the address the proxy added", async () => {
+        assert.equal(trustProxyFromEnv(undefined), false);
+        assert.equal(trustProxyFromEnv("false"), false);
+        assert.equal(trustProxyFromEnv("0"), false);
+        assert.equal(trustProxyFromEnv("true"), true);
+        assert.equal(trustProxyFromEnv("10.0.0.0/8, 10.1.1.1"), "10.0.0.0/8, 10.1.1.1");
+        assert.throws(() => trustProxyFromEnv("11"), /TRUST_PROXY must be/);
+
+        const app = buildApp({ pool: ctx.pool, auth: ctx.signer.config, images: ctx.images, signIn: ctx.signInOptions, trustProxy: trustProxyFromEnv("1") });
+        await app.ready();
+        try {
+            // Every request reaches the container from the proxy; the phone's own entry is the one the proxy appended.
+            const from = (phone: string, spoofed: string) =>
+                app.inject({
+                    method: "POST", url: "/v1/auth/refresh", payload: { refreshToken: "x".repeat(43) },
+                    remoteAddress: "100.100.0.5", headers: { "x-forwarded-for": `${spoofed}, ${phone}` },
+                });
+            let last = 0;
+            for (let i = 0; i <= SIGN_INS_PER_IP_PER_HOUR; i++) last = (await from("198.51.100.1", `203.0.113.${i % 250}`)).statusCode;
+            assert.equal(last, 429, "a made-up leftmost address doesn't reset the phone's count");
+            assert.notEqual((await from("198.51.100.2", "203.0.113.1")).statusCode, 429, "another phone behind the same proxy");
+        } finally {
+            await app.close();
+        }
     });
 });

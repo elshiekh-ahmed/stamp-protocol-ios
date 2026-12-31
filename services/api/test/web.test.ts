@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
+import { buildApp } from "../src/app.ts";
 import { phoneHash } from "../src/signIn.ts";
 import { tagVerifier } from "../src/tags.ts";
 import { asPartner, Browser, businessWithStand, setUp, TEST_PEPPER, validTheme, type TestContext } from "./helpers.ts";
@@ -497,6 +499,47 @@ describe("without sign-in options", () => {
             assert.equal(response.body.code, "signInUnavailable");
         } finally {
             await bare.close();
+        }
+    });
+});
+
+describe("limits", () => {
+    /** An app on the same database with low tap limits, and a browser for it. */
+    async function limitedApp(tapLimits: { perDiner: number; perAddress: number }) {
+        const app = buildApp({ pool: ctx.pool, auth: ctx.signer.config, images: ctx.images, tags: tagVerifier("dev"), tapLimits });
+        await app.ready();
+        return { app, browser: () => new Browser({ ...ctx, app }) };
+    }
+
+    test("taps are limited per diner and, more loosely, per address", async () => {
+        const { tagUid } = await businessWithStand(ctx, "owner-limits");
+        const { app, browser } = await limitedApp({ perDiner: 2, perAddress: 4 });
+        try {
+            const diner = browser();
+            // The first tap has no session yet, so only the address counts it.
+            for (let i = 0; i < 3; i++) assert.equal((await diner.tap(tagUid, next())).body.outcome, "stamped");
+            const refused = await diner.tap(tagUid, next());
+            assert.equal(refused.status, 429);
+            assert.deepEqual(refused.body, { error: "tooManyRequests", code: "tooManyRequests", message: "Too many tries. Wait a bit and try again." });
+            assert.ok(Number(refused.headers["retry-after"]) > 0);
+            assert.equal((await diner.call("GET", "/v1/web/me/cards")).body.cards[0].card.punches, 3);
+            // A fifth from the same address is refused whoever sends it.
+            assert.equal((await browser().tap(tagUid, next())).status, 429);
+        } finally {
+            await app.close();
+        }
+    });
+
+    test("opening a redeem window counts as a diner's tap", async () => {
+        const { tagUid } = await businessWithStand(ctx, "owner-limits-redeem");
+        const { app, browser } = await limitedApp({ perDiner: 1, perAddress: 100 });
+        try {
+            const diner = browser();
+            await diner.tap(tagUid, next());
+            assert.equal((await diner.call("POST", "/v1/web/redeem-intents", { rewardId: randomUUID() })).status, 404);
+            assert.equal((await diner.call("POST", "/v1/web/redeem-intents", { rewardId: randomUUID() })).status, 429);
+        } finally {
+            await app.close();
         }
     });
 });

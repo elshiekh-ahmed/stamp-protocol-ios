@@ -14,6 +14,7 @@ function deviceID(value: string) {
 export const nativeRoutes: FastifyPluginAsync<NativeServices> = async (app, services) => {
     const { store, wallet } = services;
     const requests = new RateLimiter(120, 60_000), logins = new RateLimiter(10, 15 * 60_000);
+    const taps = new RateLimiter(services.tapLimit ?? 30, 60_000);
     app.addHook("onRequest", async (request, reply) => {
         reply.header("Cache-Control", "no-store").header("X-Content-Type-Options", "nosniff").header("Referrer-Policy", "no-referrer");
         requests.check(request.ip);
@@ -72,6 +73,7 @@ export const nativeRoutes: FastifyPluginAsync<NativeServices> = async (app, serv
     });
     app.post("/api/v1/taps", smallBody, async (request, reply) => {
         const customer = await store.authenticate(request.headers.authorization);
+        taps.check(customer.id);
         const body = objectBody(request.body);
         if (typeof body.url !== "string" || body.url.length > 4096 || typeof body.requestId !== "string") {
             throw new HttpError(400, "Scan a programmed chip and include a valid request ID.");

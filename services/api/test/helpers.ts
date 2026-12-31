@@ -113,6 +113,8 @@ export async function setUp(overrides: Partial<AppOptions> = {}): Promise<TestCo
         tags: tagVerifier("dev"),
         webOrigins: [TEST_WEB_ORIGIN],
         devRoutes: true,
+        // Every injected request comes from one address, so the production limits would trip across tests.
+        tapLimits: { perDiner: 1_000_000, perAddress: 1_000_000 },
         ...overrides,
     });
     await app.ready();
