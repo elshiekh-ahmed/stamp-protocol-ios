@@ -70,62 +70,56 @@ for `Preview states`: it should be there after `build:demo` and missing after `b
 
 ## What's on the card page
 
-The page is a **passport in a Wallet stack** (the direction picked on the design canvas, 2026-11-11):
+The site shares its look with the iPhone app: cream paper, cut-paper cards in the café's own colours, orange
+for what you press and teal for what you've earned.
 
-- A card looks the same wherever it opens (a tap, the Wallet link, Your cards): **All cards** above
-  it, the page itself (outlined with a **Just stamped** badge after a tap), its sections, then
-  **Your other cards**.
-- Each visit is its own **rubber-stamp impression** with the visit's real date (from
-  `recentVisits`), in rotating ink colours and stamp shapes. A new stamp lands with a press
-  animation (it drops, squashes and splashes ink) and a **New** tag under it. Empty slots are dashed, the last one reads "Free".
-- Under the page (`cardSections()` in `src/screens/shared.ts`): the next reward drawn as the reward
-  filling up (a cup, bowl, teapot, loaf or cone), rewards ready (tickets that print out when a card
-  fills), **Keep this card** as three tiles (Wallet, Save cards with Apple, Google or an email
-  code, and the app), "About this place" (cover art, logo badge, type of place, address, today's
-  hours, directions), visits as a row of date stamps, "How this card works" as three stamps,
-  "How JOEYY works", and the diner's other cards. New places live in the Discover tab.
-- **Your cards** (`/c`) behaves like Apple Wallet: the cards sit in an overlapping list; tap one
-  and it slides up and opens while the rest slide down and fade away, so only that card shows;
-  "All cards" (or Escape) slides the list back. An opened card shows the same sections as the
-  card page (both use `cardSections()`), then **Your other cards**. Cards deal in one after another
-  on arrival, the opened card lifts on a spring, and the rest cascade away and back. Swipe sideways
-  on an open card to go to the next one: it follows your finger, the next card slides in alongside,
-  and a flick or a pull past a third of the way switches (the first and last cards resist). Rewards ready sit above the list while no card is open. Opening a card puts it in the
-  address (`/c?open=<businessId>`), so a reload or shared link opens straight to it; after a tap
-  the address becomes the same.
-- **The app frame:** a blurred header that stays at the top, and a tab bar along the bottom
-  (Cards, Discover, Passport) on every page except the staff screen, a reward being used and a tap
-  being checked (`src/ui/tabbar.ts`). Each section under a card is its own panel with a line icon
-  in its title (`src/ui/icons.ts`), so a long page scans in blocks.
-- **Things that change over time** (`src/ui/progress.ts`), worked out from `recentVisits`,
-  punches and rewards with no extra API: milestones under a card's progress ("5th visit this
-  month", "2 stamps to go", "3 weeks in a row"), the card closest to its reward on Your cards, and
-  **Recent stamps** across places on the passport page.
+- **The card** (`src/ui/card.ts`) looks the same wherever it opens (a tap, the Wallet link, Your cards). On top
+  is the picture the café picked, one of eight (`src/ui/card-art.ts`), then how far there is to go, and a place
+  for every stamp in the café's stamp shape (`src/ui/punch.ts`) with its date. The last place is the reward.
+- **A new stamp** opens on a stage (`src/ui/stamp-stage.ts`): the page steps back, a hole punch comes down on the
+  empty place, and the camera pulls back to the whole card. A full card jumps and throws paper confetti.
+- Under the card (`cardSections()` in `src/screens/shared.ts`): rewards ready, **Keep this card** (Wallet, save
+  with Apple, Google or an email code, and the app), about this place, your visits, how this card works, and your
+  other cards.
+- **Your cards** (`/c`): the five closest to a reward as posters you swipe through, then **All cards** as colour
+  bars with a big count. **Edit order** adds up and down buttons. A card is its own page (`/c?open=<businessId>`),
+  so Back and shared links work.
+- **The header** (`header()` in `src/ui/components.ts`): Cards, Rewards and a menu; on a computer the menu's links
+  sit in the row. On a computer the card also sits beside its sections.
+- **Things that change over time** (`src/ui/progress.ts`), worked out from `recentVisits` with no
+  extra API: milestones in a card's visits panel ("5th visit this month", "3 weeks in a row"), and
+  **Recent stamps** across places on the profile page.
 - **Waiting and empty moments** (`src/ui/placeholders.ts`): card-shaped skeletons while cards load
   (only if it takes long enough to notice), and a small drawing with one action when there's
-  nothing yet. When a tap fills a card, it pulses, throws ink flecks and a ring of
-  orange runs round the page before the reward ticket prints (`celebrate()` in `src/ui/passport.ts`).
+  nothing yet.
 
 ## Pages
 
 | Path | What it is |
 | --- | --- |
-| `/` | Getting started, for someone with no cards: a Try a tap sample card, Find a place, sign in |
+| `/` | Getting started, for someone with no cards: a sample card to stamp, Find a place, sign in |
 | `/t?picc=…&cmac=…` | Where every stand tap lands. Verifies the tap and shows the result. |
 | `/c` | Your cards on this browser; `?open=<place>` opens one card, with its rewards, history and save options |
 | `/c/:businessId` | Old card links: opens that card in Your cards (`/c?open=…`) |
-| `/r/:intentId` | Using a reward: "Tap the stand" countdown, then the staff screen |
+| `/r/:intentId` | Using a reward: "Hold near the stand" countdown, then the staff screen |
 | `/w/:token` | The "Open my JOEYY card" link on a Wallet pass: signs this browser in and shows the card |
 | `/w/:token?use=reward` | "Use my reward" on a Wallet pass: signs in, then opens the redeem sheet |
 | `/signed-in?next=/c/…` | Where the backend sends the diner back after Sign in with Apple or Google: shows what came over |
+| `/rewards` | Every reward ready to use, wherever it was earned |
 | `/discover` | Every place using JOEYY, filtered by All, New to you and Your cards, with a search box (`?q=` keeps the search) that asks the backend's Places API |
-| `/me` | Profile: your name (only you see it), a stamp for every place, how you're signed in, save, sign out, delete your account |
+| `/me` | Profile: your name (only you see it), your totals and recent stamps, how you're signed in, save, sign out, delete your account |
 | `/privacy`, `/terms` | Placeholders until the real policies exist |
-| `/business` | The business site for owners: what JOEYY is, then sign in with an email code |
-| `/business/setup` | Four steps with a live card: place, reward, look, then link a stand (`?step=`) |
-| `/business/today` | Today's stamps, rewards earned and rewards used, with each tap as it lands |
+| `/business` | The front page for owners: a card to try, what it costs, how it works, fair questions |
+| `/business/make` | Pick a kind of place, get a finished card and change anything on it. No account needed yet |
+| `/business/sign-in` | An email code keeps the card. Someone who already has one goes to Today |
+| `/business/setup` | Publish, ask for a stand, link it, first stamp (`?step=stand`, `link`, `first`) |
+| `/business/today` | What to do next, the last 7 days against the 7 before, and each tap as it lands |
 | `/business/card` | Edit and republish the card, with the preview beside the form |
-| `/business/stands` | Linked stands, when each was last tapped, turn one off, link another |
+| `/business/settings` | Stands, the wait between stamps, the staff card, pausing the card, sign out |
+| `/business/staff-card` | One page to print for whoever is on shift |
+
+Price, trial, delivery and the other things the team hasn't decided are in `src/business/undecided.ts`. The demo
+and test site mark them in yellow; the prod site leaves those sentences out until the answer is filled in.
 
 The business pages load on their own, so diners never download them. They call the shared API
 (`services/api`) with an owner's bearer token; the routes are in [docs/business-api.md](docs/business-api.md).
@@ -135,7 +129,7 @@ Cloudflare Pages do this with a one-line rewrite.
 
 ## Apple Wallet passes
 
-**Add to Apple Wallet** builds a real signed pass in the passport look:
+**Add to Apple Wallet** builds a real signed pass (still in the look from before v5.0):
 - The restaurant's paper and ink colours
 - A strip of the card's stamps
 - The reward, and how many visits to go
@@ -167,15 +161,12 @@ routes: [docs/identity-and-api.md](docs/identity-and-api.md).
 
 ## Design
 
-- **Passport theme:** a navy cover (`#111522`) with each business's pages in its own light paper
-  and ink from its published `MerchantTheme`. Orange stays the JOEYY accent, as in the iOS app.
-- **Type:** Instrument Serif for headlines and page names, Oswald for stamp lettering and counts
-  (both Google Fonts, `display=swap`), and the system font for everything else.
+- **Colour:** a cream page, with no dark theme, and each business's own colour from its published
+  `MerchantTheme`; `src/ui/card-colors.ts` works out the rest of the card from it.
+- **Type:** Nunito for headings and figures, the system font for everything else.
 - **Motion** (springs in `src/ui/spring.ts`, Apple's response and damping): each page arrives as
-  one wave (headline, then the line under it, then the card), the frosted header lets the page
-  scroll under it, buttons give the moment a finger lands, sheets rise on a spring and drag down to
-  close (a flick counts, and you can catch one mid-way), a new stamp drops, hits the page and
-  rolls the counts over on impact, and a full card pulses, throws ink flecks and prints its reward
+  one wave (headline, then the line under it, then the card), buttons give the moment a finger lands, sheets rise on a spring and drag down to
+  close (a flick counts, and you can catch one mid-way), a hole punch lands each new stamp, and a full card throws confetti and prints its reward
   ticket. Reduce Motion keeps only short fades; a business can turn motion off.
 
 Standards it follows: [Apple Human Interface Guidelines](https://developer.apple.com/design/human-interface-guidelines/)
@@ -198,17 +189,16 @@ The SMS code field uses `autocomplete="one-time-code"` so iPhones offer the code
 - [ ] **Decide the tap model:** this page assumes stands with passive tags. `backend-spec.md`
       assumes a powered reader at the till. See the docs.
 - [ ] **Test on real phones:** iPhone Safari (background NFC tag reading) and Android Chrome,
-      light and dark mode, VoiceOver and TalkBack.
+      VoiceOver and TalkBack.
 
 ## Structure
 
 ```
 src/                The page
   api/              types.ts (the contract), http.ts (talks to any backend), demo.ts (demo extras)
-  screens/          tap, cards, redeem, staff, shared
-  ui/               passport (page, stamps, stack), stamp-style (shared with the pass art), components
-                    (sheets, Keep this card tiles, sign-in), details, vessel (the reward drawing),
-                    business, sections, discover, motion, spring, theme, dom
+  screens/          home, tap, cards, discover, profile, redeem, staff, shared
+  ui/               card, card-art, card-colors, punch (the card), stamp-stage, components (header, sheets,
+                    Keep this card tiles, sign-in), details, business, sections, discover, spring, dom
   styles/           tokens, base, card, screens
   demo/             The Preview states bar and the sample sign-in accounts (demo build only)
 server/             Runs inside the Vite dev and preview servers, demo mode only

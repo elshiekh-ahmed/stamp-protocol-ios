@@ -22,12 +22,13 @@ public static class StandEndpoints
 
     private static ApiError StandNotFound() => new(404, "standNotFound", "This stand isn't linked to your business.");
 
-    /// <summary><c>{ stands, pairing }</c>, the answer to every stand route. Allocated (unlinked) stands aren't listed.</summary>
+    /// <summary><c>{ stands, pairing, request, paused }</c>, the answer to every stand route. Allocated (unlinked) stands aren't listed.</summary>
     internal static async Task<object> StandsJson(NpgsqlConnection db, Guid businessId, DateTimeOffset now)
     {
         var rows = await db.QueryAll(
             """
-            SELECT r.id, r.label, r.status, r.activated_at, r.last_tap_at, b.pairing_expires_at
+            SELECT r.id, r.label, r.status, r.activated_at, r.last_tap_at, b.pairing_expires_at,
+                   b.stand_address, b.stand_requested_at, b.paused_at IS NOT NULL
             FROM businesses b LEFT JOIN readers r ON r.business_id = b.id AND r.kind = 'stand' AND r.status <> 'allocated'
             WHERE b.id = $1
             ORDER BY r.activated_at, r.id
@@ -35,9 +36,12 @@ public static class StandEndpoints
             row => (Id: row.IsDBNull(0) ? (Guid?)null : row.GetGuid(0), Label: row.IsDBNull(1) ? null : row.GetString(1), Status: row.IsDBNull(2) ? null : row.GetString(2),
                 LinkedAt: row.IsDBNull(3) ? (DateTimeOffset?)null : row.GetFieldValue<DateTimeOffset>(3),
                 LastTapAt: row.IsDBNull(4) ? (DateTimeOffset?)null : row.GetFieldValue<DateTimeOffset>(4),
-                Expires: row.IsDBNull(5) ? (DateTimeOffset?)null : row.GetFieldValue<DateTimeOffset>(5)),
+                Expires: row.IsDBNull(5) ? (DateTimeOffset?)null : row.GetFieldValue<DateTimeOffset>(5),
+                Address: row.IsDBNull(6) ? null : row.GetString(6),
+                RequestedAt: row.IsDBNull(7) ? (DateTimeOffset?)null : row.GetFieldValue<DateTimeOffset>(7),
+                Paused: row.GetBoolean(8)),
             businessId);
-        var expires = rows.FirstOrDefault().Expires;
+        var (expires, address, requestedAt, paused) = rows.Select(row => (row.Expires, row.Address, row.RequestedAt, row.Paused)).FirstOrDefault();
         return new
         {
             stands = rows.Where(row => row.Id is not null).Select(row => new
@@ -49,6 +53,8 @@ public static class StandEndpoints
                 lastTapAt = row.LastTapAt is { } tap ? WebJson.Iso(tap) : null,
             }),
             pairing = expires > now ? new { expiresAt = WebJson.Iso(expires.Value) } : null,
+            request = requestedAt is { } at ? new { address, requestedAt = WebJson.Iso(at) } : null,
+            paused,
         };
     }
 
@@ -78,6 +84,31 @@ public static class StandEndpoints
             await db.Execute("UPDATE businesses SET pairing_expires_at = NULL WHERE id = $1", business.Id);
             return Json.Send(await StandsJson(db, business.Id, DateTimeOffset.UtcNow));
         });
+
+        // The owner asks for a stand. Asking again replaces the address. The team reads open requests from the database
+        // (apps/web/docs/business-api.md); the log line says one came in, never where it's for.
+        partner.MapPut("/stands/request", async (HttpContext context, ClaimsPrincipal user, ILoggerFactory logs) =>
+        {
+            var address = PartnerValidation.ParseStandRequest(await PartnerEndpoints.Body(context.Request));
+            await using var db = await pool.OpenConnectionAsync();
+            var business = await PartnerEndpoints.RequireBusiness(db, user.GetRequiredSubject());
+            var now = DateTimeOffset.UtcNow;
+            await db.Execute("UPDATE businesses SET stand_address = $2, stand_requested_at = $3 WHERE id = $1", business.Id, address, now);
+            logs.CreateLogger("Joeyy.Partner").LogInformation("Stand requested by business {BusinessId}.", business.Id);
+            return Json.Send(await StandsJson(db, business.Id, now));
+        });
+
+        // Paused: every stand stops stamping until the owner turns the card back on. Rewards already earned still work.
+        foreach (var (method, set) in new[] { ("PUT", "COALESCE(paused_at, now())"), ("DELETE", "NULL") })
+        {
+            partner.MapMethods("/pause", [method], async (ClaimsPrincipal user) =>
+            {
+                await using var db = await pool.OpenConnectionAsync();
+                var business = await PartnerEndpoints.RequireBusiness(db, user.GetRequiredSubject());
+                await db.Execute($"UPDATE businesses SET paused_at = {set} WHERE id = $1", business.Id);
+                return Json.Send(await StandsJson(db, business.Id, DateTimeOffset.UtcNow));
+            });
+        }
 
         partner.MapPost("/stands/{standId}/turn-off", async (ClaimsPrincipal user, string standId) =>
         {

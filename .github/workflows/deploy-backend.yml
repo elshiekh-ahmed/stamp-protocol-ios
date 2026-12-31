@@ -5,6 +5,8 @@ name: Deploy backend
 #   Prod: when a v* tag is pushed on a commit that passed post-merge validation, after a reviewer approves the
 #         "production" environment. Prod never rebuilds: it runs the images dev already built and ran.
 #   Either can also be run by hand: Actions → Deploy backend → Run workflow.
+# Both apply pending database migrations just before switching versions once DEPLOY_MIGRATE (dev) or
+# PROD_DEPLOY_MIGRATE (prod) is apply; check only stops the deploy if any are pending. Until set: skip, as before.
 # One-time setup: infra/owner-setup.sh (ENV_NAME=prod for prod), then add the variables it prints (infra/README.md).
 on:
   workflow_run:
@@ -47,12 +49,20 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: services/api-dotnet/global.json
       - uses: azure/login@v2
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
       - run: infra/deploy.sh
+        env:
+          # apply, check or skip (infra/deploy.sh). Skip until the deploy identity has a database login in joeyyadmin
+          # (infra/README.md → "Migrations during deploys"), then set the repository variable DEPLOY_MIGRATE=apply.
+          MIGRATE: ${{ vars.DEPLOY_MIGRATE || 'skip' }}
+          PGUSER: joeyy-github-deployer
 
   prod:
     # PROD_DEPLOY_ENABLED is a repository variable, set to true once prod exists (until then v* tags only
@@ -83,6 +93,9 @@ jobs:
             echo "::error::$GITHUB_SHA has no passing post-merge validation ($STATE). Deploy a verified commit, such as the one the 'verified' tag points to."
             exit 1
           fi
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: services/api-dotnet/global.json
       - uses: azure/login@v2
         with:
           client-id: ${{ vars.PROD_AZURE_CLIENT_ID }}
@@ -91,6 +104,11 @@ jobs:
       - run: infra/deploy.sh
         env:
           ENV_NAME: prod
+          # Pending migrations run here, after the approval and the verified-commit check, before the new version.
+          MIGRATE: ${{ vars.PROD_DEPLOY_MIGRATE || 'skip' }}
+          PGUSER: joeyy-prod-github-deployer
+          # The prod database only accepts Azure services, so it's opened to this runner while migrations run.
+          OPEN_FIREWALL: '1'
           # The shared registry's name, so the script doesn't look it up in joeyy-dev-rg (prod's identity can't read there).
           REGISTRY_NAME: ${{ vars.REGISTRY_NAME }}
           IMAGE_TAG: ${{ inputs.imageTag }}

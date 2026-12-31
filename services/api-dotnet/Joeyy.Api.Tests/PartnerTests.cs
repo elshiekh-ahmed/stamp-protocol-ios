@@ -230,8 +230,8 @@ public sealed class PartnerTests(PartnerFixture f) : IClassFixture<PartnerFixtur
 
         var range = await AsOwner("owner-d", HttpMethod.Get, "/v1/partner/dashboard?from=2026-11-01T00:00:00Z&to=2026-11-05T00:00:00Z");
         // The punch at exactly `to` is excluded.
-        JsonAssert.Equal(new { enrolledCardholders = 2, punches = 2, rewardsEarned = 2, rewardsRedeemed = 1, rewardsWaiting = 2, customersWithStackedRewards = 1 }, range.Json);
-        Assert.Equal(["enrolledCardholders", "punches", "rewardsEarned", "rewardsRedeemed", "rewardsWaiting", "customersWithStackedRewards"], range.Json.EnumerateObject().Select(p => p.Name));
+        JsonAssert.Equal(new { enrolledCardholders = 2, punches = 2, rewardsEarned = 2, rewardsRedeemed = 1, rewardsWaiting = 2, customersWithStackedRewards = 1, returningCardholders = 1, oneStampAway = 0 }, range.Json);
+        Assert.Equal(["enrolledCardholders", "punches", "rewardsEarned", "rewardsRedeemed", "rewardsWaiting", "customersWithStackedRewards", "returningCardholders", "oneStampAway"], range.Json.EnumerateObject().Select(p => p.Name));
 
         var allTime = (await AsOwner("owner-d", HttpMethod.Get, "/v1/partner/dashboard?to=2026-12-01T00:00:00-08:00")).Json;
         Assert.Equal((4, 3), (allTime.GetProperty("punches").GetInt32(), allTime.GetProperty("rewardsEarned").GetInt32()));

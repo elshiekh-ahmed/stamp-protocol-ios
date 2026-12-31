@@ -77,6 +77,8 @@ export interface Partner {
   program?: ApiProgram;
   stands: (Omit<Stand, 'lastTapAt'> & { tagKey: string })[];
   pairingUntil?: number;
+  standRequest?: { address: string; requestedAt: string };
+  paused?: boolean;
 }
 
 /** A business owner's bearer token. Opaque random strings, like the API's refresh tokens. */

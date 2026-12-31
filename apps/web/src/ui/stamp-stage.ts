@@ -1,13 +1,14 @@
 import type { CardState } from '../api';
 import { el, haptic, prefersReducedMotion } from './dom';
-import { pageStyle } from './passport';
+import { cardStatus } from './card';
+import { cardStyle } from './card-colors';
 import { token } from './spring';
 
 // The stamp stage: what a diner sees after a verified tap, before the page. It's a camera move on
 // the real card, so nothing is handed from one object to another:
-//   1. The page fades away, the cover dims to a glow in the place's colour, and the card comes in
+//   1. The page fades away, the page dims to a wash of the place's colour, and the card comes in
 //      zoomed on the empty slot.
-//   2. The stamp strikes at that zoom (passport.stampIn), so it's big.
+//   2. The punch hits at that zoom (card.stampIn), so it's big.
 //   3. The camera pulls back to the whole card; the count turns; "Stamp 4 of 8" sits under it.
 //   4. The card glides down into its place on the page as the rest of the page fades in around it.
 // A tap anywhere skips to the end. Reduced motion, or a business with motion off, skips the stage.
@@ -30,15 +31,14 @@ export function stampStage(page: HTMLElement, stack: HTMLElement, slot: HTMLElem
   if (prefersReducedMotion() || !state.program.theme.allowsMotion) return null;
   window.scrollTo(0, 0);
   page.classList.add('is-presenting');
-  const backdrop = el('div', { class: 'stamp-stage', style: pageStyle(state), 'aria-hidden': 'true' });
+  const backdrop = el('div', { class: 'stamp-stage', style: cardStyle(state), 'aria-hidden': 'true' });
   const punches = state.card.punches;
   const total = state.card.requiredPunches;
-  const left = total - punches;
   const caption = el('div', { class: 'stage-caption', 'aria-hidden': 'true' },
     el('p', { class: 'stage-count' }, options.complete ? 'Card complete' : `Stamp ${punches} of ${total}`),
     el('p', { class: 'stage-note' }, options.complete
       ? `${state.program.rewardDescription} is yours`
-      : `${left} more to ${state.program.rewardDescription.charAt(0).toLowerCase()}${state.program.rewardDescription.slice(1)}`));
+      : cardStatus(state)));
   document.body.append(backdrop, caption);
 
   // Where things are with no transform: the card's place on the page and the slot inside it.
@@ -61,15 +61,7 @@ export function stampStage(page: HTMLElement, stack: HTMLElement, slot: HTMLElem
     [{ transform: zoomed(zoom * 0.9), opacity: 0 }, { transform: zoomed(zoom), opacity: 1 }],
     { duration: 380, easing: token('--ease-out'), fill: 'forwards' },
   );
-  // The glow flares with the strike's contact (stampIn's contact is 230ms in).
-  const ready = settled(enter, 500).then(() => {
-    window.setTimeout(() => {
-      backdrop.animate(
-        [{ filter: 'brightness(1)' }, { filter: 'brightness(1.9)', offset: 0.2 }, { filter: 'brightness(1)' }],
-        { duration: 700, easing: token('--ease-out') },
-      );
-    }, 230);
-  });
+  const ready = settled(enter, 500).then(() => undefined);
 
   let skip: () => void = () => undefined;
   const tapped = new Promise<void>((done) => { skip = done; });

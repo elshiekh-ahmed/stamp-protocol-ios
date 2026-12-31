@@ -8,7 +8,8 @@ using Joeyy.Api.Web;
 
 // JOEYY native NFC/Wallet API (the ASP.NET port of services/api/).
 //   dotnet Joeyy.Api.dll            start the server
-//   dotnet Joeyy.Api.dll migrate    apply services/api/db/migrations (MIGRATION_ROLE optional)
+//   dotnet Joeyy.Api.dll migrate          apply services/api/db/migrations (MIGRATION_ROLE optional)
+//   dotnet Joeyy.Api.dll migrate --check  list the ones not applied yet; exit code 3 if there are any
 var env = Environment.GetEnvironmentVariables().Cast<DictionaryEntry>()
     .ToDictionary(entry => (string)entry.Key, entry => (string?)entry.Value);
 
@@ -17,6 +18,12 @@ try
     if (args.FirstOrDefault() == "migrate")
     {
         await using var migrationPool = Database.Create(env, maxPoolSize: 1);
+        if (args.Skip(1).FirstOrDefault() == "--check")
+        {
+            var pending = await Migrator.Pending(migrationPool);
+            Console.WriteLine(pending.Count == 0 ? "database is up to date" : $"{pending.Count} migration(s) not applied yet: {string.Join(", ", pending)}");
+            return pending.Count == 0 ? 0 : 3;
+        }
         await Migrator.Migrate(migrationPool, role: env.GetValueOrDefault("MIGRATION_ROLE") is { Length: > 0 } role ? role : null, log: Console.WriteLine);
         return 0;
     }
