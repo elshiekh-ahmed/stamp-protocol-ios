@@ -47,7 +47,7 @@ export interface LiveProgram extends ProgramVersion {
 
 function liveProgram(program: ApiProgram): LiveProgram {
   const { coverKey, coverURL, ...theme } = program.theme;
-  return { ...program, theme: { ...theme, coverURL: coverURL ?? undefined }, coverKey };
+  return { ...program, minMinutesBetweenStamps: program.minMinutesBetweenStamps ?? undefined, theme: { ...theme, coverURL: coverURL ?? undefined }, coverKey };
 }
 
 const signedOut = () => new PartnerError(401, 'unauthorized', 'Sign in again.');
@@ -194,6 +194,12 @@ export class PartnerApi {
   }
   cancelPairing() {
     return this.partner<Stands>('DELETE', '/stands/pairing');
+  }
+  requestStand(address: string) {
+    return this.partner<Stands>('PUT', '/stands/request', { address });
+  }
+  setPaused(paused: boolean) {
+    return this.partner<Stands>(paused ? 'PUT' : 'DELETE', '/pause');
   }
   turnOffStand(standId: string) {
     return this.partner<Stands>('POST', `/stands/${encodeURIComponent(standId)}/turn-off`);
