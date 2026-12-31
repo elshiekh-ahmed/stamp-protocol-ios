@@ -1,8 +1,7 @@
 name: Post-merge validation
 
 # Runs the full test suite on every commit that lands on main (a merged pull request), after merge:
-# one macOS job builds the app and runs the unit tests, four parallel macOS jobs run the UI tests on
-# that build (test-without-building), and the API and web checks run for the
+# the UI tests split across four parallel macOS jobs, unit tests, and the API and web checks for the
 # parts the merge changed. Quarantined UI tests (apps/ios/JOEYYUITests/quarantine.txt) are skipped.
 #   - All green: the commit gets a "Post-merge validation" success status and the `verified` tag.
 #   - Unit tests, API tests, or the web build failed (deterministic): the rollback job reverts the
@@ -96,72 +95,13 @@ jobs:
             echo "ios=$IOS"; echo "api=$API"; echo "web=$WEB"; echo "expected=${EXPECTED#,}"
           } | tee -a "$GITHUB_OUTPUT"
 
-  # The app is built once; the unit tests run here and each UI shard tests the same build.
-  ios-build:
-    name: iOS build, unit tests
-    needs: plan
-    if: needs.plan.outputs.ios == 'true'
-    runs-on: macos-26
-    timeout-minutes: 45
-    outputs:
-      built: ${{ steps.products.outcome == 'success' }}
-    defaults:
-      run:
-        working-directory: apps/ios
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.plan.outputs.sha }}
-      - uses: ./.github/actions/ios-setup
-        id: setup
-        with:
-          cache: true
-      - name: Build for testing (simulator boots in parallel)
-        id: build
-        run: bash ../../.github/scripts/ios-build.sh
-      - name: Package the build for the UI shards
-        id: products
-        # A tar keeps the executables' permissions, which an artifact zip would drop.
-        run: tar -cf products.tar -C DerivedData Build/Products && ls -lh products.tar
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ios-products
-          path: apps/ios/products.tar
-          retention-days: 1
-          compression-level: 1
-      - name: Unit tests
-        env:
-          UDID: ${{ steps.build.outputs.udid }}
-        run: bash ../../.github/scripts/ios-test.sh unit-tests unit
-      - uses: actions/cache/save@v4
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        with:
-          path: |
-            apps/ios/DerivedData/CompilationCache.noindex
-            apps/ios/DerivedData/ModuleCache.noindex
-          key: ${{ steps.setup.outputs.cache-key }}
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: results-ios-build
-          path: |
-            apps/ios/results/*.json
-            apps/ios/results/*.log
-            apps/ios/build.log
-          if-no-files-found: ignore
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: xcresult-unit-tests
-          path: apps/ios/results/*.xcresult
-          retention-days: 7
-          if-no-files-found: ignore
-
+  # Each shard builds the app while its simulator boots. With Xcode's compilation cache the build
+  # takes under a minute and hides behind the boot, which every test job needs anyway, so a separate
+  # build job would only add a macOS job and a wait (measured: 36 minutes instead of about 25).
   ios:
     name: iOS shard ${{ matrix.shard }}
-    needs: [plan, ios-build]
-    # Also when the unit tests failed: the UI shards still test the build.
-    if: ${{ !cancelled() && needs.plan.outputs.ios == 'true' && needs.ios-build.outputs.built == 'true' }}
+    needs: plan
+    if: needs.plan.outputs.ios == 'true'
     runs-on: macos-26
     timeout-minutes: 45
     strategy:
@@ -176,18 +116,29 @@ jobs:
         with:
           ref: ${{ needs.plan.outputs.sha }}
       - uses: ./.github/actions/ios-setup
-      - uses: actions/download-artifact@v4
+        id: setup
         with:
-          name: ios-products
-          path: apps/ios
-      - name: Unpack the build; boot a simulator
-        id: boot
-        run: |
-          mkdir -p DerivedData && tar -xf products.tar -C DerivedData
-          bash ../../.github/scripts/ios-build.sh --boot-only
-      - name: UI tests, shard ${{ matrix.shard }}
+          cache: true
+      - name: Build for testing (simulator boots in parallel)
+        id: build
+        run: bash ../../.github/scripts/ios-build.sh
+      # Shard 1 saves the cache right after the build, for later runs (pull requests start from main's).
+      - uses: actions/cache/save@v4
+        if: ${{ !cancelled() && matrix.shard == 1 && steps.build.outcome == 'success' }}
+        with:
+          path: |
+            apps/ios/DerivedData/CompilationCache.noindex
+            apps/ios/DerivedData/ModuleCache.noindex
+          key: ${{ steps.setup.outputs.cache-key }}
+      - name: Unit tests
+        if: matrix.shard == 1
         env:
-          UDID: ${{ steps.boot.outputs.udid }}
+          UDID: ${{ steps.build.outputs.udid }}
+        run: bash ../../.github/scripts/ios-test.sh unit-tests unit
+      - name: UI tests, shard ${{ matrix.shard }}
+        if: always() && steps.build.outcome == 'success'
+        env:
+          UDID: ${{ steps.build.outputs.udid }}
           QUARANTINE: ${{ needs.plan.outputs.quarantine == 'true' && '--include-quarantine' || '' }}
         run: bash ../../.github/scripts/ios-test.sh ui-shard-${{ matrix.shard }} shard ${{ matrix.shard }} $QUARANTINE
       - uses: actions/upload-artifact@v4
@@ -197,6 +148,7 @@ jobs:
           path: |
             apps/ios/results/*.json
             apps/ios/results/*.log
+            apps/ios/build.log
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         if: failure()

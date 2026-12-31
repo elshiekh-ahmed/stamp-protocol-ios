@@ -1,8 +1,7 @@
 #!/bin/bash
 # Picks an iPhone simulator, boots it while the app builds, and builds for testing.
 # Run from apps/ios. Writes udid=<id> to $GITHUB_OUTPUT. Exits non-zero only if the build fails.
-#   ios-build.sh               build for testing into DerivedData (products + .xctestrun)
-#   ios-build.sh --boot-only   only boot a simulator, for a job that tests an already built app
+# The products and their .xctestrun go to DerivedData/Build/Products.
 # On a fresh macos-26 runner the first simulator boot takes minutes, and xcodebuild waits on it too
 # (measured: booting after a 33-second cached build took 6 minutes; alongside it, under 2), so the
 # boot starts first. The build targets any simulator, arm64 only like the runners. Xcode's
@@ -34,20 +33,17 @@ xcrun simctl boot "$UDID" 2>/dev/null || true
     && sleep 20 && xcrun simctl terminate "$UDID" com.apple.Preferences ) > bootstatus.log 2>&1 &
 BOOT_PID=$!
 
-status=0
-if [ "${1:-}" != --boot-only ]; then
-  SECONDS=0
-  xcodebuild build-for-testing -project JOEYY.xcodeproj -scheme JOEYY \
-    -destination "generic/platform=iOS Simulator" ARCHS=arm64 -derivedDataPath DerivedData \
-    -showBuildTimingSummary COMPILER_INDEX_STORE_ENABLE=NO COMPILATION_CACHE_ENABLE_CACHING=YES \
-    COMPILATION_CACHE_ENABLE_DIAGNOSTIC_REMARKS=YES 2>&1 \
-    | perl -MPOSIX -pe '$|=1; print strftime("[%H:%M:%S] ", gmtime)' > build.log
-  status=${PIPESTATUS[0]}
-  grep -E "error:|warning: .*(Swift 6|concurren|Sendable)|\*\* " build.log | head -80
-  echo "Compilation cache: $(grep -ci 'cache hit' build.log) hits, $(grep -ci 'cache miss' build.log) misses"
-  sed -n '/Build Timing Summary/,$p' build.log | head -25
-  echo "Build took ${SECONDS}s"
-fi
+SECONDS=0
+xcodebuild build-for-testing -project JOEYY.xcodeproj -scheme JOEYY \
+  -destination "generic/platform=iOS Simulator" ARCHS=arm64 -derivedDataPath DerivedData \
+  -showBuildTimingSummary COMPILER_INDEX_STORE_ENABLE=NO COMPILATION_CACHE_ENABLE_CACHING=YES \
+  COMPILATION_CACHE_ENABLE_DIAGNOSTIC_REMARKS=YES 2>&1 \
+  | perl -MPOSIX -pe '$|=1; print strftime("[%H:%M:%S] ", gmtime)' > build.log
+status=${PIPESTATUS[0]}
+grep -E "error:|warning: .*(Swift 6|concurren|Sendable)|\*\* " build.log | head -80
+echo "Compilation cache: $(grep -ci 'cache hit' build.log) hits, $(grep -ci 'cache miss' build.log) misses"
+sed -n '/Build Timing Summary/,$p' build.log | head -25
+echo "Build took ${SECONDS}s"
 
 SECONDS=0
 wait "$BOOT_PID" || tail -5 bootstatus.log
