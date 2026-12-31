@@ -27,7 +27,7 @@ echo "Chose simulator $UDID in ${SECONDS}s"
 # First boot of a fresh simulator takes a minute or two; overlap it with the build. Launching an app
 # once it's up also warms the simulator, so the first test launch is faster.
 xcrun simctl boot "$UDID" 2>/dev/null || true
-( xcrun simctl bootstatus "$UDID" -b && xcrun simctl launch "$UDID" com.apple.Preferences \
+( xcrun simctl bootstatus "$UDID" -b && date -u +"Booted at %H:%M:%S" && xcrun simctl launch "$UDID" com.apple.Preferences \
     && sleep 20 && xcrun simctl terminate "$UDID" com.apple.Preferences ) > bootstatus.log 2>&1 &
 BOOT_PID=$!
 
@@ -37,8 +37,9 @@ if [ "${1:-}" != --boot-only ]; then
   xcodebuild build-for-testing -project JOEYY.xcodeproj -scheme JOEYY \
     -destination "id=$UDID" -derivedDataPath DerivedData -showBuildTimingSummary \
     COMPILER_INDEX_STORE_ENABLE=NO COMPILATION_CACHE_ENABLE_CACHING=YES \
-    COMPILATION_CACHE_ENABLE_DIAGNOSTIC_REMARKS=YES > build.log 2>&1
-  status=$?
+    COMPILATION_CACHE_ENABLE_DIAGNOSTIC_REMARKS=YES 2>&1 \
+    | perl -MPOSIX -pe '$|=1; print strftime("[%H:%M:%S] ", gmtime)' > build.log
+  status=${PIPESTATUS[0]}
   grep -E "error:|warning: .*(Swift 6|concurren|Sendable)|\*\* " build.log | head -80
   echo "Compilation cache: $(grep -ci 'cache hit' build.log) hits, $(grep -ci 'cache miss' build.log) misses"
   sed -n '/Build Timing Summary/,$p' build.log | head -25
@@ -47,5 +48,6 @@ fi
 
 SECONDS=0
 wait "$BOOT_PID" || tail -5 bootstatus.log
+grep -h '^Booted at' bootstatus.log
 echo "Simulator ready ${SECONDS}s after the build"
 exit $status
