@@ -3,8 +3,10 @@
 # Run from apps/ios. Writes udid=<id> to $GITHUB_OUTPUT. Exits non-zero only if the build fails.
 #   ios-build.sh               build for testing into DerivedData (products + .xctestrun)
 #   ios-build.sh --boot-only   only boot a simulator, for a job that tests an already built app
-# Xcode's compilation cache is on (DerivedData/CompilationCache.noindex): CI restores it from an
-# earlier run, so unchanged files aren't compiled again.
+# The build targets any simulator, not the booting one (resolving a booting device stalled xcodebuild
+# for minutes), arm64 only like the runners. Xcode's compilation cache is on
+# (DerivedData/CompilationCache.noindex): CI restores it from an earlier run, so unchanged files
+# aren't compiled again.
 set -uo pipefail
 SECONDS=0
 
@@ -35,7 +37,7 @@ status=0
 if [ "${1:-}" != --boot-only ]; then
   SECONDS=0
   xcodebuild build-for-testing -project JOEYY.xcodeproj -scheme JOEYY \
-    -destination "id=$UDID" -derivedDataPath DerivedData -showBuildTimingSummary \
+    -destination "generic/platform=iOS Simulator" ARCHS=arm64 -derivedDataPath DerivedData -showBuildTimingSummary \
     COMPILER_INDEX_STORE_ENABLE=NO COMPILATION_CACHE_ENABLE_CACHING=YES \
     COMPILATION_CACHE_ENABLE_DIAGNOSTIC_REMARKS=YES 2>&1 \
     | perl -MPOSIX -pe '$|=1; print strftime("[%H:%M:%S] ", gmtime)' > build.log
