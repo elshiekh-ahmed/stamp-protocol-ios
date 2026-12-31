@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { classify, check } from "./ui-tests.mjs";
 import { collect, decideAttribution, splitFailures } from "./post-merge.mjs";
+import { areasFor } from "./changed-areas.mjs";
 
 const line = (name, result) => `Test Case '-[JOEYYUITests.CustomerFlowTests ${name}]' ${result} (1.0 seconds).`;
 const error = (name, message) => `/x/CustomerFlowTests.swift:1: error: -[JOEYYUITests.CustomerFlowTests ${name}] : ${message}`;
@@ -79,10 +80,10 @@ test("a suite that never reported counts as an error, and real failures win over
 
 test("only unit, API, and web failures can roll back; UI failures never do", () => {
   const { deterministic, ui } = splitFailures([
-    { suite: "unit-tests", test: "U" }, { suite: "api-tests", test: "A" }, { suite: "web-build", test: "W" },
+    { suite: "unit-tests", test: "U" }, { suite: "api-tests", test: "A" }, { suite: "dotnet-tests", test: "D" }, { suite: "web-build", test: "W" },
     { suite: "ui-shard-1", test: "UI1" }, { suite: "ui-shard-4", test: "UI4" },
   ]);
-  assert.deepEqual(deterministic.map((f) => f.test), ["U", "A", "W"]);
+  assert.deepEqual(deterministic.map((f) => f.test), ["U", "A", "D", "W"]);
   assert.deepEqual(ui.map((f) => f.test), ["UI1", "UI4"]);
 });
 
@@ -138,7 +139,7 @@ test("verdict: UI-only failures set a failure status and notify, but don't rever
 });
 
 test("verdict: unit, API, or web failures revert the merge", () => {
-  for (const suite of ["unit-tests", "api-tests", "web-build"]) {
+  for (const suite of ["unit-tests", "api-tests", "dotnet-tests", "web-build"]) {
     const out = dryRunVerdict([
       { suite, status: "failed", broken: [{ test: `${suite}: T`, message: "m" }] },
       { suite: "ui-shard-1", status: "failed", broken: [{ test: "JOEYYUITests/A/testX" }] },
@@ -156,4 +157,32 @@ test("verdict: infrastructure errors never revert; green moves the verified tag"
   const green = dryRunVerdict([{ suite: "unit-tests", status: "passed", broken: [] }]);
   assert.match(green, /commit status success/);
   assert.match(green, /Move tag verified to/);
+});
+
+const on = (areas) => Object.entries(areas).filter(([, v]) => v).map(([k]) => k);
+
+test("changed areas: each folder runs only its own tests; shared migrations run both APIs", () => {
+  assert.deepEqual(on(areasFor(["apps/web/src/main.ts"])), ["web"]);
+  assert.deepEqual(on(areasFor(["apps/ios/JOEYY/App/App.swift"])), ["ios"]);
+  assert.deepEqual(on(areasFor(["services/api-dotnet/Joeyy.Api/Program.cs"])), ["dotnet"]);
+  assert.deepEqual(on(areasFor(["services/api/src/server.ts"])), ["api"]);
+  assert.deepEqual(on(areasFor(["services/api/db/migrations/0012_x.sql"])), ["api", "dotnet"]);
+  assert.deepEqual(on(areasFor(["docs/README.md", "infra/app.bicep", ""])), []);
+});
+
+test("changed areas: a workflow or script runs what uses it, and unknown .github files run everything", () => {
+  assert.deepEqual(on(areasFor([".github/workflows/web.yml"])), ["web"]);
+  assert.deepEqual(on(areasFor([".github/workflows/api-dotnet.yml"])), ["dotnet"]);
+  assert.deepEqual(on(areasFor([".github/scripts/ios-test.sh"])), ["ios"]);
+  assert.deepEqual(on(areasFor([".github/workflows/deploy-web.yml", ".github/dependabot.yml"])), []);
+  const all = ["ios", "api", "dotnet", "web"];
+  assert.deepEqual(on(areasFor([".github/workflows/post-merge.yml"])), all);
+  assert.deepEqual(on(areasFor([".github/scripts/post-merge.mjs"])), all);
+  assert.deepEqual(on(areasFor([".github/scripts/something-new.mjs"])), all);
+});
+
+test("changed areas: the command line prints shell assignments", () => {
+  const script = join(dirname(fileURLToPath(import.meta.url)), "changed-areas.mjs");
+  const out = execFileSync(process.execPath, [script], { input: "apps/web/a.ts\nservices/api/db/migrations/1.sql\n", encoding: "utf8" });
+  assert.equal(out, "IOS=false\nAPI=true\nDOTNET=true\nWEB=true\n");
 });
