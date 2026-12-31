@@ -30,6 +30,7 @@ public static partial class PartnerValidation
     public const int LocationLimit = 120;
     public const int RewardLimit = 60;
     public const int AddressLimit = 200;
+    // These lists are copies of shared/card-options.json; .github/scripts/shared-lists.mjs checks that they match.
     private static readonly string[] Typefaces = ["standard", "rounded", "serif", "monospaced"];
     private static readonly string[] Artworks = ["rail", "cloud", "stone"];
     /// <summary>The same lists as CardLook and CardMood in the app and validation.ts. Only ever add to them.</summary>

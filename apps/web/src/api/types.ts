@@ -1,5 +1,6 @@
 // Mirrors docs/backend-spec.md §3.1 in stamp-protocol-ios. Field names match the
 // card configuration contract so the web card renders exactly what the business published.
+// The unions below are copies of shared/card-options.json (checked by .github/scripts/shared-lists.mjs).
 
 export type Typeface = 'standard' | 'rounded' | 'serif' | 'monospaced';
 export type Artwork = 'rail' | 'cloud' | 'stone';
