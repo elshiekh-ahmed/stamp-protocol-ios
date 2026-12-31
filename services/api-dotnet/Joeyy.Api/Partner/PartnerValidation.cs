@@ -67,11 +67,11 @@ public static partial class PartnerValidation
     /// <summary>The property's value, or null when it's absent (JavaScript's undefined). JSON null is a value.</summary>
     private static JsonElement? Get(JsonElement body, string name) => body.TryGetProperty(name, out var value) ? value : null;
 
-    /// <summary>A JSON string's text. Null for any other value, or for text that isn't valid Unicode (a lone surrogate).</summary>
+    /// <summary>A JSON string's text. Null for any other value, or for text the database can't store (a lone surrogate or U+0000).</summary>
     private static string? Text(JsonElement? value)
     {
         if (value is not { ValueKind: JsonValueKind.String } text) return null;
-        try { return text.GetString(); }
+        try { return text.GetString() is { } read && !read.Contains('\0') ? read : null; }
         catch (InvalidOperationException) { return null; }
     }
 

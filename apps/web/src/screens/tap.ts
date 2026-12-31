@@ -186,7 +186,7 @@ export async function tapScreen(api: StampApi, query: URLSearchParams) {
         drawing: 'stand',
         headline: 'Stand linked',
         message: `It now gives stamps${result.business ? ` for ${result.business.name}` : ''}. Setting up on a computer? Go back to it: the page has moved on.`,
-        action: { label: 'Carry on here', href: '/business/setup?step=first' },
+        action: { label: 'Carry on here', href: '/business/today' },
       });
       return;
   }

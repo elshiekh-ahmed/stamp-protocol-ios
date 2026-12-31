@@ -33,17 +33,17 @@ page together.
 | --- | --- |
 | Any signed-in page | `GET /v1/partner/business` (404 `businessNotFound` means setup hasn't started), then `GET /v1/partner/program` (404 `programNotFound`) and `GET /v1/partner/stands` |
 | Make your card | Nothing. The draft stays in `localStorage` (`joeyy-business-draft`) until it's published or the owner signs out |
-| Setup: publish, Card page | `PUT /v1/partner/business` `{ name, location, timeZone }`, then `POST /v1/partner/program/versions` `{ requiredPunches, rewardDescription, theme, minMinutesBetweenStamps }`. The time zone is the browser's on first save and kept after that, since leaving it out resets it to UTC. `theme.coverKey` carries the live cover forward. `409 unchangedProgram` reads as "nothing changed" |
-| Setup: ask for a stand | `PUT /v1/partner/stands/request` `{ address }` (1 to 200 characters). Asking again replaces the address |
+| Setup: publish, Card page | `PUT /v1/partner/business` `{ name, location, timeZone }`, then `POST /v1/partner/program/versions` `{ requiredPunches, rewardDescription, theme, minMinutesBetweenStamps }`. The Card page leaves the wait out, which keeps the live one. The time zone is the browser's on first save and kept after that, since leaving it out resets it to UTC. `theme.coverKey` carries the live cover forward. `409 unchangedProgram` reads as "nothing changed" |
+| Setup: ask for a stand | `PUT /v1/partner/stands/request` `{ address }` (1 to 200 characters). Asking again replaces the address, and linking a stand closes the request |
 | Setup: link a stand | `POST` / `DELETE /v1/partner/stands/pairing`, then `GET /v1/partner/stands` every 2 seconds until a new stand shows up |
 | Today | `GET /v1/partner/dashboard?from&to` for the last 7 days and the 7 before, and `GET /v1/partner/activity?from&to` for today's list. Ranges are in the browser's time zone, sent as UTC instants |
-| Settings | `POST /v1/partner/stands/{standId}/turn-off`, `PUT` / `DELETE /v1/partner/pause`, and a publish with a new `minMinutesBetweenStamps` |
+| Settings | `POST /v1/partner/stands/{standId}/turn-off`, `PUT` / `DELETE /v1/partner/pause`, and a publish of the live card, read again first, with a new `minMinutesBetweenStamps` |
 
-Every stands answer carries `request` (`{ address, requestedAt }` or null) and `paused`.
+Every stands answer carries `request` (the open one, `{ address, requestedAt }`, or null) and `paused`.
 
 ## Stand requests
 
-A request is saved on the business and nothing is sent to anyone. Until there's a tool for it, whoever sends stands
+A request is saved on the business and nothing is sent to anyone. Linking a stand closes it and clears the address. Until there's a tool for it, whoever sends stands
 reads the open ones from the database:
 
 ```sql
@@ -69,7 +69,8 @@ The API log says that a request came in, never the address.
 - **Publishing makes a new version.** Cards with stamps keep their version until they're full; empty
   cards move to the new one.
 - **The wait between stamps** applies to every card as soon as it's saved. Leaving `minMinutesBetweenStamps` out of a
-  publish keeps the live wait, because the iPhone partner app doesn't know the setting; null removes it.
+  publish keeps the live wait, as the Card page does and the iPhone partner app must, since it doesn't know the setting;
+  null removes it.
 - **Pausing** stops new stamps. A tap answers `tagNotActive` with `paused: true`. Cards are kept, and rewards already
   earned still work.
 - **Diners stay anonymous.** Activity lists visits by time and stamp number, never who.

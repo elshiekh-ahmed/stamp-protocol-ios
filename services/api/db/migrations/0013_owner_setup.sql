@@ -1,6 +1,7 @@
 -- 0013: an owner asking for a stand, and pausing their card, from the business site.
 --
--- One open request per business is enough: asking again replaces the address. Additive and nullable, so the running
+-- One open request per business is enough: asking again replaces the address, and linking a stand
+-- clears it. Additive and nullable, so the running
 -- backend keeps working while this is applied. Apply it before deploying the backend that reads these columns.
 
 ALTER TABLE businesses

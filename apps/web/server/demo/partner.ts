@@ -300,6 +300,8 @@ export function touchStand(partner: Partner) {
     linkedAt: new Date().toISOString(),
   });
   partner.pairingUntil = undefined;
+  // A stand arrived, so the request for one is done.
+  partner.standRequest = undefined;
   registerPartners();
   return { tagUid };
 }

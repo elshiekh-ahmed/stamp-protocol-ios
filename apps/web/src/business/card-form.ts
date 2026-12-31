@@ -19,7 +19,7 @@ export interface Draft {
   theme: MerchantTheme;
   /** The live card's cover, set in the partner app. Publishing from here keeps it. */
   coverKey: string | null;
-  /** Minutes a customer waits between stamps. Null: no wait. Undefined: the owner hasn't been asked yet. */
+  /** Minutes a customer waits between stamps. Null: no wait. Undefined: not asked here, so a publish keeps the live one. */
   wait?: number | null;
   /** The kind of place it started from, by its number in PLACES. */
   place?: number;
@@ -82,14 +82,13 @@ export function draftFrom(business: PartnerBusiness, program: LiveProgram): Draf
     punches: program.requiredPunches,
     theme: program.theme,
     coverKey: program.coverKey,
-    wait: program.minMinutesBetweenStamps ?? null,
   };
 }
 
 /** The draft's card as POST /v1/partner/program/versions takes it. */
 export function programInput(draft: Draft): ProgramInput {
   const { coverURL: _shownOnly, ...theme } = draft.theme;
-  return { requiredPunches: draft.punches, rewardDescription: draft.reward.trim(), theme: { ...theme, coverKey: draft.coverKey }, minMinutesBetweenStamps: draft.wait ?? null };
+  return { requiredPunches: draft.punches, rewardDescription: draft.reward.trim(), theme: { ...theme, coverKey: draft.coverKey }, minMinutesBetweenStamps: draft.wait };
 }
 
 /** The draft as a customer's card, a few visits in unless `stamps` says how many. */
