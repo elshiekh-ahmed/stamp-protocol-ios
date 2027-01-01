@@ -32,9 +32,9 @@ export function lookOf(theme: MerchantTheme): Look | 'stones' {
   return theme.look === 'waves' ? 'waves' : theme.look === 'slopes' ? 'slopes' : ({ rail: 'slopes', cloud: 'waves', stone: 'stones' } as const)[theme.artwork] ?? 'slopes';
 }
 
-/** The theme fields for a look the owner picked. */
+/** The theme fields for a look the owner picked. It replaces the products too, which the iPhone app draws instead of a look. */
 export function withLook(theme: MerchantTheme, look: Look): MerchantTheme {
-  const { look: _was, ...rest } = theme;
+  const { look: _was, products: _replaced, ...rest } = theme;
   if (look === 'slopes') return { ...rest, artwork: 'rail' };
   if (look === 'waves') return { ...rest, artwork: 'cloud' };
   return { ...rest, look };

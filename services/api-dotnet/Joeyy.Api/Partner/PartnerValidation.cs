@@ -13,9 +13,23 @@ public sealed record BusinessInput(string Name, string Location, string TimeZone
 
 /// <summary>
 /// Punch is null for a bean, like every card published before businesses could choose. Look is null for a card drawn
-/// by its artwork alone, and Mood is null for a dark one.
+/// by its artwork alone, and Mood is null for a dark one. Products is null for a paper card.
 /// </summary>
-public sealed record Theme(string LightPaper, string LightInk, string DarkPaper, string DarkInk, string Typeface, string Artwork, bool AllowsMotion, string? Punch = null, string? Look = null, string? Mood = null);
+public sealed record Theme(string LightPaper, string LightInk, string DarkPaper, string DarkInk, string Typeface, string Artwork, bool AllowsMotion, string? Punch = null, string? Look = null, string? Mood = null, ProductList? Products = null);
+
+/// <summary>
+/// The products a card shows as its stamps, in the order they fill it. Equal when the contents and order are, so that two
+/// themes compare by what they look like (a plain list compares by reference).
+/// </summary>
+public sealed class ProductList : List<string>, IEquatable<ProductList>
+{
+    public ProductList() { }
+    public ProductList(IEnumerable<string> products) : base(products) { }
+
+    public bool Equals(ProductList? other) => other is not null && this.SequenceEqual(other, StringComparer.Ordinal);
+    public override bool Equals(object? other) => Equals(other as ProductList);
+    public override int GetHashCode() => this.Aggregate(0, (hash, product) => HashCode.Combine(hash, product));
+}
 
 /// <summary>A card's rules and look. Two that are equal would look and behave identically (Node's sameProgram).</summary>
 public sealed record ProgramInput(int RequiredPunches, string RewardDescription, Theme Theme, string? CoverKey, int? MinMinutesBetweenStamps);
@@ -36,6 +50,17 @@ public static partial class PartnerValidation
     /// <summary>The same lists as CardLook and CardMood in the app and validation.ts. Only ever add to them.</summary>
     internal static readonly string[] Looks = ["slopes", "waves", "cutOut", "bigStamp", "print", "stripes", "checks", "bigName"];
     internal static readonly string[] Moods = ["dark", "light", "bright"];
+    /// <summary>The products a card can show as its stamps: CardProduct in the app. Only ever add to them.</summary>
+    internal static readonly string[] Products =
+    [
+        "latteHeart", "latteRosetta", "latteTulip", "americano",
+        "icedLatte", "coldBrew", "icedCaramel", "icedMocha",
+        "togoRed", "togoPink", "togoGreen", "togoBlue",
+        "bobaMilk", "bobaStrawberry", "bobaMatcha", "bobaThai",
+        "doughnutPink", "doughnutChocolate", "doughnutVanilla", "doughnutCherry",
+        "croissantPlain", "croissantChocolate", "cookieChip", "cookieCocoa",
+    ];
+    public const int ProductLimit = 4;
 
     /// <summary>
     /// Every IANA zone and alias, exact case: services/api/src/time-zones.txt, the Node API's list (how to refresh it
@@ -140,6 +165,17 @@ public static partial class PartnerValidation
             : throw ApiError.Invalid("invalidTheme", $"{name} must be one of {string.Join(", ", allowed)}.");
     }
 
+    private static ProductList? ParseProducts(JsonElement? value)
+    {
+        if (IsNullOrAbsent(value)) return null;
+        var products = value is { ValueKind: JsonValueKind.Array } list ? list.EnumerateArray().Select(item => Text(item)).ToList() : [];
+        if (products.Count is < 1 or > ProductLimit || products.Distinct().Count() != products.Count || !products.All(Products.Contains))
+        {
+            throw ApiError.Invalid("invalidTheme", $"products must be 1 to {ProductLimit} different values from {string.Join(", ", Products)}.");
+        }
+        return new ProductList(products!);
+    }
+
     public static Theme ParseTheme(JsonElement? theme)
     {
         if (theme is not { ValueKind: JsonValueKind.Object } value) throw InvalidTheme();
@@ -166,7 +202,7 @@ public static partial class PartnerValidation
         if (mood == "dark") mood = null;
         // Covers are uploaded through the API and served by short-lived URLs; clients can't set one.
         if (!IsNullOrAbsent(Get(value, "coverURL"))) throw ApiError.Invalid("invalidTheme", "coverURL is set by the server. Upload a cover image instead.");
-        return new Theme(lightPaper, lightInk, darkPaper, darkInk, typeface, artwork, motion.GetBoolean(), punch, look, mood);
+        return new Theme(lightPaper, lightInk, darkPaper, darkInk, typeface, artwork, motion.GetBoolean(), punch, look, mood, ParseProducts(Get(value, "products")));
     }
 
     public static ProgramInput ParseProgram(JsonElement? body)

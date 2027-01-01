@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ApiError } from "../src/errors.ts";
-import { characterCount, contrast, parseBusiness, parseProgram, parseTheme, sameProgram, timeZones } from "../src/validation.ts";
+import { characterCount, contrast, parseBusiness, parseProgram, parseTheme, PRODUCTS, sameProgram, timeZones } from "../src/validation.ts";
 import { validTheme } from "./helpers.ts";
 
 const code = (fn: () => unknown) => {
@@ -46,6 +46,12 @@ test("themes are normalized and rejected when invalid", () => {
     const styled = parseTheme({ ...validTheme, look: "cutOut", mood: "light" });
     assert.deepEqual([styled.look, styled.mood], ["cutOut", "light"]);
     assert.deepEqual(parseTheme({ ...validTheme, look: null, mood: "dark" }), parseTheme(validTheme));
+    assert.deepEqual(parseTheme({ ...validTheme, products: ["cookieChip", "latteHeart"] }).products, ["cookieChip", "latteHeart"]);
+    for (const product of PRODUCTS) assert.deepEqual(parseTheme({ ...validTheme, products: [product] }).products, [product]);
+    assert.deepEqual(parseTheme({ ...validTheme, products: null }), parseTheme(validTheme));
+    for (const products of [[], ["pizza"], [3], [null], "latteHeart", {}, ["latteHeart", "latteHeart"], PRODUCTS.slice(0, 5)]) {
+        assert.equal(code(() => parseTheme({ ...validTheme, products })), "invalidTheme");
+    }
     assert.equal(code(() => parseTheme({ ...validTheme, coverURL: "https://example.com/a.jpg" })), "invalidTheme");
 });
 
@@ -73,6 +79,14 @@ test("changing only the picture or the stamp area is a change to publish", () =>
     assert.equal(sameProgram(program({ look: "cutOut", mood: "light" }), live), true);
     assert.equal(sameProgram(program({ look: "checks", mood: "light" }), live), false);
     assert.equal(sameProgram(program({ look: "cutOut", mood: "dark" }), live), false);
+});
+
+test("changing the products or their order is a change to publish", () => {
+    const program = (products?: unknown) => parseProgram({ requiredPunches: 10, rewardDescription: "One drink", theme: { ...validTheme, products } });
+    const live = program(["latteHeart", "doughnutPink"]);
+    assert.equal(sameProgram(program(["latteHeart", "doughnutPink"]), live), true);
+    for (const other of [["doughnutPink", "latteHeart"], ["latteHeart"], undefined]) assert.equal(sameProgram(program(other), live), false);
+    assert.equal(sameProgram(program(null), program()), true);
 });
 
 test("business rules match PartnerStore.saveBusiness", () => {

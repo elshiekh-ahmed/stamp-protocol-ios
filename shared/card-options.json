@@ -13,6 +13,17 @@
       "what": "How dark the card is.",
       "values": ["dark", "light", "bright"]
     },
+    "product": {
+      "what": "A 3D product that fills the card, one per stamp. A card has one to four of these, or none for a paper card.",
+      "values": [
+        "latteHeart", "latteRosetta", "latteTulip", "americano",
+        "icedLatte", "coldBrew", "icedCaramel", "icedMocha",
+        "togoRed", "togoPink", "togoGreen", "togoBlue",
+        "bobaMilk", "bobaStrawberry", "bobaMatcha", "bobaThai",
+        "doughnutPink", "doughnutChocolate", "doughnutVanilla", "doughnutCherry",
+        "croissantPlain", "croissantChocolate", "cookieChip", "cookieCocoa"
+      ]
+    },
     "typeface": {
       "what": "The card's lettering.",
       "values": ["standard", "rounded", "serif", "monospaced"]
