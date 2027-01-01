@@ -69,7 +69,7 @@ struct BusinessWelcomeView: View {
                 .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 PageTitle(text: "Make a stamp card for your shop")
                     .accessibilityIdentifier("heading.businessWelcome")
-                Text("Name it, pick a card, publish.")
+                Text("Name it, pick a stamp, publish.")
                     .font(.system(.body, design: .rounded).weight(.semibold))
                     .foregroundStyle(Color.muted)
                     .fixedSize(horizontal: false, vertical: true)

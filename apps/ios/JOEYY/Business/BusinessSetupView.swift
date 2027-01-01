@@ -36,9 +36,11 @@ enum StartStep: String, CaseIterable, Identifiable {
     }
 }
 
-/// A new owner's first card: name it, pick one, make it yours, and sign in only to publish it.
+/// A new owner's first card, one question at a time: its name, stamp, color and text. Signing in waits until it's published.
 struct BusinessSetupView: View {
-    private enum Step: Int { case name, pick, reward, items, color, check, live, tryIt }
+    private enum Step: Int { case name, stamp, color, text, check, live, tryIt }
+    /// Where the one card being made is saved.
+    private static let mine = "Your card"
 
     let onDone: () -> Void
     @Environment(PartnerStore.self) private var store
@@ -50,6 +52,12 @@ struct BusinessSetupView: View {
     @State private var step = Step.name
     @State private var hasLoaded = false
     @State private var group = ReadyCard.Group.all
+    @State private var showingExamples = false
+    @State private var mixing = false
+    @State private var pickingLogo = false
+    @State private var note: String?
+    /// A logo taken off for another stamp, so coming back to it doesn't mean choosing it again.
+    @State private var spareLogo: Data?
     @State private var previewStamps = 4
     @State private var nameMissing = false
     @State private var logoMissing = false
@@ -63,30 +71,33 @@ struct BusinessSetupView: View {
     @FocusState private var naming: Bool
 
     private var large: Bool { typeSize.isAccessibilitySize }
-    private var draft: ProgramDraft { setup.card.flatMap { setup.drafts[$0] } ?? .starter }
+    private var saved: ProgramDraft? { setup.card.flatMap { setup.drafts[$0] } }
+    private var draft: ProgramDraft { saved ?? Self.blank }
+    /// Plain paper with empty places, until a stamp is picked.
+    private static let blank: ProgramDraft = {
+        var draft = ProgramDraft.starter
+        CardPalette.all.first { $0.name == "Ink" }?.apply(to: &draft.design.theme)
+        draft.design.theme.cardMood = .light
+        draft.design.theme.products = [.tokenStar]
+        return draft
+    }()
     private var draftBinding: Binding<ProgramDraft> {
         Binding(get: { draft }, set: { if let card = setup.card { setup.drafts[card] = $0 } })
     }
     private var theme: MerchantTheme { draft.design.theme }
     private var name: String { setup.name.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var shownName: String { name.isEmpty ? "Your shop" : name }
-    private var stamps: Int { min(previewStamps, draft.requiredPunches) }
+    private var stamps: Int { saved == nil ? 0 : min(previewStamps, draft.requiredPunches) }
     private var place: Place {
         .businessPreview(name: shownName, location: setup.location, requiredPunches: draft.requiredPunches,
                          reward: draft.rewardDescription.trimmingCharacters(in: .whitespacesAndNewlines))
     }
-    /// Only cards that were really changed are called a draft.
-    private var changed: [String: ProgramDraft] {
-        setup.drafts.filter { id, draft in draft != ReadyCard.all.first { $0.id == id }?.draft(from: .starter) }
-    }
-
     var body: some View {
         VStack(spacing: 0) {
             header
             switch step {
             case .name: nameStep
-            case .pick: pick
-            case .reward, .items, .color: make
+            case .stamp, .color, .text: make
             case .check: check
             case .live: live
             case .tryIt: PracticeView(place: place, theme: theme, onDone: finish)
@@ -100,7 +111,8 @@ struct BusinessSetupView: View {
             guard !hasLoaded else { return }
             hasLoaded = true
             setup = store.state.setup ?? BusinessSetup(name: store.business?.name ?? "", location: store.business?.location ?? "", logoPNG: store.business?.logoPNG)
-            if setup.card != nil, setup.card.flatMap({ setup.drafts[$0] }) != nil { step = .reward } else if !name.isEmpty { step = .pick }
+            mixing = saved.map { StampKind.on($0.design.theme).count > 1 } ?? false
+            if saved != nil || !name.isEmpty { step = .stamp }
         }
         // The card is published by then, and there's nothing left to keep.
         .onChange(of: setup) { if step.rawValue < Step.live.rawValue { store.saveSetup(setup) } }
@@ -118,6 +130,8 @@ struct BusinessSetupView: View {
         } message: {
             Text(PartnerError.replaceMessage(replacing))
         }
+        .picksLogo($pickingLogo) { setup.logoPNG = $0 }
+        .sheet(isPresented: $showingExamples) { examples.environment(\.cardLogo, logo) }
         .asksForMissingLogo($logoMissing) {
             setup.logoPNG = $0
             publish()
@@ -144,7 +158,7 @@ struct BusinessSetupView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Back")
                 .accessibilityIdentifier("setup.back")
-                SetupProgress(now: step == .name ? 1 : step == .pick ? 2 : step == .check ? 4 : 3)
+                SetupProgress(now: step.rawValue + 1)
                 BugReportButton()
             }
             .padding(.leading, 20)
@@ -174,13 +188,13 @@ struct BusinessSetupView: View {
         .onAppear { naming = name.isEmpty }
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: 2) {
-                Button("Next") { show(.pick) }
+                Button("Next") { show(.stamp) }
                     .buttonStyle(PrimaryButton())
                     .disabled(name.isEmpty)
                     .accessibilityIdentifier("setup.named")
                 // Publishing asks for the name again, so nobody gets stuck here.
                 if name.isEmpty {
-                    Button("Not sure yet") { show(.pick) }
+                    Button("Not sure yet") { show(.stamp) }
                         .font(.system(.subheadline, design: .rounded).weight(.heavy))
                         .buttonStyle(.plain)
                         .frame(maxWidth: .infinity, minHeight: 44)
@@ -193,22 +207,81 @@ struct BusinessSetupView: View {
         }
     }
 
-    private var pick: some View {
+    /// Finished cards, for anyone who'd rather start from one.
+    private var examples: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                title("Pick a card")
-                ReadyCardGrid(group: $group, drafts: changed, name: shownName) { card in
-                    if setup.drafts[card.id] == nil { setup.drafts[card.id] = card.draft(from: .starter) }
-                    setup.card = card.id
+            VStack(alignment: .leading, spacing: 16) {
+                HStack {
+                    Spacer()
+                    Button("Close") { showingExamples = false }
+                        .font(.system(.body, design: .rounded).weight(.heavy))
+                        .buttonStyle(TextButton())
+                        .frame(minHeight: 44)
+                        .accessibilityIdentifier("setup.examples.close")
+                }
+                title("Start from an example")
+                Text("You can change everything on it.")
+                    .font(.system(.body, design: .rounded).weight(.semibold)).foregroundStyle(Color.muted)
+                ReadyCardGrid(group: $group, drafts: [:], name: shownName, onlyProducts: true) { card in
+                    setup.card = Self.mine
+                    setup.drafts = [Self.mine: card.draft(from: .starter)]
+                    setup.ownColor = true
+                    setup.ownReward = nil
+                    let kinds = StampKind.on(draft.design.theme)
+                    settleLogo(kinds)
+                    mixing = kinds.count > 1
                     previewStamps = 4
-                    show(.reward)
+                    note = nil
+                    showingExamples = false
                 }
             }
             .padding(.horizontal, 20)
-            .padding(.top, 8)
+            .padding(.top, 12)
             .padding(.bottom, 32)
         }
-        .scrollDismissesKeyboard(.immediately)
+        .background { AppBackground() }
+    }
+
+    private func pick(_ kind: StampKind) {
+        var draft = draft, kinds = saved == nil ? [] : StampKind.on(draft.design.theme)
+        note = nil
+        if !mixing { kinds = [kind] }
+        else if kinds.contains(kind) {
+            guard kinds.count > 1 else { note = "A card needs at least one."; return }
+            kinds.removeAll { $0 == kind }
+        } else {
+            if StampKind.clash(kind, with: kinds) { note = "These share one seal, so \(kind.isLogo ? "your logo" : "the \(kind.name.lowercased())") took its place." }
+            else if kinds.count >= CardProduct.limit { note = "You have four. Take one off first."; return }
+            kinds.append(kind)
+        }
+        StampKind.set(kinds, on: &draft.design)
+        kinds = StampKind.on(draft.design.theme)
+        if let first = kinds.first {
+            if setup.ownColor != true {
+                CardPalette.all.first { $0.name == first.palette }?.apply(to: &draft.design.theme)
+                draft.design.theme.cardMood = first.mood
+            }
+            if setup.ownReward != true { draft.rewardDescription = first.reward }
+        }
+        settleLogo(kinds)
+        previewStamps = min(4, draft.requiredPunches - 1)
+        setup.card = Self.mine
+        setup.drafts = [Self.mine: draft]
+        if kind.isLogo, kinds.contains(kind), setup.logoPNG == nil { pickingLogo = true }
+    }
+
+    /// A shape like the scissors is printed where a logo would be, so the logo steps aside while one is on the card.
+    private func settleLogo(_ kinds: [StampKind]) {
+        if kinds.contains(where: { $0.isPrinted && !$0.isLogo }) {
+            if let logo = setup.logoPNG { spareLogo = logo; setup.logoPNG = nil }
+        } else if setup.logoPNG == nil { setup.logoPNG = spareLogo }
+    }
+
+    private func setMixing(_ mix: Bool) {
+        mixing = mix
+        note = nil
+        let kinds = saved.map { StampKind.on($0.design.theme) } ?? []
+        if !mix, kinds.count > 1 { pick(kinds[0]) }
     }
 
     private func nameField(_ label: String, showsLabel: Bool = true) -> some View {
@@ -218,7 +291,7 @@ struct BusinessSetupView: View {
                 .font(.system(.body, design: .rounded).weight(.bold))
                 .textContentType(.organizationName)
                 .submitLabel(step == .name ? .next : .done)
-                .onSubmit { if step == .name, !name.isEmpty { show(.pick) } }
+                .onSubmit { if step == .name, !name.isEmpty { show(.stamp) } }
                 .focused($naming)
                 .padding(.horizontal, 14)
                 .frame(minHeight: 52)
@@ -262,9 +335,11 @@ struct BusinessSetupView: View {
         }
     }
 
-    /// Why the buttons don't work yet.
+    /// Why the button doesn't work yet, said on the button itself.
     private var problem: String? {
-        do { _ = try draft.validated() } catch PartnerError.missingReward { return "Type a reward first." } catch { return error.localizedDescription }
+        if saved == nil { return "Pick a stamp first" }
+        guard step == .text else { return nil }
+        do { _ = try draft.validated() } catch PartnerError.missingReward { return "Type a reward first" } catch { return error.localizedDescription }
         return nil
     }
 
@@ -280,65 +355,83 @@ struct BusinessSetupView: View {
 
     private var hint: some View {
         Button(action: tryStamp) {
-            Text(stamps >= draft.requiredPunches ? "Start again" : "Tap the card to try a stamp")
+            Text(note ?? (saved == nil ? (step == .stamp && mixing ? "Pick up to four to mix." : " ")
+                          : step == .stamp && mixing && StampKind.on(theme).count < 2 ? "Pick up to four to mix."
+                          : stamps >= draft.requiredPunches ? "Start again" : "Tap the card to try a stamp"))
                 .font(.system(.subheadline, design: .rounded).weight(.bold))
-                .foregroundStyle(Color.muted)
-                .frame(maxWidth: .infinity, minHeight: 44)
+                .foregroundStyle(note == nil ? Color.muted : Color.primary)
+                .frame(maxWidth: .infinity, minHeight: 36)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .disabled(saved == nil)
+        .accessibilityHidden(saved == nil && !mixing)
         .accessibilityIdentifier("card.addStamp")
     }
 
     private var question: String {
         switch step {
-        case .reward: "What do they get?"
-        case .items: theme.products == nil ? "What does a stamp look like?" : "What goes on the card?"
-        default: "What color?"
+        case .stamp: "Pick your stamp"
+        case .color: "Pick your color"
+        default: "What do they get for free?"
         }
     }
 
+    private var colorBinding: Binding<MerchantTheme> {
+        Binding(get: { theme }, set: { draftBinding.wrappedValue.design.theme = $0; setup.ownColor = true })
+    }
+    private var rewardBinding: Binding<ProgramDraft> {
+        Binding(get: { draft }, set: { new in
+            if new.rewardDescription != draft.rewardDescription { setup.ownReward = true }
+            draftBinding.wrappedValue = new
+        })
+    }
+
     private var tray: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(question)
-                .font(.system(.title3, design: .rounded).weight(.black))
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityIdentifier("setup.question")
+        VStack(alignment: .leading, spacing: 10) {
+            let layout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout())
+            layout {
+                Text(question)
+                    .font(.system(.title3, design: .rounded).weight(.black))
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("setup.question")
+                if !large { Spacer(minLength: 8) }
+                if step == .stamp {
+                    Button("See examples") { showingExamples = true }
+                        .font(.system(.subheadline, design: .rounded).weight(.heavy))
+                        .buttonStyle(TextButton())
+                        .accessibilityIdentifier("setup.examples")
+                }
+            }
+            .frame(minHeight: 44)
             Group {
                 switch step {
-                case .reward: RewardChoices(draft: draftBinding, typing: $typing)
-                case .items:
-                    if theme.products == nil { PunchPicker(theme: draftBinding.design.theme) } else { ItemChoices(theme: draftBinding.design.theme) { setup.logoPNG = $0 } }
-                default: ColorChoices(theme: draftBinding.design.theme, hasPhoto: false)
+                case .stamp:
+                    StampChoices(theme: theme, hasPicked: saved != nil, mixing: Binding(get: { mixing }, set: { setMixing($0) }), pick: { pick($0) }) { pickingLogo = true }
+                case .color:
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(setup.ownColor == true ? "You can change it any time." : "We picked one that goes with your stamp.")
+                            .font(.system(.subheadline, design: .rounded).weight(.semibold)).foregroundStyle(Color.muted)
+                        ColorChoices(theme: colorBinding, hasPhoto: false)
+                    }
+                default:
+                    VStack(alignment: .leading, spacing: 12) {
+                        RewardChoices(draft: rewardBinding, typing: $typing, showsRange: false)
+                        if !typing { LetteringChoices(theme: draftBinding.design.theme) }
+                    }
                 }
             }
             // One height for every question, so the card above never jumps.
-            .frame(maxWidth: .infinity, minHeight: typing || large ? nil : 196, alignment: .top)
+            .frame(maxWidth: .infinity, minHeight: typing || large ? nil : 222, alignment: .top)
             if !typing {
-                Button(step == .color ? "Looks good" : "Next") { show(step == .reward ? .items : step == .items ? .color : .check) }
+                Button(problem ?? "Next") { show(step == .stamp ? .color : step == .color ? .text : .check) }
                     .buttonStyle(PrimaryButton())
                     .disabled(problem != nil)
                     .accessibilityIdentifier("setup.next")
-                if let problem {
-                    // In the place of Skip, so nothing moves.
-                    Text(problem)
-                        .font(.system(.subheadline, design: .rounded).weight(.bold))
-                        .foregroundStyle(Color.muted)
-                        .multilineTextAlignment(.center)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .accessibilityIdentifier("setup.problem")
-                } else if step != .color {
-                    Button("Skip, it looks good already") { show(.check) }
-                        .font(.system(.subheadline, design: .rounded).weight(.heavy))
-                        .buttonStyle(.plain)
-                        .foregroundStyle(Color.primary)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .accessibilityIdentifier("setup.skip")
-                }
             }
         }
         .padding(.horizontal, 16)
-        .padding(.top, 16)
+        .padding(.top, 8)
         .padding(.bottom, 8)
         .background {
             UnevenRoundedRectangle(topLeadingRadius: 24, topTrailingRadius: 24).fill(Color.surface)
@@ -362,7 +455,7 @@ struct BusinessSetupView: View {
                             .font(.system(.title3, design: .rounded).weight(.black))
                             .fixedSize(horizontal: false, vertical: true)
                             .accessibilityIdentifier("setup.promise")
-                        Button("Change") { show(.reward) }
+                        Button("Change") { show(.text) }
                             .font(.system(.body, design: .rounded).weight(.heavy))
                             .buttonStyle(TextButton())
                             .frame(minHeight: 44)
@@ -445,17 +538,17 @@ struct BusinessSetupView: View {
     private func show(_ next: Step) {
         typing = false
         naming = false
+        note = nil
         step = next
     }
 
     private func back() {
         switch step {
         case .name: onDone()
-        case .pick: show(.name)
-        case .reward: show(.pick)
-        case .items: show(.reward)
-        case .color: show(.items)
-        default: show(.color)
+        case .stamp: show(.name)
+        case .color: show(.stamp)
+        case .text: show(.color)
+        default: show(.text)
         }
     }
 
@@ -494,10 +587,10 @@ struct BusinessSetupView: View {
     }
 }
 
-/// Where the owner is: four named steps.
+/// Where the owner is, by name.
 private struct SetupProgress: View {
     let now: Int
-    private let steps = ["Name", "Pick", "Design", "Publish"]
+    private let steps = ["Name", "Stamp", "Color", "Text", "Publish"]
     @Environment(\.appAccent) private var accent
 
     var body: some View {

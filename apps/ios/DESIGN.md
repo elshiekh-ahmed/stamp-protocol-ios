@@ -66,7 +66,7 @@ Playful but clean: cut coloured card, not cartoons and not flat pastel (`PaperCa
   a printed look. Same size, edge, grain, type and colours as every other card. Empty places are the product's outline cut
   into the card, a stamp drops the product in, the last place is mint, and a full card turns mint. A business's own photo
   still wins. Pictures share one camera and light, so new ones must match.
-- **Businesses start from a finished card** (`ReadyCard`): name it, pick a card, make it yours, publish. The name comes first, so every card already has it. Only show the tabs that
+- **Businesses answer one question at a time**: name, stamp, color, text, publish. The card above fills in as they go. The stamp (`StampKind`) comes before the color because it says what they do, so it can bring a color and a reward. Finished cards (`ReadyCard`) are examples to start from, never the first thing asked. Only show the tabs that
   change that card, and keep a changed card as a draft when someone looks at another.
 - **Grain stays quiet** (`PaperGrain`): full strength on cards, about half on page backgrounds. Turn it down if it looks
   speckled or woody.
