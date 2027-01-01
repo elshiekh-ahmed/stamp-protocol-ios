@@ -83,6 +83,13 @@ final class PartnerStore {
         do { try persist(next) } catch { storageError = error.localizedDescription }
     }
 
+    func saveEdit(_ edit: CardEdit?) {
+        guard state.edit != edit else { return }
+        var next = state
+        next.edit = edit
+        do { try persist(next) } catch { storageError = error.localizedDescription }
+    }
+
     func finish(_ step: StartStep) {
         guard state.business != nil else { return }
         var next = state

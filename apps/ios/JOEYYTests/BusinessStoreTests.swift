@@ -403,6 +403,35 @@ final class BusinessStoreTests: XCTestCase {
         XCTAssertNil(makeStore().business, "Nothing exists until it's published")
     }
 
+    @MainActor func testUnpublishedChangesToALiveCardSurviveClosingTheApp() throws {
+        let store = makeStore()
+        try store.saveBusiness(name: "Kite Repair", location: "", logoPNG: nil)
+        let live = try store.publish(ReadyCard.all[0].draft(from: .starter))
+        var draft = ProgramDraft(version: live)
+        draft.rewardDescription = "Two lattes"
+        let edit = CardEdit(basedOn: live.id, draft: draft)
+        store.saveEdit(edit)
+        XCTAssertEqual(makeStore().state.edit, edit)
+        XCTAssertEqual(makeStore().currentProgram, live, "Customers still have the published one")
+        store.startOver()
+        XCTAssertNil(makeStore().state.edit)
+    }
+
+    func testALogoStampAsksForALogoUnlessTheShopHasItsOwnShape() {
+        func draft(_ name: String) -> ProgramDraft { ReadyCard.all.first { $0.name == name }!.draft(from: .starter) }
+        var logo = draft("Your logo")
+        XCTAssertTrue(logo.needsLogo(nil))
+        XCTAssertFalse(logo.needsLogo(Data([1])))
+        logo.useStarForLogo()
+        XCTAssertEqual(logo.design.theme.products, [.tokenStar])
+        XCTAssertFalse(logo.needsLogo(nil))
+        for name in ["Barber", "Florist", "Pet shop", "Spa", "Bookshop", "Lattes"] { XCTAssertFalse(draft(name).needsLogo(nil), name) }
+        var mixed = draft("Any business")
+        mixed.design.theme.products = [.tokenStar, .tokenLogo]
+        mixed.useStarForLogo()
+        XCTAssertEqual(mixed.design.theme.products, [.tokenStar], "Never the same stamp twice")
+    }
+
     @MainActor func testGettingStartedFollowsWhatIsReallyDone() throws {
         let store = makeStore()
         try store.saveBusiness(name: "Kite Repair", location: "", logoPNG: nil)

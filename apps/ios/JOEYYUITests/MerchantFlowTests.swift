@@ -163,7 +163,7 @@ final class MerchantFlowTests: XCTestCase {
         capture("Setup - name", app: app)
         app.buttons["setup.unnamed"].tap()
         pickFirstCard("Florist", group: "Shops & services", in: app)
-        for question in ["What do they get?", "What does a stamp look like?", "What color?"] {
+        for question in ["What do they get?", "What goes on the card?", "What color?"] {
             XCTAssertEqual(app.staticTexts["setup.question"].label, question)
             XCTAssertTrue(app.buttons["setup.next"].isHittable, "Every question fits without scrolling")
             if question == "What color?" { app.buttons["card.palette.Green"].tap() }
@@ -205,11 +205,19 @@ final class MerchantFlowTests: XCTestCase {
         app.buttons["setup.next"].tap()
         app.buttons["card.item.tokenSun"].tap()
         app.buttons["card.item.tokenLogo"].tap()
+        // The photo library opens by itself, because a logo stamp needs a logo.
+        let cancel = app.buttons["Cancel"].firstMatch
+        XCTAssertTrue(cancel.waitForExistence(timeout: 10))
+        cancel.tap()
+        XCTAssertTrue(app.buttons["card.item.tokenLogo"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["card.item.tokenLogo"].isSelected)
         capture("Setup - logo stamp", app: app)
         app.buttons["setup.skip"].tap()
         XCTAssertEqual(app.staticTexts["setup.promise"].label, "Collect 8 stamps for a free visit")
         app.buttons["setup.publish"].tap()
+        let star = app.buttons["Use a star instead"].firstMatch
+        XCTAssertTrue(star.waitForExistence(timeout: 10), "Publishing never hides that the logo is missing")
+        star.tap()
         let tryIt = app.buttons["setup.try"]
         XCTAssertTrue(tryIt.waitForExistence(timeout: 10))
         tryIt.tap()
@@ -358,10 +366,10 @@ final class MerchantFlowTests: XCTestCase {
         publishFirstCard(business: "Norema Cafe", in: app)
         let publish = app.buttons["card.publish"]
         // Picking what the business is gives a finished card, and every choice fits under it without scrolling.
-        pickReadyCard("Bookshop", group: "Shops & services", in: app)
+        pickReadyCard("Cafe", group: "Coffee", in: app)
         XCTAssertTrue(publish.isEnabled)
         app.buttons["card.tab.look"].tap()
-        XCTAssertTrue(app.buttons["card.look.cutOut"].isSelected)
+        XCTAssertTrue(app.buttons["card.look.slopes"].isSelected)
         let card = app.descendants(matching: .any)["card.preview"].firstMatch
         for look in ["slopes", "waves", "cutOut", "bigStamp", "print", "stripes", "checks", "bigName"] {
             app.buttons["card.look.\(look)"].tap()
