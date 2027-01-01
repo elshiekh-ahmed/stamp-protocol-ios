@@ -75,7 +75,7 @@ To stop GitHub uploading, delete the key in App Store Connect (Team Keys → Rev
 1. Run the next steps from the `apps/ios` folder.
 2. Raise the **build number** (`CURRENT_PROJECT_VERSION`) in `project.yml`, then run `xcodegen generate` so `JOEYY.xcodeproj` matches. TestFlight refuses a build number it has seen before (GitHub's builds are numbered above `TESTFLIGHT_BUILD_BASE`, 100 by default, so go above the last one).
 3. Build and archive the dev app:
-   `node Tools/archive-live-tap.mjs https://joeyy-api.happycoast-32e2d60b.westus.azurecontainerapps.io --prototype`
+   `node Tools/archive-live-tap.mjs https://api-dev.thejoeyy.site`
    For the prod app: `xcodebuild -project JOEYY.xcodeproj -scheme "JOEYY Prod" -configuration Production -destination generic/platform=iOS -archivePath .build/prod/JOEYY.xcarchive -allowProvisioningUpdates archive`
 4. Upload to TestFlight:
    `xcodebuild -exportArchive -archivePath .build/native-release/JOEYY.xcarchive -exportOptionsPlist .build/testflight/UploadOptions.plist -exportPath .build/testflight/out -allowProvisioningUpdates`
@@ -107,13 +107,17 @@ Both containers are always deployed together as one unit. (The shared Node api, 
 
 ## 3. Updating the database
 
-Database changes are **never automatic**. This is on purpose, because a bad change can damage real data.
+Database changes run when the backend is deployed, just before the new version goes live (once `DEPLOY_MIGRATE` is
+switched on; see `infra/README.md` → "Migrations during deploys"). They are still reviewed like any other change, and a
+bad one can damage real data, so test them well.
 
 1. Add a new numbered SQL file, for example `services/api/db/migrations/0009_add_rewards.sql` (the next free number). Never edit an old file.
 2. Test it locally with `npm test` in `services/api/` and `dotnet test` in `services/api-dotnet/`.
-3. Apply it: Actions → **Migrate database** → `dev`. Check dev. Then run it again with `prod` (a reviewer approves).
-   (Dev can also be migrated by hand from `services/api/`: `MIGRATION_ROLE=joeyyadmin npm run migrate`.)
-4. Then deploy the containers that use the change.
+3. Merge it. The dev deploy applies it, then starts the new version. Prod gets it with the next approved release.
+   Until `DEPLOY_MIGRATE` is on, apply it by hand first: Actions → **Migrate database** → `dev`, check dev, then `prod`
+   (a reviewer approves). (Or from the repository root: `PGUSER=<your Entra login> infra/migrate.sh`.)
+4. A change must keep the version that's running now working (add first; remove in a later release), because that
+   version keeps serving while it runs.
 
 The database remembers which files it has already run, in a table called `schema_migrations`, so each file runs only once.
 

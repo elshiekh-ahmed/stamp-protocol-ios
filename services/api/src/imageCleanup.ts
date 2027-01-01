@@ -3,7 +3,7 @@ import { isImageKey, LocalImageStore, type ImageStore } from "./images.ts";
 
 // Image cleanup (docs/backend-spec.md section 3.2) -----------------------------------------------
 //
-// An image is in use while a business's logo_key or any program version's cover_key points to it.
+// An image is in use while a business's logo_key or store_photo_key, or any program version's cover_key, points to it.
 // Covers on older versions stay in use, because version history shows them. Everything else is
 // deleted once it's older than the grace period: logos that were replaced, and uploads that were
 // never saved (the apps upload first and attach the key in a second request).
@@ -40,7 +40,7 @@ export interface CleanupResult {
 
 const UNUSED = `
     i.created_at < $1
-    AND NOT EXISTS (SELECT 1 FROM businesses b WHERE b.logo_key = i.storage_key)
+    AND NOT EXISTS (SELECT 1 FROM businesses b WHERE b.logo_key = i.storage_key OR b.store_photo_key = i.storage_key)
     AND NOT EXISTS (SELECT 1 FROM program_versions v WHERE v.cover_key = i.storage_key)`;
 
 /** One cleanup at a time per schema, even with several API instances or developers running. */

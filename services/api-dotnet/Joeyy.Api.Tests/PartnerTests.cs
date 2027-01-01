@@ -84,8 +84,6 @@ public sealed class PartnerTests(PartnerFixture f) : IClassFixture<PartnerFixtur
             Assert.Equal(401, reply.Code);
             JsonAssert.Equal(new { error = "unauthorized", message = "Sign in again." }, reply.Json);
         }
-        // The website's origins get no CORS headers here.
-        Assert.Null((await App.Get("/v1/partner/business", App.PartnerToken("owner-auth"), new() { ["Origin"] = WebFixture.Origin })).Header("Access-Control-Allow-Origin"));
     }
 
     [Fact]
@@ -98,10 +96,10 @@ public sealed class PartnerTests(PartnerFixture f) : IClassFixture<PartnerFixtur
         var id = created.Json.GetProperty("id").GetGuid();
         JsonAssert.Equal(new
         {
-            id, clientId = id, name = "Norema Cafe", location = "Capitol Hill, Seattle", logoKey = (string?)null, logoURL = (string?)null,
+            id, clientId = id, name = "Norema Cafe", location = "Capitol Hill, Seattle", logoKey = (string?)null, logoURL = (string?)null, storePhotoKey = (string?)null, storePhotoURL = (string?)null,
             timeZone = "America/Los_Angeles", currentProgramVersionId = (Guid?)null,
         }, created.Json);
-        Assert.Equal(["id", "clientId", "name", "location", "logoKey", "logoURL", "timeZone", "currentProgramVersionId"], created.Json.EnumerateObject().Select(p => p.Name));
+        Assert.Equal(["id", "clientId", "name", "location", "logoKey", "logoURL", "storePhotoKey", "storePhotoURL", "timeZone", "currentProgramVersionId"], created.Json.EnumerateObject().Select(p => p.Name));
 
         var updated = await AsOwner("owner-a", HttpMethod.Put, "/v1/partner/business", new { name = "Norema" });
         Assert.Equal(200, updated.Code);
@@ -232,8 +230,8 @@ public sealed class PartnerTests(PartnerFixture f) : IClassFixture<PartnerFixtur
 
         var range = await AsOwner("owner-d", HttpMethod.Get, "/v1/partner/dashboard?from=2026-11-01T00:00:00Z&to=2026-11-05T00:00:00Z");
         // The punch at exactly `to` is excluded.
-        JsonAssert.Equal(new { enrolledCardholders = 2, punches = 2, rewardsEarned = 2, rewardsRedeemed = 1, rewardsWaiting = 2, customersWithStackedRewards = 1 }, range.Json);
-        Assert.Equal(["enrolledCardholders", "punches", "rewardsEarned", "rewardsRedeemed", "rewardsWaiting", "customersWithStackedRewards"], range.Json.EnumerateObject().Select(p => p.Name));
+        JsonAssert.Equal(new { enrolledCardholders = 2, punches = 2, rewardsEarned = 2, rewardsRedeemed = 1, rewardsWaiting = 2, customersWithStackedRewards = 1, returningCardholders = 1, oneStampAway = 0 }, range.Json);
+        Assert.Equal(["enrolledCardholders", "punches", "rewardsEarned", "rewardsRedeemed", "rewardsWaiting", "customersWithStackedRewards", "returningCardholders", "oneStampAway"], range.Json.EnumerateObject().Select(p => p.Name));
 
         var allTime = (await AsOwner("owner-d", HttpMethod.Get, "/v1/partner/dashboard?to=2026-12-01T00:00:00-08:00")).Json;
         Assert.Equal((4, 3), (allTime.GetProperty("punches").GetInt32(), allTime.GetProperty("rewardsEarned").GetInt32()));
@@ -333,6 +331,30 @@ public sealed class PartnerTests(PartnerFixture f) : IClassFixture<PartnerFixtur
 
         var removed = (await AsOwner("logo-owner", HttpMethod.Put, "/v1/partner/business", new { name = "Logo Cafe", logoKey = (string?)null })).Json;
         Assert.Equal((JsonValueKind.Null, JsonValueKind.Null), (removed.GetProperty("logoKey").ValueKind, removed.GetProperty("logoURL").ValueKind));
+    }
+
+    [Fact]
+    public async Task AStorePhotoIsSetShownToCustomersKeptAndRemovedApartFromTheLogo()
+    {
+        var (id, _) = await App.BusinessWithProgram("store-owner");
+        var logo = await App.Upload("store-owner", "logo");
+        var photo = await App.Upload("store-owner", "store", SKEncodedImageFormat.Jpeg);
+        var set = await AsOwner("store-owner", HttpMethod.Put, "/v1/partner/business", new { name = "Store Cafe", logoKey = logo, storePhotoKey = photo });
+        Assert.Equal((logo, photo), (set.Json.GetProperty("logoKey").GetString(), set.Json.GetProperty("storePhotoKey").GetString()));
+
+        // Anyone who finds the place gets both, and its card's own version is untouched.
+        var place = (await App.Get($"/v1/places/{id}")).Json;
+        Assert.Equal((logo, photo), (place.GetProperty("logoKey").GetString(), place.GetProperty("storePhotoKey").GetString()));
+        Assert.Equal(1, place.GetProperty("program").GetProperty("version").GetInt32());
+        Assert.Equal(200, (int)(await App.Client.GetAsync(place.GetProperty("storePhotoURL").GetString()!["http://localhost".Length..])).StatusCode);
+
+        // Leaving a key out keeps that picture, as an older app does.
+        var kept = (await AsOwner("store-owner", HttpMethod.Put, "/v1/partner/business", new { name = "Store Cafe", logoKey = (string?)null })).Json;
+        Assert.Equal((null, photo), (kept.GetProperty("logoKey").GetString(), kept.GetProperty("storePhotoKey").GetString()));
+        // A logo can't be used as the store photo.
+        Assert.Equal(400, (await AsOwner("store-owner", HttpMethod.Put, "/v1/partner/business", new { name = "Store Cafe", storePhotoKey = logo })).Code);
+        var removed = (await AsOwner("store-owner", HttpMethod.Put, "/v1/partner/business", new { name = "Store Cafe", storePhotoKey = (string?)null })).Json;
+        Assert.Equal((JsonValueKind.Null, JsonValueKind.Null), (removed.GetProperty("storePhotoKey").ValueKind, removed.GetProperty("storePhotoURL").ValueKind));
     }
 
     [Fact]

@@ -1,0 +1,25 @@
+{
+  "about": "The one list of each card option. The iPhone app, the website, both APIs and the database each keep their own copy; `node .github/scripts/shared-lists.mjs check` (CI workflow 'Shared lists') fails when a copy doesn't match. Change this file first, then every copy the check names. Only ever add a value: an older app shows one it doesn't know as its default.",
+  "lists": {
+    "punch": {
+      "what": "The shape a business punches into its card.",
+      "values": ["bean", "book", "bread", "cup", "flower", "paw", "scissors", "star", "heart", "leaf"]
+    },
+    "look": {
+      "what": "How the card's picture is drawn.",
+      "values": ["slopes", "waves", "cutOut", "bigStamp", "print", "stripes", "checks", "bigName"]
+    },
+    "mood": {
+      "what": "How dark the card is.",
+      "values": ["dark", "light", "bright"]
+    },
+    "typeface": {
+      "what": "The card's lettering.",
+      "values": ["standard", "rounded", "serif", "monospaced"]
+    },
+    "artwork": {
+      "what": "The card's original background drawing.",
+      "values": ["rail", "cloud", "stone"]
+    }
+  }
+}

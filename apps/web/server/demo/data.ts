@@ -6,6 +6,8 @@ import type { Business, ProgramVersion } from '../../src/api/types';
 interface DemoBusiness {
   business: Business;
   program: ProgramVersion;
+  /** Its owner paused the card on the business site: no stamps. */
+  paused?: boolean;
 }
 
 interface DemoTag {
@@ -26,8 +28,8 @@ export const BUSINESSES: Record<string, DemoBusiness> = {
       requiredPunches: 10,
       rewardDescription: 'One handcrafted drink',
       theme: {
-        lightPaper: '#F7EFD9', lightInk: '#2F241E', darkPaper: '#2F241E', darkInk: '#F7EFD9',
-        typeface: 'serif', artwork: 'cloud', allowsMotion: true,
+        lightPaper: '#DDB094', lightInk: '#26170F', darkPaper: '#2F241E', darkInk: '#F7EFD9',
+        typeface: 'rounded', artwork: 'rail', allowsMotion: true,
       },
     },
   },
@@ -42,8 +44,8 @@ export const BUSINESSES: Record<string, DemoBusiness> = {
       requiredPunches: 8,
       rewardDescription: 'A free espresso',
       theme: {
-        lightPaper: '#F5A174', lightInk: '#351B13', darkPaper: '#5C2C20', darkInk: '#FFE6D5',
-        typeface: 'monospaced', artwork: 'rail', allowsMotion: true,
+        lightPaper: '#FF8A4C', lightInk: '#26170F', darkPaper: '#5C2C20', darkInk: '#FFE6D5',
+        typeface: 'rounded', artwork: 'rail', look: 'stripes', punch: 'cup', allowsMotion: true,
       },
     },
   },
@@ -58,8 +60,8 @@ export const BUSINESSES: Record<string, DemoBusiness> = {
       requiredPunches: 6,
       rewardDescription: 'Any pot of tea',
       theme: {
-        lightPaper: '#DDE9F2', lightInk: '#213849', darkPaper: '#223844', darkInk: '#DCE8F2',
-        typeface: 'rounded', artwork: 'cloud', allowsMotion: true,
+        lightPaper: '#8CCBF7', lightInk: '#10293A', darkPaper: '#223844', darkInk: '#DCE8F2',
+        typeface: 'serif', artwork: 'cloud', punch: 'leaf', mood: 'light', allowsMotion: true,
       },
     },
   },
@@ -74,8 +76,8 @@ export const BUSINESSES: Record<string, DemoBusiness> = {
       requiredPunches: 8,
       rewardDescription: 'One pastry of your choice',
       theme: {
-        lightPaper: '#E8DFC8', lightInk: '#353E2D', darkPaper: '#31382D', darkInk: '#F0E7D2',
-        typeface: 'serif', artwork: 'stone', allowsMotion: true,
+        lightPaper: '#9CD69A', lightInk: '#15301A', darkPaper: '#31382D', darkInk: '#F0E7D2',
+        typeface: 'rounded', artwork: 'rail', look: 'cutOut', punch: 'bread', allowsMotion: true,
       },
     },
   },
@@ -90,8 +92,8 @@ export const BUSINESSES: Record<string, DemoBusiness> = {
       requiredPunches: 8,
       rewardDescription: 'A free bowl of pho',
       theme: {
-        lightPaper: '#F3D9C9', lightInk: '#4A1F1A', darkPaper: '#4A1F1A', darkInk: '#F3D9C9',
-        typeface: 'standard', artwork: 'cloud', allowsMotion: true,
+        lightPaper: '#FF9FB0', lightInk: '#3A121B', darkPaper: '#4A1F1A', darkInk: '#F3D9C9',
+        typeface: 'standard', artwork: 'rail', look: 'bigName', punch: 'heart', allowsMotion: true,
       },
     },
   },
@@ -106,8 +108,8 @@ export const BUSINESSES: Record<string, DemoBusiness> = {
       requiredPunches: 6,
       rewardDescription: 'Any loaf on the shelf',
       theme: {
-        lightPaper: '#E9E2F4', lightInk: '#2E2346', darkPaper: '#2E2346', darkInk: '#E9E2F4',
-        typeface: 'serif', artwork: 'stone', allowsMotion: true,
+        lightPaper: '#BDA2F7', lightInk: '#241542', darkPaper: '#2E2346', darkInk: '#E9E2F4',
+        typeface: 'rounded', artwork: 'rail', look: 'print', punch: 'bread', allowsMotion: true,
       },
     },
   },
@@ -124,8 +126,8 @@ export const BUSINESSES: Record<string, DemoBusiness> = {
       // The one sample place with its own repeat-stamp limit, for the "Already stamped" screen.
       minMinutesBetweenStamps: 30,
       theme: {
-        lightPaper: '#F6E7A8', lightInk: '#3B2E07', darkPaper: '#3B2E07', darkInk: '#F6E7A8',
-        typeface: 'rounded', artwork: 'rail', allowsMotion: true,
+        lightPaper: '#FF8A4C', lightInk: '#26170F', darkPaper: '#3B2E07', darkInk: '#F6E7A8',
+        typeface: 'rounded', artwork: 'stone', punch: 'star', mood: 'bright', allowsMotion: true,
       },
     },
   },
@@ -140,8 +142,8 @@ export const BUSINESSES: Record<string, DemoBusiness> = {
       requiredPunches: 7,
       rewardDescription: 'A double scoop, any flavours',
       theme: {
-        lightPaper: '#CFE7DF', lightInk: '#123B33', darkPaper: '#123B33', darkInk: '#CFE7DF',
-        typeface: 'rounded', artwork: 'cloud', allowsMotion: true,
+        lightPaper: '#8CCBF7', lightInk: '#10293A', darkPaper: '#123B33', darkInk: '#CFE7DF',
+        typeface: 'rounded', artwork: 'rail', look: 'checks', punch: 'flower', allowsMotion: true,
       },
     },
   },

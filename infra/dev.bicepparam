@@ -5,10 +5,12 @@ param envName = 'dev'
 param imageTag = readEnvironmentVariable('IMAGE_TAG')
 param registryName = readEnvironmentVariable('REGISTRY_NAME')
 param keyVaultName = readEnvironmentVariable('KEY_VAULT_NAME')
-param publicBaseURL = readEnvironmentVariable('PUBLIC_BASE_URL', '')
-// Set both once api-dev.thejoeyy.site is bound (infra/README.md, "Permanent addresses").
-param customDomainName = readEnvironmentVariable('CUSTOM_DOMAIN', '')
-param customDomainCertificateName = readEnvironmentVariable('CUSTOM_DOMAIN_CERTIFICATE', '')
+param publicBaseURL = 'https://api-dev.thejoeyy.site'
+param customDomainName = 'api-dev.thejoeyy.site'
+param customDomainCertificateName = 'mc-joeyy-dev-env-api-dev-thejoeyy-0823'
+// The test website: turns on its routes and the app's /v1/customer routes. To go back, remove only this line
+// (infra/README.md, "Moving the test site to joeyy-api").
+param webOrigin = 'https://try.thejoeyy.site'
 
 // The api container runs the ASP.NET backend (services/api-dotnet/). To go back to Node, see infra/README.md.
 param apiImageName = 'joeyy-api-dotnet'

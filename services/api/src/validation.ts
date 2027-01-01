@@ -10,6 +10,7 @@ export const LOCATION_LIMIT = 120; // Business.locationLimit
 export const PUNCH_RANGE = { min: 3, max: 12 }; // Place.punchRange
 export const REWARD_LIMIT = 60; // ProgramDraft.rewardLimit
 
+// The lists below are copies of shared/card-options.json; `node .github/scripts/shared-lists.mjs check` keeps them equal.
 export const TYPEFACES = ["standard", "rounded", "serif", "monospaced"] as const;
 export const ARTWORKS = ["rail", "cloud", "stone"] as const;
 /** The shapes a business can punch: PunchShape in the app, PunchShapes.cs, and migration 0011. */
@@ -41,6 +42,8 @@ export interface BusinessInput {
     timeZone: string;
     /** A key from POST /images, null to remove the logo, or undefined to leave it as it is. */
     logoKey?: string | null;
+    /** The photo of the place, the same way. */
+    storePhotoKey?: string | null;
 }
 
 export interface ProgramInput {
@@ -107,6 +110,7 @@ export function parseBusiness(body: unknown): BusinessInput {
         location,
         timeZone,
         ...(body.logoKey === undefined ? {} : { logoKey: parseImageKey(body.logoKey) }),
+        ...(body.storePhotoKey === undefined ? {} : { storePhotoKey: parseImageKey(body.storePhotoKey) }),
     };
 }
 
@@ -206,7 +210,7 @@ export function parseProgram(body: unknown): ProgramInput {
 
 /** True when two programs would look and behave identically (publishing would change nothing). */
 export function sameProgram(a: ProgramInput, b: ProgramInput): boolean {
-    const keys: (keyof Theme)[] = ["lightPaper", "lightInk", "darkPaper", "darkInk", "typeface", "artwork", "allowsMotion", "punch"];
+    const keys: (keyof Theme)[] = ["lightPaper", "lightInk", "darkPaper", "darkInk", "typeface", "artwork", "allowsMotion", "punch", "look", "mood"];
     return (
         a.requiredPunches === b.requiredPunches &&
         a.rewardDescription === b.rewardDescription &&

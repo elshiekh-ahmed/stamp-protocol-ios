@@ -156,6 +156,8 @@ export function tap(device: Device, picc: string, cmac: string): TapResult {
     return { outcome: 'redeemed', state: cardState(customer, tag.businessId), redemption, identity: who };
   }
 
+  if (BUSINESSES[tag.businessId].paused) return { outcome: 'tagNotActive', business, paused: true };
+
   // No built-in limit on repeat taps: each new tap stamps, unless the business set a minimum gap.
   let card = openCard(customer, tag.businessId);
   const minutes = BUSINESSES[tag.businessId].program.minMinutesBetweenStamps;

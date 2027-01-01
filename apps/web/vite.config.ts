@@ -3,10 +3,10 @@ import { defineConfig, loadEnv, type Plugin } from 'vite';
 // Three modes, picked with --mode (see package.json):
 //   demo  Sample data on the demo backend (server/demo), mounted in the dev and preview servers, with
 //         the Preview states bar. For pitches on the team's phones. VITE_API_BASE is ignored.
-//   api   The test site (try.thejoeyy.site), and the page against an API on this Mac: the dev and
-//         preview servers pass /v1 through to API_TARGET (default http://localhost:8080), so the
-//         page and the API share one origin and the diner's session cookie just works. Marked "Test"
-//         on every page. VITE_API_BASE is ignored.
+//   api   Test data, marked "Test" on every page. The test site (try.thejoeyy.site) is built with
+//         VITE_API_BASE=https://api-dev.thejoeyy.site, the test iPhone app's API. Without it, the page
+//         runs against an API on this Mac: the dev and preview servers pass /v1 through to API_TARGET
+//         (default http://localhost:8080), so the page and the API share one origin.
 //   prod  The prod site: the prod API at VITE_API_BASE, which is required. No demo backend, no Wallet
 //         signing here (the backend signs passes), and no demo code in the bundle.
 // Each mode refuses the other environment's API (checkApi), so test and prod never mix.
@@ -77,15 +77,15 @@ export default defineConfig(({ mode, command }) => {
     console.warn(`\n  Demo mode: ignoring VITE_API_BASE (${apiBase}). The page uses the demo backend.\n`);
   }
   const apiTarget = process.env.API_TARGET || 'http://localhost:8080';
-  if (appMode === 'prod' && apiBase) checkApi(appMode, apiBase, 'VITE_API_BASE');
+  if (appMode !== 'demo' && apiBase) checkApi(appMode, apiBase, 'VITE_API_BASE');
   if (appMode === 'api') checkApi(appMode, apiTarget, 'API_TARGET');
   return {
     appType: 'spa',
     plugins: [siteName(appMode), ...(appMode === 'demo' ? [demoServer()] : [])],
     define: {
       'import.meta.env.VITE_MODE': JSON.stringify(appMode),
-      // Empty means "this origin": demo answers itself, api mode has /v1 passed through to the API.
-      'import.meta.env.VITE_API_BASE': JSON.stringify(appMode === 'prod' ? apiBase : ''),
+      // Empty means "this origin": demo answers itself, and a local api mode has /v1 passed through to the API.
+      'import.meta.env.VITE_API_BASE': JSON.stringify(appMode === 'demo' ? '' : apiBase ?? ''),
     },
     // changeOrigin stays off: the API only accepts a write whose Origin matches the Host it sees.
     ...(appMode === 'api'

@@ -12,6 +12,11 @@ export interface NativeServices {
     verify(url: string): Promise<VerifiedTag>;
     factoryTest: boolean;
     prototypeMode: boolean;
+    /**
+     * Taps per customer per minute (default 30). Each one calls the verifier and writes in a transaction. Per customer,
+     * not per address, so a busy café's shared Wi-Fi doesn't hit it.
+     */
+    tapLimit?: number;
     /** Confirms the private SDM verifier answers, so health checks catch a broken verifier before real taps do. */
     verifierReady?(): Promise<void>;
 }

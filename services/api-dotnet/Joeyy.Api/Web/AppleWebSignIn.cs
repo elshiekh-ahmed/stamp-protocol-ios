@@ -12,7 +12,7 @@ namespace Joeyy.Api.Web;
 /// <summary>
 /// Sign in with Apple on the website (apps/web/docs/identity-and-api.md, "Sign in with Apple and Google"). Off unless
 /// <see cref="ServicesIdSetting"/> is set; then every other setting here is required. Apple matches the return URL
-/// exactly, so PUBLIC_BASE_URL must be the address the Services ID lists, for example https://try.thejoeyy.site.
+/// exactly, so PUBLIC_BASE_URL must be the address the Services ID lists, for example https://api-dev.thejoeyy.site.
 /// </summary>
 public sealed class AppleWebOptions
 {

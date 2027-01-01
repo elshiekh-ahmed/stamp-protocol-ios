@@ -17,7 +17,7 @@ import { ApiError, invalid } from "./errors.ts";
 
 // Image rules (docs/backend-spec.md sections 8.1 and 10) ---------------------------------------
 
-export const IMAGE_KINDS = ["logo", "cover"] as const;
+export const IMAGE_KINDS = ["logo", "cover", "store"] as const;
 export type ImageKind = (typeof IMAGE_KINDS)[number];
 export type ImageContentType = "image/png" | "image/jpeg";
 
@@ -26,7 +26,7 @@ export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 /** Refuses decompression bombs: a small file that decodes to an enormous bitmap. */
 const MAX_INPUT_PIXELS = 50_000_000;
 /** Stored images are scaled down to fit this many pixels on their longest side. */
-const MAX_DIMENSION: Record<ImageKind, number> = { logo: 1024, cover: 2048 };
+const MAX_DIMENSION: Record<ImageKind, number> = { logo: 1024, cover: 2048, store: 2048 };
 
 export const unsupportedImageType = () => new ApiError(415, "unsupportedImageType", "Use a PNG or JPEG image.");
 export const imageTooLarge = () => new ApiError(413, "imageTooLarge", "Use an image smaller than 5 MB.");
@@ -73,7 +73,7 @@ export async function processImage(data: Buffer, kind: ImageKind): Promise<Proce
 // Storage keys -------------------------------------------------------------------------------
 
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
-const KEY_PATTERN = new RegExp(`^businesses/${UUID}/(logo|cover)/${UUID}\\.(png|jpg)$`);
+const KEY_PATTERN = new RegExp(`^businesses/${UUID}/(logo|cover|store)/${UUID}\\.(png|jpg)$`);
 
 /** The blob name for a new image. The business ID comes from the token, never from the client. */
 export function newImageKey(businessId: string, kind: ImageKind, extension: "png" | "jpg"): string {

@@ -8,7 +8,8 @@ The rest of the monorepo (the web page and the shared API) is described in the
 
 ## Live NFC / personal Wallet (the Tap tab)
 
-The Tap tab has two modes, chosen by the `LOYALTY_PROTOTYPE_MODE` build setting:
+The Tap tab has two modes. In JOEYY Dev people switch between them on the tab itself (`TapModeSwitch`), and the
+`LOYALTY_PROTOTYPE_MODE` build setting only picks the one it starts in. The prod app has the account mode only:
 
 - **`NO`: the JOEYY account** (`AccountTapView`). The person signs in with the app's normal sign-in, and the tab shows
   that account's cards from the server (`/v1/customer/cards`, `/taps` and `/cards/{id}/pass` at `JOEYY_API_BASE_URL`,
@@ -187,16 +188,16 @@ The editable icon artwork is `Resources/AppIcon.svg`.
    TestFlight app and accept their invitations. External testers require the
    separate beta review/invitation flow.
 
-For a no-account prototype build, use the guarded archive command (run from `apps/ios`) instead of reusing an old
-temporary URL. An account build (`LOYALTY_PROTOTYPE_MODE=NO`) never calls that server, so archive it in Xcode as
-above:
+Or use the guarded archive command (run from `apps/ios`), which is what GitHub runs. It makes an account build, whose
+Tap tab shows the signed-in account's cards; add `--prototype` for a no-account build:
 
 ```sh
-node Tools/archive-live-tap.mjs https://YOUR-PERMANENT-API-HOST --prototype
+node Tools/archive-live-tap.mjs https://YOUR-PERMANENT-API-HOST
 ```
 
 It rejects disposable Cloudflare addresses, checks `/api/v1/healthz` for native
-NFC readiness and prototype mode (not just the partner database health), and pins that exact HTTPS
+NFC readiness (not just the partner database health) and that account cards, or with `--prototype` the
+no-account mode, are switched on, and pins that exact HTTPS
 origin into the signed archive, requiring the server's Wallet `PUBLIC_BASE_URL`
 to match. It does not create hosting, upload the build, or approve use of
 factory-key tags for valuable rewards. Configure HTTPS hosting separately, or
@@ -528,14 +529,14 @@ GitHub Actions runs these in two stages (see [Continuous integration](../../READ
 
 | When | What runs |
 | --- | --- |
-| Pull requests that change `apps/ios/` (`.github/workflows/ios.yml`, about 8 minutes) | Shard coverage check, the check that `JOEYY.xcodeproj` matches `xcodegen generate`, the build, unit tests, and in parallel the UI smoke tests in `JOEYYUITests/smoke.txt` |
+| Pull requests that change `apps/ios/` (`.github/workflows/ios.yml`, one macOS job) | Shard coverage check, the check that `JOEYY.xcodeproj` matches `xcodegen generate`, one build (Xcode's compilation cache is restored from earlier runs) shared by the unit tests and the UI smoke tests in `JOEYYUITests/smoke.txt`, then the prod app check |
 | After merge to `main` (`.github/workflows/post-merge.yml`, about 15 minutes) | Unit tests and every UI test, split across four parallel jobs by `JOEYYUITests/shards.txt`; a unit test failure reverts the merge, while a UI test that fails twice sets a failure status and opens an issue (no revert) |
-| Nightly at 09:00 UTC, on `main` | The post-merge suite plus the quarantined tests; never reverts |
+| Nightly at 09:00 UTC, on `main` | The post-merge suite (red only for real failures), then the quarantined tests as a separate report that never turns the run red; never reverts |
 
 Every UI test must appear in exactly one shard in `JOEYYUITests/shards.txt` (the gate fails otherwise);
 put a new test in the shortest shard. Tests that already fail are listed in
 `JOEYYUITests/quarantine.txt` (tracked in [#9](https://github.com/elshiekh-ahmed/stamp-protocol-ios/issues/9))
-and skipped everywhere except nightly. Logs and JSON results are uploaded for every job, and
+and skipped everywhere except the nightly's report-only step. Logs and JSON results are uploaded for every job, and
 `.xcresult` bundles for failed ones. A failed project check also uploads the regenerated
 `project.pbxproj` as the `xcodeproj` artifact.
 

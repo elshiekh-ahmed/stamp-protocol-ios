@@ -1,55 +1,18 @@
 import type { CardState } from '../api';
-import { businessHeader } from './business';
-import { el, lowerFirst } from './dom';
+import { placeFacts } from './business';
+import { cardBar } from './card';
+import { el } from './dom';
 import { panelTitle } from './icons';
-import { pageStyle } from './passport';
-import { milestones } from './progress';
-import { rewardVessel } from './vessel';
 
-// The details under a card, like the first design's card page: the restaurant itself,
-// progress to the next reward, recent visits and the card's rules.
+// The details under a card: the place itself, the card's rules, and the diner's other cards.
 
-/**
- * Progress to the next reward, drawn as the reward itself filling up: "3 more visits to one
- * handcrafted drink" beside a cup that's 70% full.
- */
-export function nextReward(state: CardState) {
-  const { card, program, business } = state;
-  const full = card.status === 'completed';
-  const left = card.requiredPunches - card.punches;
-  const reward = lowerFirst(program.rewardDescription);
-  return el(
-    'section',
-    { class: `block panel next${full ? ' is-done' : ''}`, style: pageStyle(state), 'aria-label': 'Your progress' },
-    el(
-      'div',
-      {
-        class: 'next-art',
-        role: 'progressbar',
-        'aria-label': `Progress to ${program.rewardDescription}`,
-        'aria-valuemin': 0,
-        'aria-valuemax': card.requiredPunches,
-        'aria-valuenow': full ? card.requiredPunches : card.punches,
-      },
-      rewardVessel(business.category, full ? 1 : card.punches / card.requiredPunches),
-    ),
-    el(
-      'div',
-      { class: 'next-text' },
-      el('p', { class: 'next-count' }, full ? 'Card full' : left === 1 ? '1 more visit' : `${left} more visits`),
-      el('p', { class: 'next-reward' }, full ? 'Your next visit starts a new page' : `to ${reward}`),
-    ),
-    milestones(state),
-  );
-}
-
-/** The restaurant: cover, logo badge, type of place, address, today's hours and directions. */
+/** Type of place, address, today's hours and directions. */
 export function placeSection(state: CardState) {
   return el(
     'section',
-    { class: 'block panel place-block', style: pageStyle(state), 'aria-label': `About ${state.business.name}` },
-    panelTitle('pin', 'About this place'),
-    businessHeader(state.business, state.program.theme),
+    { class: 'block panel place-block', 'aria-labelledby': 'place-title' },
+    panelTitle('pin', 'About this place', 'place-title'),
+    placeFacts(state.business),
   );
 }
 
@@ -75,20 +38,13 @@ export function cardRules(state: CardState) {
   );
 }
 
-/** The rest of the wallet as tabs, so another card is one tap away without going back to the list. */
+/** The rest of the diner's cards, so another card is one press away. */
 export function otherCards(others: CardState[]) {
   if (!others.length) return null;
   return el(
     'nav',
-    { class: 'block panel other-cards', 'aria-labelledby': 'other-cards-title' },
-    panelTitle('cards', 'Your other cards', 'other-cards-title'),
-    el('div', { class: 'other-cards-list' }, ...others.map((other) =>
-      el(
-        'a',
-        { class: 'peek', style: pageStyle(other), href: `/c?open=${encodeURIComponent(other.business.id)}` },
-        el('span', { class: 'peek-name' }, other.business.name),
-        el('span', { class: 'peek-count' },
-          other.rewardsAvailable.length ? 'Reward ready' : other.card.punches === 1 ? '1 visit' : `${other.card.punches} visits`),
-      ))),
+    { class: 'block other-cards', 'aria-labelledby': 'other-cards-title' },
+    el('h2', { class: 'section-title', id: 'other-cards-title' }, 'Your other cards'),
+    el('div', { class: 'card-bars' }, ...others.map(cardBar)),
   );
 }

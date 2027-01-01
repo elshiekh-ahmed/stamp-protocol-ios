@@ -53,7 +53,22 @@ export interface WebOptions {
     claimUnknownStands?: boolean;
     /** Apple Wallet passes. Without it, "Add to Apple Wallet" answers with no link. */
     wallet?: WebWallet;
+    /** Limits on taps and redeem windows. Defaults to TAPS_PER_DINER_PER_MINUTE and TAPS_PER_ADDRESS_PER_MINUTE. */
+    tapLimits?: TapLimits;
 }
+
+export interface TapLimits {
+    perDiner: number;
+    perAddress: number;
+}
+
+/**
+ * Taps and redeem windows each check a chip and write in a transaction, so they have their own limits. Per diner it is
+ * tight: nobody taps more than a few times a minute. Per address it is generous, because a café's Wi-Fi puts every
+ * phone at the counter behind one address. Same limits as services/api-dotnet/Joeyy.Api/Web/TapLimits.cs.
+ */
+export const TAPS_PER_DINER_PER_MINUTE = 30;
+export const TAPS_PER_ADDRESS_PER_MINUTE = 300;
 
 const COOKIE = "joeyy_web";
 const SESSION_SECONDS = 400 * 86_400;
@@ -499,14 +514,16 @@ export async function webRoutes(app: FastifyInstance, options: WebOptions) {
     const { pool, images, tags, signIn, wallet } = options;
     const perIp = new RateLimiter(SIGN_INS_PER_IP_PER_HOUR, 3_600_000);
     const codeStartsPerIp = new RateLimiter(CODE_STARTS_PER_IP_PER_HOUR, 3_600_000);
+    const tapsPerDiner = new RateLimiter(options.tapLimits?.perDiner ?? TAPS_PER_DINER_PER_MINUTE, 60_000);
+    const tapsPerAddress = new RateLimiter(options.tapLimits?.perAddress ?? TAPS_PER_ADDRESS_PER_MINUTE, 60_000);
 
     const cookie = (value: string, maxAge: number) =>
         `${COOKIE}=${value}; Path=/v1/web; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${options.secureCookie ? "; Secure" : ""}`;
     const setCookie = (reply: FastifyReply, token: string) => reply.header("set-cookie", cookie(token, SESSION_SECONDS));
     const clearCookie = (reply: FastifyReply) => reply.header("set-cookie", cookie("", 0));
 
-    const limit = (limiter: RateLimiter, request: FastifyRequest, reply: FastifyReply) => {
-        const wait = limiter.hit(request.ip);
+    const limit = (limiter: RateLimiter, request: FastifyRequest, reply: FastifyReply, key = request.ip) => {
+        const wait = limiter.hit(key);
         if (wait !== undefined) {
             reply.header("retry-after", String(wait));
             throw tooManyRequests();
@@ -537,10 +554,12 @@ export async function webRoutes(app: FastifyInstance, options: WebOptions) {
     // Taps ---------------------------------------------------------------------------------
 
     app.post("/taps", async (request, reply) => {
+        limit(tapsPerAddress, request, reply);
         const body = objectBody(request);
         const tap = tags.verify(body.picc, body.cmac, body.enc);
         if (!tap) return { outcome: "invalidTag" };
         const existing = await loadSession(pool, request);
+        if (existing) limit(tapsPerDiner, request, reply, existing.customer_id);
         let newToken: string | undefined;
         let stamped: string | undefined;
 
@@ -764,9 +783,11 @@ export async function webRoutes(app: FastifyInstance, options: WebOptions) {
 
     // Redeem windows -----------------------------------------------------------------------
 
-    app.post("/redeem-intents", async (request) => {
+    app.post("/redeem-intents", async (request, reply) => {
+        limit(tapsPerAddress, request, reply);
         const body = objectBody(request);
         const session = await loadSession(pool, request);
+        if (session) limit(tapsPerDiner, request, reply, session.customer_id);
         const rewardId = typeof body.rewardId === "string" && UUID.test(body.rewardId) ? body.rewardId.toLowerCase() : undefined;
         if (!session || !rewardId) throw notFound("This reward is already used.");
         return transaction(pool, async (client) => {

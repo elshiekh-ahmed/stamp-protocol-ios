@@ -15,9 +15,9 @@ public sealed record ImageCleanupResult(bool Skipped, string[] Unused, int Delet
 /// <summary>
 /// Image cleanup (docs/backend-spec.md section 3.2). Mirrors services/api/src/imageCleanup.ts, on the same tables and lock.
 ///
-/// An image is in use while a business's logo_key or any program version's cover_key points to it. Covers on older
+/// An image is in use while a business's logo_key or store_photo_key, or any program version's cover_key, points to it. Covers on older
 /// versions stay in use, because version history shows them. Everything else is deleted once it's older than the
-/// grace period: logos that were replaced, and uploads that were never saved (the apps upload first and attach the
+/// grace period: logos and store photos that were replaced, and uploads that were never saved (the apps upload first and attach the
 /// key in a second request).
 ///
 /// Deleting happens in two steps, so no file is ever forgotten:
@@ -34,7 +34,7 @@ public sealed class ImageCleanup(NpgsqlDataSource pool, IImageStore store, TimeS
 
     private const string Unused = """
         i.created_at < $1
-        AND NOT EXISTS (SELECT 1 FROM businesses b WHERE b.logo_key = i.storage_key)
+        AND NOT EXISTS (SELECT 1 FROM businesses b WHERE b.logo_key = i.storage_key OR b.store_photo_key = i.storage_key)
         AND NOT EXISTS (SELECT 1 FROM program_versions v WHERE v.cover_key = i.storage_key)
         """;
 
