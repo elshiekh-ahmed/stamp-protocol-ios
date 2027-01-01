@@ -13,7 +13,8 @@ public static partial class EnvironmentGuard
     private static readonly string[] Settings =
     [
         "PGHOST", "PGUSER", "AZURE_STORAGE_ACCOUNT", "PUBLIC_BASE_URL", "AUTH_ISSUER", "WEB_ORIGINS",
-        "PASS_TYPE_ID", "WALLET_PASS_TYPE_ID", "GOOGLE_CLIENT_IDS", "APPLE_AUDIENCES", "ACS_EMAIL_ENDPOINT", "ACS_ENDPOINT",
+        "PASS_TYPE_ID", "WALLET_PASS_TYPE_ID", "GOOGLE_CLIENT_IDS", "GOOGLE_WEB_CLIENT_ID", "APPLE_AUDIENCES",
+        "ACS_EMAIL_ENDPOINT", "ACS_ENDPOINT",
     ];
 
     /// <summary>joeyy-dev-* resources and their Azure addresses, the test site and API, the test passes, the test app, and the test Google client.</summary>

@@ -58,7 +58,7 @@ holding a lone surrogate (`"\ud800"`) is refused where Node saves it as U+FFFD; 
 `src/wallet/`. Same answers, rows, cookie and locks as the Node API, on the same database. The website calls one API
 address; that backend serves all `/v1/web` traffic and is the one with `WALLET_*` set (marking passes
 and reporting Wallet status only happen where Wallet runs). Don't serve live website traffic from the other.
-**Off unless `WEB_ROUTES=1`**, which needs migrations `0007_web` and `0008_web_wallet` (and `0009` for Apple sign-in). The other settings are the
+**Off unless `WEB_ROUTES=1`**, which needs migrations `0007_web` and `0008_web_wallet` (and `0009` for Apple or Google sign-in). The other settings are the
 Node API's: `AUTH_MODE=dev`, `TAG_MODE`, `SUN_META_READ_KEY`, `SUN_FILE_READ_KEY`, `WEB_ORIGINS`, and the image
 settings below.
 
@@ -78,8 +78,26 @@ settings below.
   `WebSignIn.Complete` in the same transaction, which puts the browser on the account and merges its guest stamps and
   passes. Phone codes aren't ported yet: `phone/*` answers `503 signInUnavailable`, so keep phone off on the website
   while it is served from here.
-- **Sign in with Apple** (`WebProviderEndpoints.cs`, `AppleWebSignIn.cs`), below. Google on the website isn't built
-  yet: `auth/google/start` sends the diner back with `error=failed`.
+- **Sign in with Apple and Google** (`WebProviderEndpoints.cs`, `AppleWebSignIn.cs`, `GoogleWebSignIn.cs`), below.
+
+### Sign in with Google on the website
+
+The same flow as Apple's, next, with three differences: Google sends the browser back with a `GET`, gets the nonce as
+it is, and wants a plain client secret. It needs migration `0009_web_provider_sign_in` too.
+
+| Setting | What it does |
+|---|---|
+| `GOOGLE_WEB_CLIENT_ID` | The OAuth client of type *Web application* (not the iPhone app's). Switches it on; the verifier then also accepts it as a Google audience. |
+| `GOOGLE_WEB_CLIENT_SECRET` | **Secret.** That client's secret. In Azure: Key Vault, `google-web-client-secret`. |
+| `PUBLIC_BASE_URL` | This API's https address. `<it>/v1/web/auth/google/callback` must be an authorised redirect URI of the client, exactly. |
+
+It also needs `google` in `SIGN_IN_METHODS`, or every tap on the button ends in `error=failed`, and with that,
+`GOOGLE_CLIENT_IDS` (the iPhone app's client), or the api refuses to start.
+
+To switch it on for the test site: create the client, put its secret in the test Key Vault, set `googleWebClientId` in
+`infra/dev.bicepparam`, deploy the api, then build the website with `VITE_SIGN_IN_PROVIDERS=google` (in
+`apps/web/deploy/Dockerfile`). In that order, or the button shows before it works. While Google's consent screen is in
+"Testing", only the test users listed there can sign in.
 
 ### Sign in with Apple on the website
 
@@ -135,7 +153,7 @@ allows 5 wrong guesses; an address gets one code per 30 seconds and 5 per hour; 
 
 | Setting | What it does |
 |---|---|
-| `SIGN_IN_HASH_PEPPER` | Secret key for the hashes. **Must be the same value as the Node API's**: the hash is also the account's ID (`email:<hash>`), so a different value sends returning people to new, empty accounts. Needed (32+ characters) once email is on outside dev. Dev uses a fixed value. |
+| `SIGN_IN_HASH_PEPPER` | Secret key for the hashes. **Must be the same value as the Node API's**: the hash is also the account's ID (`email:<hash>`), so a different value sends returning people to new, empty accounts. Needed (32+ characters) once email or Google is on outside dev. Dev uses a fixed value. |
 | `SIGN_IN_METHODS` | As in Node, for example `google,email`. Unset: email is on in dev, and outside dev when the two settings below are present. |
 | `ACS_EMAIL_ENDPOINT` (or `ACS_ENDPOINT`), `EMAIL_FROM` | Azure Communication Services Email, signed in with the app's managed identity (no key). Without them, dev writes codes to the log instead. |
 
@@ -199,6 +217,15 @@ Same paths, bodies, status codes and `{ "error", "message" }` codes as `services
   (outside any database transaction), create or update the account for that side (`role` is `customer` or `partner`;
   the same person has a separate account on each side), and answer `{ accessToken, tokenType, expiresIn, refreshToken }`:
   a 15-minute access token and a 60-day refresh token.
+- **One account for Gmail and email** (`SignInCodes.AccountFor`, and the same rule in Node): a Google sign-in for a `@gmail.com`
+  address opens the `email:<hash>` account, whether or not email codes are on. Every other Google account, Google
+  Workspace included, keeps its own `google:<id>`, because its address can pass to someone else.
+  If someone changes their Gmail address, Google opens a new, empty account. An emailed code to the old address still
+  opens the old one, while email codes are on.
+- **Gmail accounts from before this rule** (`google:<id>` with an @gmail.com email) aren't opened by new sign-ins any
+  more; a phone already signed in to one keeps it until it signs out. The test database had two with anything in them on
+  2026-12-30, both ours. Move one by hand if it matters, after its owner has signed in again: the new account then exists.
+  `joeyy-api-node` keeps the old rule until it is rebuilt from this code.
 - `POST /refresh` (`{ refreshToken }`): a new pair in the same family. Each refresh token works once; sending a used one
   again signs out the whole family, because whoever has the newer token and whoever sent the old one can't both be
   the owner. The warning in the log names the family only.

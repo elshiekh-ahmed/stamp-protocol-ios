@@ -1,4 +1,5 @@
 using Joeyy.Api.Identity;
+using Joeyy.Api.SignIn;
 using Microsoft.Extensions.Options;
 
 namespace Joeyy.Api.Auth;
@@ -84,8 +85,12 @@ internal sealed class ConfigureSignInMethods(IConfiguration configuration) : ICo
     }
 }
 
-internal sealed class ValidateSignInMethods : IValidateOptions<SignInMethods>
+internal sealed class ValidateSignInMethods(IOptions<SignInOptions> codes) : IValidateOptions<SignInMethods>
 {
     public ValidateOptionsResult Validate(string? name, SignInMethods options) =>
-        options.Problem is null ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(options.Problem);
+        options.Problem is { } problem ? ValidateOptionsResult.Fail(problem)
+        // A Gmail address's account ID is made with the pepper (SignInCodes.AccountFor), even with email codes off.
+        : options.IsEnabled(IdentityProvider.Google) && codes.Value.PepperMissing
+            ? ValidateOptionsResult.Fail($"Google sign-in needs {SignInOptions.PepperSetting}, at least 32 characters, the same value as the Node API's.")
+            : ValidateOptionsResult.Success;
 }

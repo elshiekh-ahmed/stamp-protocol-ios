@@ -119,6 +119,7 @@ jobs:
           WEB_ORIGIN: ${{ vars.PROD_WEB_ORIGIN }}
           APPLE_AUDIENCES: ${{ vars.PROD_APPLE_AUDIENCES }}
           GOOGLE_CLIENT_IDS: ${{ vars.PROD_GOOGLE_CLIENT_IDS }}
+          GOOGLE_WEB_CLIENT_ID: ${{ vars.PROD_GOOGLE_WEB_CLIENT_ID }}
           SIGN_IN_METHODS: ${{ vars.PROD_SIGN_IN_METHODS }}
           ACS_EMAIL_ENDPOINT: ${{ vars.PROD_ACS_EMAIL_ENDPOINT }}
           EMAIL_FROM: ${{ vars.PROD_EMAIL_FROM }}

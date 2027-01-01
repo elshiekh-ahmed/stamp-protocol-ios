@@ -5,6 +5,7 @@ using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Joeyy.Api.Identity;
 using Joeyy.Api.Infrastructure;
+using Joeyy.Api.SignIn;
 using Npgsql;
 
 namespace Joeyy.Api.Auth;
@@ -23,9 +24,9 @@ public sealed record AuthSession(
 /// <summary>
 /// Accounts and sessions after someone has proven who they are: creates or updates the account, starts a refresh
 /// token family, rotates refresh tokens (revoking the whole family when a used one comes back), signs out, and prunes
-/// old rows. The SQL is the Node API's (services/api/src/signIn.ts), so both can run on the same database.
+/// old rows. The SQL is the Node API's (services/api/src/signIn.ts).
 /// </summary>
-public sealed partial class SignInStore(NpgsqlDataSource pool, TokenSigner signer, TimeProvider clock, ILogger<SignInStore> log)
+public sealed partial class SignInStore(NpgsqlDataSource pool, TokenSigner signer, SignInCodes codes, TimeProvider clock, ILogger<SignInStore> log)
 {
     public const int AccessTokenSeconds = 15 * 60;
     public const int RefreshTokenDays = 60;
@@ -56,7 +57,7 @@ public sealed partial class SignInStore(NpgsqlDataSource pool, TokenSigner signe
     /// this call, so no database transaction waits on Apple or Google.
     /// </summary>
     public Task<AuthSession> SignInAsync(AuthAudience audience, VerifiedIdentity identity, CancellationToken cancellationToken) =>
-        pool.Transaction((db, ct) => SignInAsync(db, audience, identity.Subject, identity.Email, ct), cancellationToken);
+        pool.Transaction((db, ct) => SignInAsync(db, audience, codes.AccountFor(identity), identity.Email, ct), cancellationToken);
 
     /// <summary>
     /// The same, inside the caller's transaction, for an account already proven another way (an emailed code).

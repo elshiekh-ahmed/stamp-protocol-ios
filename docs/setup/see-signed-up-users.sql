@@ -6,7 +6,8 @@
 -- side            customer or business owner. The same person on both sides is two rows.
 -- email           The verified address (Google, or an email code). Empty for accounts that haven't
 --                 signed in since migration 0006, and for phone sign-ins.
--- provider        google, email, apple, or phone (the first part of the subject).
+-- provider        google, email, apple, or phone (the first part of the subject). email also
+--                 covers Google sign-ins with a Gmail address, which open the same account.
 -- active_devices  Signed-in sessions that are still usable: refresh tokens not revoked, not expired,
 --                 and not yet rotated (each signed-in device holds exactly one).
 -- business        The owner's business, if they've set one up.

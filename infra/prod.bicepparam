@@ -26,6 +26,7 @@ param teamId = 'S23DT2V34P'
 // Public IDs, not secrets. Empty switches that sign-in method off.
 param appleAudiences = readEnvironmentVariable('APPLE_AUDIENCES', '')
 param googleClientIds = readEnvironmentVariable('GOOGLE_CLIENT_IDS', '')
+param googleWebClientId = readEnvironmentVariable('GOOGLE_WEB_CLIENT_ID', '')
 // email needs ACS_EMAIL_ENDPOINT, EMAIL_FROM and the sign-in-pepper secret (infra/prod-secrets.sh).
 param signInMethods = readEnvironmentVariable('SIGN_IN_METHODS', 'email')
 param emailEndpoint = readEnvironmentVariable('ACS_EMAIL_ENDPOINT', '')

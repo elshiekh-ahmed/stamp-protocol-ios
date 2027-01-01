@@ -321,11 +321,12 @@ Sign-in returns `{ accessToken, tokenType: "Bearer", expiresIn, refreshToken }`.
 - **Two sides, two accounts.** `role` is `customer` or `partner`. The access token's audience is
   `joeyy-customer` or `joeyy-partner`, and every route checks it, so a customer token gets `401` on
   partner routes and the other way around. The same Google account, email address, Apple ID, or
-  phone number used on both sides is two separate accounts. Accounts aren't linked across methods.
+  phone number used on both sides is two separate accounts. On one side, Google with a `@gmail.com`
+  address opens the same account as an emailed code for it; no other methods share one.
 - **Tokens.** Access tokens are RS256 JWTs that last 15 minutes. Refresh tokens last 60 days from
   their last use and rotate on every refresh. If an old one comes back, the whole session is revoked.
   Only their SHA-256 hashes are stored.
-- **Subjects** are `google:<Google user ID>`, `email:<keyed hash>`, `apple:<Apple user ID>`, or
+- **Subjects** are `google:<Google user ID>`, `email:<keyed hash>` (also Google with a Gmail address), `apple:<Apple user ID>`, or
   `phone:<keyed hash>`. Email addresses are trimmed and lowercased first. Subjects and tokens never
   contain an email address or phone number.
 - **Who signed up.** `customers` and `business_owners` also keep `email` and `last_sign_in_at`,

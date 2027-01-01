@@ -109,7 +109,7 @@ public sealed class WebAppleSignInTests(WebFixture web) : IClassFixture<WebFixtu
             services: services =>
             {
                 kit.UseFakeNetwork(services);
-                services.PostConfigure<HttpClientFactoryOptions>(AppleTokenClient.HttpClientName, options =>
+                services.PostConfigure<HttpClientFactoryOptions>(TokenExchange.HttpClientName, options =>
                     options.HttpMessageHandlerBuilderActions.Add(handler => handler.PrimaryHandler = apple));
             });
     }
@@ -312,7 +312,7 @@ public sealed class WebAppleSignInTests(WebFixture web) : IClassFixture<WebFixtu
         await using var app = await Start(SignInKit.Settings());
         var reply = await new CookieBrowser(app).Send(HttpMethod.Get, "/v1/web/auth/apple/start?return_to=%2Fc", headers: new() { ["Referer"] = $"{WebFixture.Origin}/c" });
         Assert.Equal($"{WebFixture.Origin}/signed-in?next=%2Fc&error=failed", Location(reply));
-        // Google's web client isn't set up yet.
+        // Google has its own settings.
         await using var on = await Start();
         Assert.EndsWith("error=failed", Location(await new CookieBrowser(on).Send(HttpMethod.Get, "/v1/web/auth/google/start")));
     }

@@ -4,8 +4,8 @@ using Npgsql;
 namespace Joeyy.Api.Web;
 
 /// <summary>An account someone has just proven is theirs, for example with an emailed code.</summary>
-/// <param name="Subject">customers.subject, exactly as /v1/auth makes it (email:…, phone:… or apple:…). Any other value opens a new, empty account.</param>
-/// <param name="Method">"email", "phone" or "apple".</param>
+/// <param name="Subject">customers.subject, exactly as /v1/auth makes it (email:…, phone:…, apple:… or google:…). Any other value opens a new, empty account.</param>
+/// <param name="Method">"email", "phone", "apple" or "google".</param>
 public sealed record ProvenAccount(string Subject, string Method, string? Email = null, string? MaskedPhone = null);
 
 public sealed record MovedStamps(Guid BusinessId, int Stamps);

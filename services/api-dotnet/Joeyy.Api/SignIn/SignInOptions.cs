@@ -29,6 +29,9 @@ public sealed class SignInOptions
     /// </summary>
     public string Pepper { get; set; } = "";
 
+    /// <summary>Outside dev, a pepper of at least 32 characters is needed once email or Google sign-in is on.</summary>
+    public bool PepperMissing => !Dev && Pepper.Length < 32;
+
     /// <summary>SIGN_IN_METHODS as written, or null when unset.</summary>
     public IReadOnlyList<string>? Methods { get; set; }
 
@@ -82,7 +85,7 @@ internal sealed class ValidateSignInOptions : IValidateOptions<SignInOptions>
             problems.Add($"{SignInOptions.MethodsSetting}: unknown method \"{unknown}\" (use {string.Join(", ", SignInOptions.KnownMethods)}).");
         }
         // Only needed once a code method is on, so turning this part on never stops an API that doesn't use it.
-        if (!options.Dev && options.EmailEnabled && options.Pepper.Length < 32)
+        if (options.EmailEnabled && options.PepperMissing)
         {
             problems.Add($"Email sign-in needs {SignInOptions.PepperSetting}, at least 32 characters, the same value as the Node API's.");
         }

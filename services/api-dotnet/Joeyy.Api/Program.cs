@@ -37,7 +37,7 @@ try
     var webWallet = web is null ? null : WebWalletConfig.FromEnvironment(env);
     await using var pool = Database.Create(env);
     if (config is not null) await NativeReadiness.Assert(pool);
-    if (web is not null) await WebServices.AssertReady(pool, appleSignIn: !string.IsNullOrWhiteSpace(env.GetValueOrDefault(AppleWebOptions.ServicesIdSetting)));
+    if (web is not null) await WebServices.AssertReady(pool, providerSignIn: new[] { AppleWebOptions.ServicesIdSetting, GoogleWebOptions.ClientIdSetting }.Any(name => !string.IsNullOrWhiteSpace(env.GetValueOrDefault(name))));
 
     using var verifierHttp = new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false });
     using var push = config is null ? null : new ApplePush(config.Signer, config.Wwdr, config.PassType);
