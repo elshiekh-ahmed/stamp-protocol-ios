@@ -81,6 +81,7 @@ export function copies(base = root) {
   const punchSwift = file("apps/ios/JOEYY/Shared/Design/PunchShape.swift");
   const lookSwift = file("apps/ios/JOEYY/Shared/Design/CardLook.swift");
   const themeSwift = file("apps/ios/JOEYY/Shared/Design/MerchantBranding.swift");
+  const productSwift = "apps/ios/JOEYY/Shared/Design/CardProducts.swift";
   const migrations = join(base, "services/api/db/migrations");
   const at = (copy, what, read) => ({ where: `${copy.path} (${what})`, read: () => read(copy.source) });
   return {
@@ -106,6 +107,12 @@ export function copies(base = root) {
       at(web, "type Mood", (s) => tsUnion(s, "Mood")),
       at(partner, "Moods", (s) => csArray(s, "Moods")),
       at(lookSwift, "enum CardMood", (s) => swiftEnum(s, "CardMood")),
+    ],
+    product: [
+      at(api, "PRODUCTS", (s) => tsArray(s, "PRODUCTS")),
+      at(web, "type Product", (s) => tsUnion(s, "Product")),
+      at(partner, "Products", (s) => csArray(s, "Products")),
+      { where: `${productSwift} (enum CardProduct)`, read: () => swiftEnum(read(productSwift, base), "CardProduct") },
     ],
     typeface: [
       at(api, "TYPEFACES", (s) => tsArray(s, "TYPEFACES")),

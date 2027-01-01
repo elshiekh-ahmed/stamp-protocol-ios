@@ -42,9 +42,14 @@ public static class WalletCardArt
     /// <summary>A cafe's colour (<paramref name="Solid"/>), its dark version for text and stamps, and its shape.</summary>
     internal sealed record Look(Shape Shape, SKColor Solid, SKColor Deep)
     {
+        public SKColor Ink { get; init; } = SKColors.White;
         public SKColor Tint => Mix(Solid, SKColors.White, 0.55f);
         /// <summary>Small labels on the deep colour.</summary>
         public SKColor Label => Mix(Solid, SKColors.White, 0.35f);
+
+        /// <summary>The published look when the card has one. Its stamps are drawn in the ink on light paper.</summary>
+        public static Look For(NativeCard card) => card.Design is not { } design ? For(card.CafeId)
+            : new(For(card.CafeId).Shape, design.Ink == SKColors.White ? design.Solid : design.Ink, design.Background) { Ink = design.Ink };
 
         /// <summary>The same pick as LiveCafes.place in the app, so a cafe has one look everywhere.</summary>
         public static Look For(Guid cafeId) => (cafeId.ToByteArray().Sum(part => part) % 3) switch
@@ -69,7 +74,7 @@ public static class WalletCardArt
         }
     }
 
-    private static SKColor Mix(SKColor from, SKColor to, float amount)
+    internal static SKColor Mix(SKColor from, SKColor to, float amount)
     {
         byte Channel(byte a, byte b) => (byte)Math.Round(a + (b - a) * amount);
         return new(Channel(from.Red, to.Red), Channel(from.Green, to.Green), Channel(from.Blue, to.Blue));
@@ -81,8 +86,14 @@ public static class WalletCardArt
     /// </summary>
     public static byte[] Artwork(NativeCard card, int scale) => Png(358, 448, scale, canvas =>
     {
-        var look = Look.For(card.CafeId);
+        var look = Look.For(card);
         canvas.Clear(look.Deep);
+        if (card.Design is { Products.Count: > 0 } design)
+        {
+            Grain(canvas, new SKRect(0, 0, 358, 448), scale);
+            ProductCardArt.Draw(canvas, card, design, new SKRect(24, 52, 334, 330));
+            return;
+        }
         var art = new SKRect(0, 58, 358, 238);
         Paper(canvas, look, card, art);
         Grain(canvas, art, scale);
@@ -94,9 +105,14 @@ public static class WalletCardArt
     /// <summary>strip.png, 375×144 points: the picture on iPhones before iOS 27.</summary>
     public static byte[] Strip(NativeCard card, int scale) => Png(375, 144, scale, canvas =>
     {
-        var look = Look.For(card.CafeId);
+        var look = Look.For(card);
         // Exactly the pass's background colour, so the picture runs into the rest of the card.
         canvas.Clear(look.Deep);
+        if (card.Design is { Products.Count: > 0 } design)
+        {
+            ProductCardArt.Draw(canvas, card, design, new SKRect(14, 6, 361, 140));
+            return;
+        }
         var art = new SKRect(0, 0, 375, 86);
         Paper(canvas, look, card, art);
         Grain(canvas, art, scale);
@@ -109,17 +125,22 @@ public static class WalletCardArt
     /// <summary>False for a name in letters the font doesn't have (Japanese, say): the pass then uses logoText instead.</summary>
     public static bool CanDrawName(string name) => NameFont.Value is { } font && name.Trim().Length > 0 && font.ContainsGlyphs(name.Trim());
 
-    /// <summary>The logo corner: a punch in the cafe's colour and the cafe's name, on two lines when that lets it be bigger.</summary>
+    /// <summary>
+    /// The logo corner: the cafe's name as big as the corner allows, on two lines when that lets it be bigger, after a punch
+    /// in the cafe's colour. A card of products already has pictures, so there the name gets the punch's room too.
+    /// </summary>
     public static byte[] Logo(NativeCard card, int width, int height, int scale) => Png(width, height, scale, canvas =>
     {
-        var look = Look.For(card.CafeId);
+        var look = Look.For(card);
         var radius = Math.Min(13, height * 0.4f);
-        Stamp(canvas, card.Punch, radius * 0.95f, height / 2f, radius, 20, look);
-        if (!CanDrawName(card.CafeName)) return;
-        var left = radius * 1.9f + 7;
+        var canDraw = CanDrawName(card.CafeName);
+        var onlyName = canDraw && card.Design is { Products.Count: > 0 };
+        if (!onlyName) Stamp(canvas, card.Punch, radius * 0.95f, height / 2f, radius, 20, look);
+        if (!canDraw) return;
+        var left = onlyName ? 0 : radius * 1.9f + 7;
         var room = width - left - 1;
         using var font = new SKFont(NameFont.Value, 100) { Subpixel = true, Hinting = SKFontHinting.None };
-        float Size(string[] lines) => Math.Min(lines.Length == 1 ? 20 : Math.Min(17, height * 0.47f), 100 * room / lines.Max(line => font.MeasureText(line)));
+        float Size(string[] lines) => Math.Min(lines.Length == 1 ? Math.Min(34, height * 0.85f) : height * 0.47f, 100 * room / lines.Max(line => font.MeasureText(line)));
         var words = card.CafeName.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         var lines = Enumerable.Range(1, words.Length)
             .Select(cut => new[] { string.Join(' ', words[..cut]), string.Join(' ', words[cut..]) }.Where(line => line.Length > 0).ToArray())
@@ -127,7 +148,7 @@ public static class WalletCardArt
             .OrderByDescending(Size).ThenBy(split => split.Max(line => font.MeasureText(line))).First();
         // A very long name gets an ellipsis rather than tiny letters.
         font.Size = Math.Max(9, Size(lines));
-        using var paint = new SKPaint { Color = SKColors.White, IsAntialias = true };
+        using var paint = new SKPaint { Color = look.Ink, IsAntialias = true };
         var step = font.Size * 1.1f;
         var baseline = height / 2f + font.Size * 0.36f - step * (lines.Length - 1) / 2;
         foreach (var line in lines)
@@ -142,7 +163,7 @@ public static class WalletCardArt
     /// <summary>The same punch on the cafe's dark colour. Wallet rounds the corners.</summary>
     public static byte[] Icon(NativeCard card, int scale) => Png(38, 38, scale, canvas =>
     {
-        var look = Look.For(card.CafeId);
+        var look = Look.For(card);
         canvas.Clear(look.Deep);
         Stamp(canvas, card.Punch, 19, 19, 13, 20, look);
     });
@@ -168,6 +189,12 @@ public static class WalletCardArt
         canvas.Save();
         canvas.ClipRect(area);
         canvas.Clear(look.Tint);
+        if (card.Design?.Cover is { } photo)
+        {
+            Cover(canvas, photo, area);
+            canvas.Restore();
+            return;
+        }
         canvas.Translate(area.Left, area.Top);
         using var shadow = SKImageFilter.CreateDropShadow(0, -0.8f, 1.3f, 1.3f, new SKColor(0x32, 0x12, 0x06, 92));
         // Later layers sit further back, so they're drawn first.
@@ -220,6 +247,14 @@ public static class WalletCardArt
         return path;
     }
 
+    /// <summary>A picture filling an area, cut off evenly where it's too long.</summary>
+    internal static void Cover(SKCanvas canvas, SKImage picture, SKRect area)
+    {
+        var size = Math.Max(area.Width / picture.Width, area.Height / picture.Height);
+        canvas.DrawImage(picture, SKRect.Create(area.MidX - picture.Width * size / 2, area.MidY - picture.Height * size / 2, picture.Width * size, picture.Height * size),
+            new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear));
+    }
+
     // Stamps
 
     private static void Stamps(SKCanvas canvas, Look look, NativeCard card, SKRect area, int perRow, float radius)
@@ -252,11 +287,14 @@ public static class WalletCardArt
     }
 
     /// <summary>One stamp in the place's own shape. A shape this version doesn't know is a bean.</summary>
-    private static void Stamp(SKCanvas canvas, string shape, float x, float y, float radius, float tilt, Look look)
+    private static void Stamp(SKCanvas canvas, string shape, float x, float y, float radius, float tilt, Look look) =>
+        Stamp(canvas, shape, x, y, radius, tilt, look.Solid, look.Deep);
+
+    internal static void Stamp(SKCanvas canvas, string shape, float x, float y, float radius, float tilt, SKColor ink, SKColor crease)
     {
         if (!Punches.TryGetValue(shape, out var punch))
         {
-            Bean(canvas, x, y, radius, tilt, look.Solid, look.Deep);
+            Bean(canvas, x, y, radius, tilt, ink, crease);
             return;
         }
         canvas.Save();
@@ -265,9 +303,9 @@ public static class WalletCardArt
         canvas.RotateDegrees(tilt * 0.3f);
         canvas.Scale(radius / 20);
         canvas.Translate(-20, -20);
-        Fill(canvas, punch.Ink, look.Solid);
-        Line(canvas, punch.Lines, look.Solid, punch.LineWidth);
-        Line(canvas, punch.Crease, look.Deep, punch.CreaseWidth);
+        Fill(canvas, punch.Ink, ink);
+        Line(canvas, punch.Lines, ink, punch.LineWidth);
+        Line(canvas, punch.Crease, crease, punch.CreaseWidth);
         canvas.Restore();
     }
 
@@ -288,7 +326,7 @@ public static class WalletCardArt
     }
 
     /// <summary>A wrapped present, for a reward that isn't a drink.</summary>
-    private static void Gift(SKCanvas canvas, float x, float y, float radius, SKColor color)
+    internal static void Gift(SKCanvas canvas, float x, float y, float radius, SKColor color)
     {
         canvas.Save();
         canvas.Translate(x, y);

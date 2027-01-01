@@ -1,3 +1,5 @@
+using SkiaSharp;
+using Joeyy.Api.Partner;
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Security.Cryptography;
@@ -174,6 +176,63 @@ public sealed class ConfigAndSigningTests : IDisposable
         Assert.Equal(PunchShapes.All.Length, pictures.Distinct().Count());
         // A shape from a newer server still draws.
         Assert.Equal(pictures[0], Convert.ToBase64String(WalletCardArt.Icon(GoldenCard with { Punch = "surfboard" }, 3)));
+    }
+
+    private static ProgramInput Program(string paper, string mood, string reward, params string[] products) =>
+        new(8, reward, new Theme(paper, "#3B2417", "#2A1C14", "#F4E6D8", "rounded", "rail", true, "star", null, mood, products.Length == 0 ? null : new ProductList(products)), null, null);
+
+    [Fact]
+    public void EveryProductHasAPictureAndCardsOfThemAreDrawn()
+    {
+        Assert.All(PartnerValidation.Products, product => Assert.NotNull(ProductCardArt.Picture(product)));
+        var folder = Environment.GetEnvironmentVariable("WALLET_ART_DIR");
+        foreach (var (name, program) in new[]
+        {
+            ("seals", Program("#C98B6B", "light", "Gift", "tokenStar", "tokenLeaf", "tokenCheck", "tokenSun")),
+            ("lattes", Program("#DE5A47", "dark", "Latte", "latteHeart", "latteRosetta", "latteTulip", "americano")),
+            ("boba", Program("#B484C4", "bright", "Boba tea", "bobaMilk", "bobaThai", "cookieChip")),
+            ("logo", Program("#5FA8D8", "dark", "Free Visit", "tokenLogo")),
+            ("doughnuts", Program("#5FA8D8", "dark", "Doughnut", "doughnutPink", "croissantPlain")),
+            ("paper", Program("#6DB58A", "dark", "Book")),
+        })
+        {
+            foreach (var (stamps, target) in new[] { (5, 8), (0, 3), (6, 10), (4, 7), (12, 12) })
+            {
+                var card = GoldenCard with { CafeName = program.Theme.Mood == "bright" ? "Yesake" : name == "lattes" ? "Seaside Latte House" : "Corner Shop", Stamps = stamps, Target = target, Punch = "star", Design = CardDesign.For(program) };
+                foreach (var (kind, png) in new[] { ("artwork", WalletCardArt.Artwork(card, 3)), ("strip", WalletCardArt.Strip(card, 3)), ("logo", WalletCardArt.Logo(card, 160, 50, 3)), ("poster", WalletCardArt.Logo(card, 126, 30, 3)) })
+                {
+                    Assert.InRange(png.Length, 500, 2_500_000);
+                    if (folder is not null) File.WriteAllBytes(Path.Combine(folder, $"{kind}-{name}-{target}.png"), png);
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void ProductsAreLaidOutLikeTheApp()
+    {
+        var layout = ProductCardArt.Layout(["a", "b", "c", "d"], 8, new SKRect(0, 0, 330, 282));
+        Assert.Equal(1, layout.Scale, 3);
+        // Three rows of 3, 2 and 3, and the second time round starts two further on.
+        int[] RowsIn(float height) => [.. ProductCardArt.Layout(["a"], 10, new SKRect(0, 0, 330, height)).Spots.GroupBy(spot => spot.Center.Y).Select(row => row.Count())];
+        Assert.Equal([3, 4, 3], RowsIn(282));
+        Assert.Equal([2, 3, 3, 2], RowsIn(340));
+        Assert.Equal([47, 47, 47, 141, 141, 235, 235, 235], layout.Spots.Select(spot => (int)spot.Center.Y));
+        Assert.Equal(["a", "b", "c", "d", "c", "d", "a", "b"], layout.Spots.Select(spot => spot.Product));
+    }
+
+    [Fact]
+    public async Task APassToTryHasTheBusinessesLookAndNeverCallsTheServer()
+    {
+        var config = NativeConfig.FromEnvironment(certificates.Settings("http://127.0.0.1:5005", "pass.com.example.native"))!;
+        var card = GoldenCard with { Stamps = 5, RewardsAvailable = 0, Design = CardDesign.For(Program("#DE5A47", "dark", "Free Latte", "latteHeart")) };
+        using var zip = new ZipArchive(new MemoryStream(await new PassRenderer(config).Render(card, "")));
+        using var file = zip.GetEntry("pass.json")!.Open();
+        var pass = System.Text.Json.JsonDocument.Parse(file).RootElement;
+        Assert.False(pass.TryGetProperty("webServiceURL", out _));
+        Assert.False(pass.TryGetProperty("authenticationToken", out _));
+        Assert.Equal("3 more to a free latte", pass.GetProperty("posterGeneric").GetProperty("primaryFields")[0].GetProperty("value").GetString());
+        Assert.Equal("Free latte", pass.GetProperty("storeCard").GetProperty("secondaryFields")[0].GetProperty("value").GetString());
     }
 
     [Fact]

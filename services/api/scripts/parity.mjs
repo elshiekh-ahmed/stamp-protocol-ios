@@ -251,7 +251,7 @@ class Side {
 const partner = (subject) => (saved) => saved.tokens[`partner:${subject}`];
 const theme = {
     lightPaper: "#F7EFD9", lightInk: "#2F241E", darkPaper: "#2F241E", darkInk: "#F7EFD9",
-    typeface: "serif", artwork: "cloud", allowsMotion: true, punch: "star", look: "waves", mood: "light",
+    typeface: "serif", artwork: "cloud", allowsMotion: true, punch: "star", look: "waves", mood: "light", products: ["bobaMatcha", "latteHeart"],
 };
 const chipLink = (counter) => `${BASE}/tagtt?e=${CHIP}${counter.toString(16).padStart(6, "0")}`;
 const requestId = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;

@@ -142,7 +142,8 @@ to this contract, so the card designer preview is exactly what customers see.
     "allowsMotion": true,
     "punch": "book",
     "look": "cutOut",
-    "mood": "light"
+    "mood": "light",
+    "products": ["latteHeart", "doughnutPink"]
   },
   "publishedAt": "2026-11-09T18:00:00Z"
 }
@@ -160,6 +161,15 @@ Rules (identical to the apps):
 - `look` is how the card's picture is drawn: `slopes`, `waves`, `cutOut`, `bigStamp`, `print`, `stripes`, `checks`, or
   `bigName` (`CardLook`). `mood` is `dark`, `light`, or `bright` (`CardMood`). Both are optional: without a look the
   card is drawn by its `artwork`, and responses leave the mood out for a dark card. Only ever add to these lists.
+- `products` are the 3D products that fill the card, one per stamp: an array of 1 to 4 different values, repeated in
+  that order (`CardProduct`). They are `latteHeart`, `latteRosetta`, `latteTulip`, `americano`, `icedLatte`, `coldBrew`, `icedCaramel`, `icedMocha`,
+  `togoRed`, `togoPink`, `togoGreen`, `togoBlue`, `bobaMilk`, `bobaStrawberry`, `bobaMatcha`,
+  `bobaThai`, `doughnutPink`, `doughnutChocolate`, `doughnutVanilla`,
+  `doughnutCherry`, `croissantPlain`, `croissantChocolate`,
+  `cookieChip`, `cookieCocoa`, and for any business `tokenStar`, `tokenLeaf`, `tokenCheck`, `tokenSun`,
+  `tokenLogo` (a badge with the business's own logo on it). Optional:
+  left out (or null) means a paper card, and responses leave it out too. Changing only the order is a change to publish.
+  An app that doesn't know it draws the card's `look`.
 - The light and dark ink/paper pairs must each meet a **4.5:1** contrast ratio
   (`MerchantTheme.validate()`). The server re-validates and rejects failures with `400`.
 - `coverKey` is the key of a cover this business uploaded (section 8.1), or `null` for the card's

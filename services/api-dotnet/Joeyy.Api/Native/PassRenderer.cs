@@ -13,6 +13,7 @@ namespace Joeyy.Api.Native;
 /// </summary>
 public sealed class PassRenderer(NativeConfig config)
 {
+    /// <param name="token">Empty for a pass that doesn't update itself.</param>
     public Task<byte[]> Render(NativeCard card, string token) => Task.Run(() => Build(card, token));
 
     private byte[] Build(NativeCard card, string token)
@@ -34,13 +35,15 @@ public sealed class PassRenderer(NativeConfig config)
 
     private byte[] PassJson(NativeCard card, string token)
     {
-        var look = WalletCardArt.Look.For(card.CafeId);
+        var look = WalletCardArt.Look.For(card);
         var left = Math.Max(0, card.Target - card.Stamps);
         var count = $"{card.Stamps} of {card.Target}";
         var ready = card.RewardsAvailable;
-        var prize = PunchShapes.IsDrink(card.Punch) ? "drink" : "reward";
-        var free = ready == 1 ? $"1 free {prize}" : $"{ready} free {prize}s";
-        var terms = "Cafe Wallet Prototype test pass. Not redeemable for real purchases.";
+        var design = card.Design;
+        var prize = design is null ? PunchShapes.IsDrink(card.Punch) ? "drink" : "reward" : Prize(design.Reward);
+        // A reward in the business's own words can't be made plural by adding an s.
+        var free = design is not null ? ready == 1 ? $"Your free {prize}" : $"{ready} rewards" : ready == 1 ? $"1 free {prize}" : $"{ready} free {prize}s";
+        var terms = design is null ? "Cafe Wallet Prototype test pass. Not redeemable for real purchases." : "A card from the JOEYY test app, to try. Not redeemable for real purchases.";
         return JsonSerializer.SerializeToUtf8Bytes(new
         {
             formatVersion = 1,
@@ -52,13 +55,13 @@ public sealed class PassRenderer(NativeConfig config)
             // The logo picture has the name; iOS 27 would cut this off ("Monorai…").
             logoText = WalletCardArt.CanDrawName(card.CafeName) ? null : card.CafeName,
             backgroundColor = Rgb(look.Deep),
-            foregroundColor = Rgb(SKColors.White),
-            labelColor = Rgb(look.Label),
+            foregroundColor = Rgb(look.Ink),
+            labelColor = Rgb(design?.Label ?? look.Label),
             footerBackgroundColor = Rgb(look.Deep),
             // The top of the picture is already dark.
             suppressHeaderDarkening = true,
-            webServiceURL = config.BaseUrl + "/wallet",
-            authenticationToken = token,
+            webServiceURL = token.Length == 0 ? null : config.BaseUrl + "/wallet",
+            authenticationToken = token.Length == 0 ? null : token,
             // No barcode: stamps come from the stand, nothing scans the pass, and it would cover the picture.
             posterGeneric = new
             {
@@ -68,7 +71,7 @@ public sealed class PassRenderer(NativeConfig config)
                 footerFields = new[]
                 {
                     // Wallet doesn't show this label, so the value has to make sense alone.
-                    new Field("poster-rewards", ready > 0 ? "READY TO USE" : "TO GET A STAMP", ready > 0 ? $"{free} ready to use" : "Scan the stand for a stamp"),
+                    new Field("poster-rewards", ready > 0 ? "READY TO USE" : "TO GET A STAMP", ready > 0 ? ready > 1 || design is null ? $"{free} ready to use" : $"{free} is ready to use" : "Scan the stand for a stamp"),
                 },
                 backFields = new[] { new Field("poster-terms", "Prototype", terms) },
             },
@@ -89,6 +92,14 @@ public sealed class PassRenderer(NativeConfig config)
     {
         DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
     };
+
+    /// <summary>"Latte" and "Free Latte" both read "latte" in the middle of a sentence; "$5 off" stays as it is.</summary>
+    private static string Prize(string reward)
+    {
+        var words = reward.Trim();
+        if (words.StartsWith("free ", StringComparison.OrdinalIgnoreCase)) words = words[5..].TrimStart();
+        return words.Length > 1 && char.IsUpper(words[0]) && !char.IsUpper(words[1]) ? char.ToLowerInvariant(words[0]) + words[1..] : words;
+    }
 
     private static string Rgb(SKColor color) => $"rgb({color.Red},{color.Green},{color.Blue})";
 }
