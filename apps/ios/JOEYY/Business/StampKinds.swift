@@ -161,11 +161,6 @@ struct StampSlots: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Cancel adding a stamp")
                 .accessibilityIdentifier("stamp.cancel")
-            } else if !kinds.isEmpty, kinds.count < CardProduct.limit {
-                SoftChip(title: kinds.count < 3 ? "+ Add another" : "+ Add", selected: false) { select(kinds.count) }
-                    .fixedSize()
-                    .accessibilityLabel("Add another stamp")
-                    .accessibilityIdentifier("stamp.add")
             }
         }
         .frame(minHeight: 46)
@@ -263,13 +258,17 @@ struct LetteringChoices: View {
             ForEach(MerchantTheme.Typeface.allCases, id: \.self) { typeface in
                 let selected = theme.typeface == typeface
                 Button { theme.typeface = typeface } label: {
-                    Text(typeface.title)
-                        .font(.system(.subheadline, design: typeface.fontDesign).weight(.black)).fontDesign(typeface.fontDesign)
-                        .lineLimit(1).minimumScaleFactor(0.7)
-                        .foregroundStyle(selected ? Color.paper : Color.primary)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .background(selected ? Color.espresso : Color.rule.opacity(0.55), in: .rect(cornerRadius: 14))
-                        .contentShape(Rectangle())
+                    VStack(spacing: 1) {
+                        Text("Aa").font(.system(.title, design: typeface.fontDesign).weight(.black)).fontDesign(typeface.fontDesign)
+                        Text(typeface.title).font(.system(.footnote, design: .rounded).weight(.heavy))
+                    }
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                    .foregroundStyle(Color.primary)
+                    .padding(.vertical, 6)
+                    .frame(maxWidth: .infinity, minHeight: 64)
+                    .background(Color.paper, in: .rect(cornerRadius: 16))
+                    .overlay { if selected { RoundedRectangle(cornerRadius: 16).strokeBorder(Color.primary, lineWidth: 2.5) } }
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("\(typeface.title) lettering")

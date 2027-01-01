@@ -485,6 +485,26 @@ struct SecondaryButton: ButtonStyle {
     }
 }
 
+/// The second choice beside a main button: the same size and color, but only tinted.
+struct TintedButton: ButtonStyle {
+    @Environment(\.appAccent) private var accent
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(.body, design: .rounded).weight(.heavy))
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, minHeight: 24)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 15)
+            .foregroundStyle(accent.color)
+            .background(accent.color.opacity(configuration.isPressed ? 0.24 : 0.14), in: .rect(cornerRadius: Chunky.radius))
+            .overlay { RoundedRectangle(cornerRadius: Chunky.radius).strokeBorder(accent.color, lineWidth: 2) }
+            .contentShape(Rectangle())
+            .padding(.bottom, Chunky.lip)
+    }
+}
+
 struct TextButton: ButtonStyle {
     @Environment(\.appAccent) private var accent
     @Environment(\.isEnabled) private var isEnabled
