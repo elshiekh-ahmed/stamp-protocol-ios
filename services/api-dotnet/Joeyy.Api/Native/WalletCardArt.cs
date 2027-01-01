@@ -125,17 +125,22 @@ public static class WalletCardArt
     /// <summary>False for a name in letters the font doesn't have (Japanese, say): the pass then uses logoText instead.</summary>
     public static bool CanDrawName(string name) => NameFont.Value is { } font && name.Trim().Length > 0 && font.ContainsGlyphs(name.Trim());
 
-    /// <summary>The logo corner: a punch in the cafe's colour and the cafe's name, on two lines when that lets it be bigger.</summary>
+    /// <summary>
+    /// The logo corner: the cafe's name as big as the corner allows, on two lines when that lets it be bigger, after a punch
+    /// in the cafe's colour. A card of products already has pictures, so there the name gets the punch's room too.
+    /// </summary>
     public static byte[] Logo(NativeCard card, int width, int height, int scale) => Png(width, height, scale, canvas =>
     {
         var look = Look.For(card);
         var radius = Math.Min(13, height * 0.4f);
-        Stamp(canvas, card.Punch, radius * 0.95f, height / 2f, radius, 20, look);
-        if (!CanDrawName(card.CafeName)) return;
-        var left = radius * 1.9f + 7;
+        var canDraw = CanDrawName(card.CafeName);
+        var onlyName = canDraw && card.Design is { Products.Count: > 0 };
+        if (!onlyName) Stamp(canvas, card.Punch, radius * 0.95f, height / 2f, radius, 20, look);
+        if (!canDraw) return;
+        var left = onlyName ? 0 : radius * 1.9f + 7;
         var room = width - left - 1;
         using var font = new SKFont(NameFont.Value, 100) { Subpixel = true, Hinting = SKFontHinting.None };
-        float Size(string[] lines) => Math.Min(lines.Length == 1 ? 20 : Math.Min(17, height * 0.47f), 100 * room / lines.Max(line => font.MeasureText(line)));
+        float Size(string[] lines) => Math.Min(lines.Length == 1 ? Math.Min(34, height * 0.85f) : height * 0.47f, 100 * room / lines.Max(line => font.MeasureText(line)));
         var words = card.CafeName.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         var lines = Enumerable.Range(1, words.Length)
             .Select(cut => new[] { string.Join(' ', words[..cut]), string.Join(' ', words[cut..]) }.Where(line => line.Length > 0).ToArray())
