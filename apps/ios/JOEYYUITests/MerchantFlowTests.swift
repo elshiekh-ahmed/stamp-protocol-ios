@@ -165,15 +165,114 @@ final class MerchantFlowTests: XCTestCase {
         app.buttons["business.save"].tap()
         XCTAssertTrue(app.buttons["overview.design"].waitForExistence(timeout: 10))
         app.buttons["overview.design"].tap()
-        app.buttons["card.kind.Florist"].tap()
+        pickReadyCard("Florist", group: "More", in: app)
         app.buttons["card.publish"].tap()
         XCTAssertTrue(app.staticTexts["signIn.heading"].waitForExistence(timeout: 10))
         capture("Publish - sign in", app: app)
         app.buttons["signIn.cancel"].tap()
-        XCTAssertTrue(app.buttons["card.look.print"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["card.tab.look"].waitForExistence(timeout: 10))
+        app.buttons["card.tab.look"].tap()
         XCTAssertTrue(app.buttons["card.look.print"].isSelected, "The card is kept")
         XCTAssertTrue(app.buttons["card.publish"].isEnabled)
         XCTAssertFalse(app.descendants(matching: .any)["card.feedback"].exists)
+    }
+
+    private func pickReadyCard(_ name: String, group: String, in app: XCUIApplication) {
+        let chip = app.buttons["card.group.\(group)"]
+        XCTAssertTrue(chip.waitForExistence(timeout: 10))
+        chip.tap()
+        let card = app.buttons["card.ready.\(name)"]
+        scrollTo(card, in: app)
+        card.tap()
+        XCTAssertTrue(app.buttons["card.publish"].waitForExistence(timeout: 10))
+    }
+
+    /// Pick a card, make it yours, publish it, and find it as a customer.
+    func testAProductCardIsMadePublishedAndCollected() {
+        let app = launchBusiness(extra: ["-signed-in-business"])
+        app.buttons["business.setup"].tap()
+        let name = app.textFields["business.name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 10))
+        name.tap()
+        name.typeText("Corner Cup")
+        app.buttons["business.save"].tap()
+        XCTAssertTrue(app.buttons["overview.design"].waitForExistence(timeout: 10))
+        app.buttons["overview.design"].tap()
+        XCTAssertTrue(app.buttons["card.ready.Lattes"].waitForExistence(timeout: 10))
+        capture("Product - pick", app: app)
+        for (group, card) in [("Boba", "Boba tea"), ("Bakery", "Doughnuts"), ("Coffee", "Lattes")] {
+            pickReadyCard(card, group: group, in: app)
+            capture("Product - \(card)", app: app)
+            app.buttons["card.change"].tap()
+        }
+
+        // Drinks and pastries mix, and a fifth choice never silently replaces one.
+        pickReadyCard("Iced coffee", group: "Coffee", in: app)
+        app.buttons["card.tab.items"].tap()
+        capture("Product - items", app: app)
+        let doughnut = app.buttons["card.item.doughnutPink"], row = app.buttons["card.item.coldBrew"]
+        app.buttons["card.item.latteHeart"].tap()
+        XCTAssertEqual(app.staticTexts["card.items.note"].label, "You have four. Take one off first.")
+        for item in ["icedCaramel", "icedMocha"] { app.buttons["card.item.\(item)"].tap() }
+        app.buttons["card.item.latteHeart"].tap()
+        for _ in 0..<5 where !doughnut.isHittable { row.coordinate(withNormalizedOffset: .init(dx: 2.6, dy: 0.5)).press(forDuration: 0.05, thenDragTo: row.coordinate(withNormalizedOffset: .init(dx: 0, dy: 0.5))) }
+        doughnut.tap()
+        XCTAssertTrue(doughnut.isSelected)
+        app.buttons["card.tab.reward"].tap()
+        app.buttons["card.idea.Drink of your choice"].tap()
+        let more = app.steppers["card.punches"].buttons.element(boundBy: 1)
+        for count in 9...11 {
+            more.tap()
+            XCTAssertTrue(app.staticTexts["\(count) stamps for a reward"].exists || app.steppers["card.punches"].label.contains("\(count)"))
+        }
+        capture("Product - mixed, 11 stamps", app: app)
+        for tab in ["color", "lettering", "pictures"] {
+            app.buttons["card.tab.\(tab)"].tap()
+            capture("Product - \(tab)", app: app)
+        }
+
+        // Looking at another card keeps this one.
+        app.buttons["card.change"].tap()
+        let draft = app.buttons["card.ready.Iced coffee"]
+        XCTAssertTrue(draft.waitForExistence(timeout: 10))
+        XCTAssertEqual(draft.label, "Iced coffee, your draft")
+        draft.tap()
+        app.buttons["card.publish"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["card.feedback"].firstMatch.waitForExistence(timeout: 10))
+        capture("Product - published", app: app)
+        app.tabBars.buttons["Overview"].tap()
+        XCTAssertTrue(app.buttons["overview.program"].waitForExistence(timeout: 10))
+        capture("Product - overview", app: app)
+
+        app.tabBars.buttons["You"].tap()
+        let setup = app.buttons["settings.setup"]
+        scrollTo(setup, in: app)
+        setup.tap()
+        app.buttons["setup.customer"].tap()
+        app.tabBars.buttons["Search"].tap()
+        let search = app.textFields["search.query"]
+        XCTAssertTrue(search.waitForExistence(timeout: 10))
+        search.tap()
+        search.typeText("corner\n")
+        let tile = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "search.live-")).firstMatch
+        XCTAssertTrue(tile.waitForExistence(timeout: 10))
+        capture("Product - found by a customer", app: app)
+        tile.tap()
+        let add = app.buttons["detail.join"]
+        XCTAssertTrue(add.waitForExistence(timeout: 10))
+        scrollTo(add, in: app)
+        add.tap()
+        let stamp = app.buttons["detail.simulateVisit"]
+        XCTAssertTrue(stamp.waitForExistence(timeout: 10))
+        for number in 1...11 where stamp.exists {
+            scrollTo(stamp, in: app)
+            stamp.tap()
+            if number == 6 { capture("Product - six stamps", app: app) }
+        }
+        XCTAssertTrue(app.buttons["detail.claim"].waitForExistence(timeout: 10))
+        capture("Product - full", app: app)
+        app.tabBars.buttons["Home"].tap()
+        capture("Product - home", app: app)
     }
 
     func testFirstTimeSetupCreatesBusiness() {
@@ -187,13 +286,10 @@ final class MerchantFlowTests: XCTestCase {
         XCTAssertTrue(app.tabBars.buttons["Card"].waitForExistence(timeout: 10))
         app.buttons["overview.design"].tap()
         let publish = app.buttons["card.publish"]
-        XCTAssertTrue(publish.waitForExistence(timeout: 10))
-        XCTAssertFalse(publish.isEnabled, "A reward is required before publishing")
-        capture("Maker - kinds", app: app)
-
         // Picking what the business is gives a finished card, and every choice fits under it without scrolling.
-        app.buttons["card.kind.Bookshop"].tap()
+        pickReadyCard("Bookshop", group: "More", in: app)
         XCTAssertTrue(publish.isEnabled)
+        app.buttons["card.tab.look"].tap()
         XCTAssertTrue(app.buttons["card.look.cutOut"].isSelected)
         let card = app.descendants(matching: .any)["card.preview"].firstMatch
         for look in ["slopes", "waves", "cutOut", "bigStamp", "print", "stripes", "checks", "bigName"] {

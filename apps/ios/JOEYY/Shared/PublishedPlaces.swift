@@ -9,6 +9,7 @@ struct PublishedPlace: Codable, Equatable, Sendable {
         let typeface, artwork: String
         let allowsMotion: Bool
         var punch, look, mood: String?
+        var products: [String]?
         /// The uploaded photo. Its link runs out, so only the key is kept.
         var coverKey: String?
 
@@ -25,6 +26,7 @@ struct PublishedPlace: Codable, Equatable, Sendable {
             punch = theme.punch?.rawValue
             look = theme.drawnLook?.rawValue
             mood = theme.mood?.rawValue
+            products = theme.products?.map(\.rawValue)
         }
 
         /// Nil when the colours can't be read, or would make the card unreadable.
@@ -39,6 +41,8 @@ struct PublishedPlace: Codable, Equatable, Sendable {
             theme.punchShape = punch.flatMap(PunchShape.init(rawValue:)) ?? .bean
             theme.look = look.flatMap(CardLook.init(rawValue:))
             theme.cardMood = mood.flatMap(CardMood.init(rawValue:)) ?? .dark
+            let known = products?.compactMap(CardProduct.init(rawValue:)) ?? []
+            theme.products = known.isEmpty ? nil : Array(known.prefix(CardProduct.limit))
             if AppConfiguration.sharesPhotos { theme.coverURL = coverKey.flatMap(PublishedPhoto.url(for:)) }
             return (try? theme.validate()) == nil ? nil : theme
         }

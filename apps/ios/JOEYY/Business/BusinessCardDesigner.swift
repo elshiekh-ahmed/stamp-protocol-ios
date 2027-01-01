@@ -5,7 +5,7 @@ import SwiftUI
 /// straight away what it does.
 struct CardDesignerView: View {
     private enum Tray: String, CaseIterable, Identifiable {
-        case reward, look, pictures, color, stamp, lettering
+        case reward, items, look, color, stamp, lettering, pictures
         var id: String { rawValue }
         var title: String { rawValue.capitalized }
     }
@@ -18,9 +18,16 @@ struct CardDesignerView: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var draft = ProgramDraft.starter
     @State private var hasLoaded = false
-    /// A new business picks what it is first, and gets a finished card to change.
-    @State private var pickedKind = false
-    @State private var tray = Tray.look
+    /// A new business picks a finished card first, then changes it. Anyone can come back to pick another.
+    @State private var picking = false
+    @State private var pickedCard = false
+    @State private var group = ReadyCard.Group.all
+    /// Cards already changed, so looking at another one doesn't lose the work.
+    @State private var drafts: [String: ProgramDraft] = [:]
+    @State private var readyCard: String?
+    @State private var itemsNote: String?
+    @State private var itemOrder: [CardProduct] = []
+    @State private var tray = Tray.reward
     @State private var previewStamps = 4
     @State private var confirmingPublish = false
     @State private var publishing = false
@@ -33,7 +40,7 @@ struct CardDesignerView: View {
     @State private var cover: UIImage?
     /// The whole photo, kept while this screen is open so it can be moved again.
     @State private var originals: [PictureKind: UIImage] = [:]
-    @State private var picking = PictureKind.cover
+    @State private var pictureToPick = PictureKind.cover
     @State private var logo: UIImage?
     @State private var storePhoto: UIImage?
     @State private var cropping: CropRequest?
@@ -45,7 +52,13 @@ struct CardDesignerView: View {
     private var current: ProgramVersion? { store.currentProgram }
     private var theme: MerchantTheme { draft.design.theme }
     private var stamps: Int { min(previewStamps, draft.requiredPunches) }
-    private var choosingKind: Bool { current == nil && !pickedKind }
+    private var choosingCard: Bool { picking || (current == nil && !pickedCard) }
+
+    /// Only what changes this kind of card. A photo replaces the products, and a product card has no look or punch.
+    private var trays: [Tray] {
+        theme.cardProducts(hasPhoto: cover != nil) != nil ? [.reward, .items, .color, .lettering, .pictures]
+            : [.reward, .look, .color, .stamp, .lettering, .pictures]
+    }
 
     private var hasChanges: Bool {
         guard let current else { return true }
@@ -92,7 +105,9 @@ struct CardDesignerView: View {
     var body: some View {
         NavigationStack {
             Group {
-                if typeSize.isAccessibilitySize {
+                if choosingCard {
+                    picker
+                } else if typeSize.isAccessibilitySize {
                     // Very large text needs the room, so everything scrolls together.
                     ScrollView {
                         VStack(spacing: 16) {
@@ -115,7 +130,7 @@ struct CardDesignerView: View {
                     }
                 }
             }
-            .background(Color.paper.ignoresSafeArea())
+            .background { AppBackground() }
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(isPresented: $showingHistory) { VersionHistoryView() }
             .trackScreen("Card designer")
@@ -123,6 +138,7 @@ struct CardDesignerView: View {
                 if !hasLoaded { loadDraft() }
             }
             .onChange(of: current?.id) { loadDraft() }
+            .onChange(of: trays) { if !trays.contains(tray) { tray = .reward } }
             .onChange(of: draft) {
                 if hasChanges { feedback = nil }
             }
@@ -131,7 +147,7 @@ struct CardDesignerView: View {
             .onChange(of: store.business?.storePhotoJPEG, initial: true) { _, data in storePhoto = data.flatMap(UIImage.init(data:)) }
             .task(id: coverItem) {
                 guard let coverItem else { return }
-                let kind = picking
+                let kind = pictureToPick
                 loadingCover = true
                 defer {
                     loadingCover = false
@@ -201,7 +217,20 @@ struct CardDesignerView: View {
         let large = typeSize.isAccessibilitySize
         let layout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
         return layout {
-            PageTitle(text: "Card")
+            if !large {
+                Button {
+                    typing = false
+                    keepDraft()
+                    picking = true
+                } label: {
+                    Image(systemName: "chevron.left").font(.title3.weight(.heavy)).foregroundStyle(Color.primary)
+                        .frame(width: 32, height: 44, alignment: .leading).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Pick another card")
+                .accessibilityIdentifier("card.change")
+            }
+            PageTitle(text: "Card", size: large ? 36 : 28).lineLimit(1).minimumScaleFactor(0.7)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("heading.card")
             if !large { Spacer(minLength: 8) }
@@ -215,6 +244,7 @@ struct CardDesignerView: View {
     private var headerButtons: some View {
         Group {
             Menu("Card options", systemImage: "ellipsis") {
+                Button("Pick another card", systemImage: "rectangle.portrait.on.rectangle.portrait") { keepDraft(); picking = true }
                 if current != nil && hasChanges { Button("Discard changes", systemImage: "arrow.uturn.backward") { loadDraft() } }
                 if !store.versionsNewestFirst.isEmpty {
                     Button("Published versions", systemImage: "clock") { showingHistory = true }
@@ -256,8 +286,6 @@ struct CardDesignerView: View {
                     .foregroundStyle(accent.color)
                     .accessibilityElement(children: .combine)
                     .accessibilityIdentifier("card.feedback")
-            } else if choosingKind {
-                Text("Start with a finished card, then make it yours.")
             } else if hasChanges, let validationMessage {
                 Text(validationMessage)
             } else if current != nil, !hasChanges, store.isBehindOnline {
@@ -280,9 +308,7 @@ struct CardDesignerView: View {
     }
 
     private var addStamp: some View {
-        Button {
-            previewStamps = stamps >= draft.requiredPunches ? 0 : stamps + 1
-        } label: {
+        Button(action: tryStamp) {
             Label(stamps >= draft.requiredPunches ? "Start again" : "Add a stamp",
                   systemImage: stamps >= draft.requiredPunches ? "arrow.counterclockwise" : "plus")
                 .font(.system(.subheadline, design: .rounded).weight(.bold))
@@ -297,11 +323,14 @@ struct CardDesignerView: View {
         .accessibilityIdentifier("card.addStamp")
     }
 
+    private func tryStamp() { previewStamps = stamps >= draft.requiredPunches ? 0 : stamps + 1 }
+
     /// The same card customers see on Home. While choosing pictures, the page they see when they open it.
     private var card: some View {
         let card = PunchCard(place: place, stamps: stamps, themeOverride: theme, coverOverride: cover).frame(maxWidth: 420)
+            .onTapGesture(perform: tryStamp)
         return Group {
-            if tray == .pictures, !choosingKind {
+            if tray == .pictures, !choosingCard {
                 PlaceHero(name: place.name, location: place.printedLocation, theme: theme, storePhoto: storePhoto, logo: logo) { card }
                     .padding(.horizontal, 24)
                     .padding(.top, 116)
@@ -321,20 +350,17 @@ struct CardDesignerView: View {
 
     private var trayContent: some View {
         VStack(alignment: .leading, spacing: 14) {
-            if choosingKind {
-                kinds
-            } else {
-                if !typeSize.isAccessibilitySize { trayTabs } else {
-                    Picker("Change", selection: $tray) { ForEach(Tray.allCases) { Text($0.title).tag($0) } }
-                }
-                switch tray {
-                case .reward: reward
-                case .look: looks
-                case .pictures: pictures
-                case .color: colors
-                case .stamp: PunchPicker(theme: $draft.design.theme)
-                case .lettering: lettering
-                }
+            if !typeSize.isAccessibilitySize { trayTabs } else {
+                Picker("Change", selection: $tray) { ForEach(trays) { Text($0.title).tag($0) } }
+            }
+            switch tray {
+            case .reward: reward
+            case .items: items
+            case .look: looks
+            case .pictures: pictures
+            case .color: colors
+            case .stamp: PunchPicker(theme: $draft.design.theme)
+            case .lettering: lettering
             }
         }
         .padding(.horizontal, 16)
@@ -352,8 +378,8 @@ struct CardDesignerView: View {
 
     private var trayTabs: some View {
         HStack(spacing: 0) {
-            ForEach(Tray.allCases) { item in
-                if item != Tray.allCases.first { Spacer(minLength: 0) }
+            ForEach(trays) { item in
+                if item != trays.first { Spacer(minLength: 0) }
                 let selected = tray == item
                 Button { tray = item } label: {
                     Text(item.title)
@@ -378,29 +404,140 @@ struct CardDesignerView: View {
             : Array(repeating: GridItem(.flexible(), spacing: 8), count: count)
     }
 
-    private var kinds: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("What kind of place are you?").font(.system(.headline, design: .rounded).weight(.heavy))
-            LazyVGrid(columns: grid(4), spacing: 10) {
-                ForEach(BusinessKind.all) { kind in
-                    Button {
-                        kind.apply(to: &draft)
-                        pickedKind = true
-                    } label: {
-                        VStack(spacing: 6) {
-                            StampedPunch(shape: kind.punch, color: .espresso, crease: .paper).frame(width: 30, height: 30)
-                            Text(kind.name).font(.system(.footnote, design: .rounded).weight(.bold)).foregroundStyle(Color.primary)
+    // MARK: Picking a card
+
+    private var picker: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack(spacing: 4) {
+                    if picking {
+                        Button { picking = false } label: {
+                            Image(systemName: "chevron.left").font(.title3.weight(.heavy)).foregroundStyle(Color.primary)
+                                .frame(width: 36, height: 44, alignment: .leading).contentShape(Rectangle())
                         }
-                        .frame(maxWidth: .infinity, minHeight: 82)
-                        .background(Color.paper, in: .rect(cornerRadius: 14))
-                        .contentShape(Rectangle())
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Back to your card")
+                        .accessibilityIdentifier("card.pick.back")
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(kind.name)
-                    .accessibilityIdentifier("card.kind.\(kind.name)")
+                    PageTitle(text: "Pick a card").accessibilityAddTraits(.isHeader).accessibilityIdentifier("heading.card")
+                    Spacer(minLength: 8)
+                    BugReportButton()
+                }
+                Text("Start with a finished card. You can change everything next.")
+                    .font(.system(.body, design: .rounded).weight(.semibold)).foregroundStyle(Color.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                ScrollView(.horizontal) {
+                    HStack(spacing: 8) {
+                        ForEach(ReadyCard.Group.allCases) { item in
+                            SoftChip(title: item.rawValue, selected: group == item) { group = item }
+                                .accessibilityIdentifier("card.group.\(item.rawValue)")
+                        }
+                    }
+                    .padding(.horizontal, 20)
+                }
+                .scrollIndicators(.hidden)
+                .padding(.horizontal, -20)
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16, alignment: .top), count: typeSize.isAccessibilitySize ? 1 : 2), spacing: 22) {
+                    ForEach(ReadyCard.cards(in: group)) { readyTile($0) }
                 }
             }
+            .padding(.horizontal, 20)
+            .padding(.top, 8)
+            .padding(.bottom, 32)
         }
+        .sensoryFeedback(.selection, trigger: group) { _, _ in Haptic.on }
+    }
+
+    private func readyTile(_ card: ReadyCard) -> some View {
+        let saved = drafts[card.id], shown = saved ?? card.draft(from: .starter)
+        return Button {
+            draft = saved ?? card.draft(from: current == nil ? .starter : draft)
+            readyCard = card.id
+            pickedCard = true
+            picking = false
+            tray = .reward
+            previewStamps = 4
+        } label: {
+            VStack(spacing: 9) {
+                SmallCard {
+                    BusinessCardTile(name: place.name, location: place.neighborhood, reward: shown.rewardDescription,
+                                     requiredPunches: shown.requiredPunches, design: shown.design, stamps: min(5, shown.requiredPunches - 1))
+                }
+                Text(saved == nil ? card.name : "\(card.name), your draft")
+                    .font(.system(.subheadline, design: .rounded).weight(.heavy))
+                    .foregroundStyle(Color.primary)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(CardPressStyle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(saved == nil ? card.name : "\(card.name), your draft")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier("card.ready.\(card.name)")
+    }
+
+    /// Remembers changes to a card before looking at the others.
+    private func keepDraft() {
+        guard let readyCard, draft != ReadyCard.all.first(where: { $0.id == readyCard })?.draft(from: .starter) else { return }
+        drafts[readyCard] = draft
+    }
+
+    // MARK: Each tab
+
+    private var items: some View {
+        let chosen = theme.products ?? []
+        // The kind already on the card comes first.
+        let families = Set(chosen.map(\.family))
+        let products = CardProduct.allCases.filter { $0.image != nil }
+        let ordered = products.filter { families.contains($0.family) } + products.filter { !families.contains($0.family) }
+        return VStack(alignment: .leading, spacing: 8) {
+            ScrollView(.horizontal) {
+                LazyHGrid(rows: [GridItem(.fixed(78), spacing: 8), GridItem(.fixed(78))], spacing: 8) {
+                    ForEach(itemOrder.isEmpty ? ordered : itemOrder) { product in
+                        let place = chosen.firstIndex(of: product)
+                        Button { toggle(product) } label: {
+                            ItemTile(product: product, selected: place != nil)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(product.title)
+                        .accessibilityAddTraits(place != nil ? .isSelected : [])
+                        .accessibilityIdentifier("card.item.\(product.rawValue)")
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+            .scrollIndicators(.hidden)
+            .padding(.horizontal, -16)
+            Text(itemsNote ?? "Mix up to four, drinks and pastries.")
+                .font(.system(.footnote, design: .rounded).weight(itemsNote == nil ? .regular : .bold))
+                .foregroundStyle(itemsNote == nil ? Color.muted : Color.primary)
+                .accessibilityIdentifier("card.items.note")
+        }
+        // Worked out once, so tiles don't jump about while choosing.
+        .onAppear { itemOrder = ordered }
+        .onDisappear { itemOrder = []; itemsNote = nil }
+    }
+
+    private func toggle(_ product: CardProduct) {
+        var chosen = theme.products ?? []
+        itemsNote = nil
+        if let index = chosen.firstIndex(of: product) {
+            guard chosen.count > 1 else { itemsNote = "A card needs at least one."; return }
+            chosen.remove(at: index)
+        } else {
+            guard chosen.count < CardProduct.limit else { itemsNote = "You have four. Take one off first."; return }
+            chosen.append(product)
+        }
+        draft.design.theme.products = chosen
+    }
+
+    /// Rewards that go with what's on the card, one press each.
+    private var rewardIdeas: [String] {
+        var ideas: [String] = []
+        for idea in (theme.products ?? []).map(\.reward) + ["Drink of your choice", "Pastry"] where !ideas.contains(idea) { ideas.append(idea) }
+        return theme.products == nil ? [] : ideas
     }
 
     private var reward: some View {
@@ -414,6 +551,19 @@ struct CardDesignerView: View {
                 .background(Color.paper, in: .rect(cornerRadius: 14))
                 .accessibilityLabel("Reward")
                 .accessibilityIdentifier("card.reward")
+            if !typing, !rewardIdeas.isEmpty {
+                ScrollView(.horizontal) {
+                    HStack(spacing: 8) {
+                        ForEach(rewardIdeas, id: \.self) { idea in
+                            SoftChip(title: idea, selected: draft.rewardDescription == idea) { draft.rewardDescription = idea }
+                                .accessibilityIdentifier("card.idea.\(idea)")
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                }
+                .scrollIndicators(.hidden)
+                .padding(.horizontal, -16)
+            }
             Stepper(value: $draft.requiredPunches, in: ProgramDraft.punchRange) {
                 Text("\(draft.requiredPunches) stamps for a reward")
                     .font(.system(.body, design: .rounded).weight(.semibold))
@@ -421,7 +571,7 @@ struct CardDesignerView: View {
             }
             .accessibilityIdentifier("card.punches")
             if !typing {
-                Text("Customers collect one stamp each visit.")
+                Text("Any number from \(ProgramDraft.punchRange.lowerBound) to \(ProgramDraft.punchRange.upperBound), one each visit.")
                     .font(.system(.footnote, design: .rounded)).foregroundStyle(Color.muted)
             }
         }
@@ -462,7 +612,7 @@ struct CardDesignerView: View {
 
     private var pictures: some View {
         VStack(spacing: 6) {
-            pictureRow(.cover, "Card picture", cover == nil ? "Using the \((theme.cardLook ?? .slopes).title) look until you add one"
+            pictureRow(.cover, "Card picture", cover == nil ? theme.products != nil ? "Replaces the drinks and pastries" : "Using the \((theme.cardLook ?? .slopes).title) look until you add one"
                        : "Fills the whole card, under the stamps", image: cover)
             pictureRow(.store, "Store photo", storePhoto == nil ? "Your color shows until you add one" : "Across the top of the opened card", image: storePhoto)
             pictureRow(.logo, "Logo", logo == nil ? "Your stamp shows until you add one" : "Beside your name on the opened card", image: logo)
@@ -496,7 +646,7 @@ struct CardDesignerView: View {
     private func pictureLabel(_ kind: PictureKind, _ title: String, _ detail: String, image: UIImage?) -> some View {
         HStack(spacing: 12) {
             Group {
-                if loadingCover, picking == kind { ProgressView() } else if let image {
+                if loadingCover, pictureToPick == kind { ProgressView() } else if let image {
                     if kind == .logo { LogoCircle(image: image) } else {
                         Color.clear.overlay { Image(uiImage: image).resizable().scaledToFill() }.clipShape(.rect(cornerRadius: 7))
                     }
@@ -524,7 +674,7 @@ struct CardDesignerView: View {
     }
 
     private func pick(_ kind: PictureKind) {
-        picking = kind
+        pictureToPick = kind
         pickingPhoto = true
     }
 
@@ -610,6 +760,8 @@ struct CardDesignerView: View {
     private func loadDraft() {
         if current?.design.coverJPEG != draft.design.coverJPEG { originals[.cover] = nil }
         draft = current.map(ProgramDraft.init(version:)) ?? .starter
+        drafts = [:]
+        readyCard = nil
         hasLoaded = true
     }
 
@@ -671,6 +823,69 @@ struct FittedPreview<Content: View>: View {
                 .scaleEffect(min(1, room.size.height / max(1, height)))
                 .frame(width: room.size.width, height: room.size.height)
         }
+    }
+}
+
+/// A whole card at the size it has on Home, made small, so it's exactly what customers will see.
+struct SmallCard<Content: View>: View {
+    @ViewBuilder let content: Content
+    private let full: CGFloat = 350
+
+    var body: some View {
+        Color.clear.aspectRatio(0.8, contentMode: .fit).overlay {
+            GeometryReader { room in
+                content
+                    .dynamicTypeSize(.large)
+                    .frame(width: full)
+                    .scaleEffect(room.size.width / full, anchor: .topLeading)
+                    .frame(width: room.size.width, height: room.size.height, alignment: .topLeading)
+            }
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+private struct SoftChip: View {
+    let title: String
+    let selected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(.subheadline, design: .rounded).weight(.heavy))
+                .foregroundStyle(selected ? Color.paper : Color.primary)
+                .padding(.horizontal, 15)
+                .frame(minHeight: 44)
+                .background(selected ? Color.espresso : Color.rule.opacity(0.55), in: .rect(cornerRadius: 14))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+private struct ItemTile: View {
+    let product: CardProduct
+    let selected: Bool
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 14).fill(Color.paper)
+            .overlay {
+                if let image = product.image {
+                    Image(uiImage: image).resizable().scaledToFit().scaleEffect(product.isRound ? 1.35 : 1.25)
+                }
+            }
+            .clipShape(.rect(cornerRadius: 14))
+            .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(selected ? Color.primary : .clear, lineWidth: 2.5) }
+            .overlay(alignment: .topTrailing) {
+                if selected {
+                    Image(systemName: "checkmark.circle.fill").font(.body.weight(.bold))
+                        .symbolRenderingMode(.palette).foregroundStyle(Color.paper, Color.espresso).padding(4)
+                }
+            }
+            .frame(width: 74, height: 78)
+            .contentShape(Rectangle())
     }
 }
 
