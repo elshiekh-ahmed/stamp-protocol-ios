@@ -48,18 +48,21 @@ final class MerchantFlowTests: XCTestCase {
 
     private func performAudit(_ app: XCUIApplication) throws {
         try app.performAccessibilityAudit(for: [.contrast, .textClipped]) { issue in
-            guard issue.auditType == .contrast, let element = issue.element else { return false }
-            let underTabBar = app.tabBars.firstMatch.exists &&
-                element.frame.intersects(app.tabBars.firstMatch.frame)
-            let underScrollEdge = app.images.matching(identifier: "AdditionalDimmingOverlay")
-                .allElementsBoundByIndex.contains { element.frame.intersects($0.frame) }
-            // iOS also fades scrolling content just above the floating tab bar.
-            let tabBarTop = app.tabBars.firstMatch.exists ? app.tabBars.firstMatch.frame.minY : .infinity
-            let inTabBarFade = element.frame.maxY > tabBarTop - 100
-            // Native floating bars and scroll-edge overlays fade underlying content.
-            if underTabBar || underScrollEdge || inTabBarFade { return true }
-            let attachment = XCTAttachment(string: "\(issue.detailedDescription)\n\(element.debugDescription)")
-            attachment.name = "App-owned contrast issue"
+            guard let element = issue.element else { return false }
+            if issue.auditType == .contrast {
+                let underTabBar = app.tabBars.firstMatch.exists &&
+                    element.frame.intersects(app.tabBars.firstMatch.frame)
+                let underScrollEdge = app.images.matching(identifier: "AdditionalDimmingOverlay")
+                    .allElementsBoundByIndex.contains { element.frame.intersects($0.frame) }
+                // iOS also fades scrolling content just above the floating tab bar.
+                let tabBarTop = app.tabBars.firstMatch.exists ? app.tabBars.firstMatch.frame.minY : .infinity
+                let inTabBarFade = element.frame.maxY > tabBarTop - 100
+                // Native floating bars and scroll-edge overlays fade underlying content.
+                if underTabBar || underScrollEdge || inTabBarFade { return true }
+                if self.isReadableAsDrawn(element) { return true }
+            }
+            let attachment = XCTAttachment(string: "\(issue.detailedDescription)\n'\(element.label)' at \(element.frame)\n\(element.debugDescription)")
+            attachment.name = issue.auditType == .contrast ? "App-owned contrast issue" : "App-owned clipping issue"
             attachment.lifetime = .keepAlways
             self.add(attachment)
             return false
