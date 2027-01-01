@@ -166,7 +166,8 @@ Rules (identical to the apps):
   `togoRed`, `togoPink`, `togoGreen`, `togoBlue`, `bobaMilk`, `bobaStrawberry`, `bobaMatcha`,
   `bobaThai`, `doughnutPink`, `doughnutChocolate`, `doughnutVanilla`,
   `doughnutCherry`, `croissantPlain`, `croissantChocolate`,
-  `cookieChip`, `cookieCocoa`. Optional:
+  `cookieChip`, `cookieCocoa`, and for any business `tokenStar`, `tokenHeart`, `tokenCheck`, `tokenSmile`,
+  `tokenLogo` (a badge with the business's own logo on it). Optional:
   left out (or null) means a paper card, and responses leave it out too. Changing only the order is a change to publish.
   An app that doesn't know it draws the card's `look`.
 - The light and dark ink/paper pairs must each meet a **4.5:1** contrast ratio

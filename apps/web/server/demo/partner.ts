@@ -38,6 +38,7 @@ const PRODUCTS: Product[] = [
   'bobaMilk', 'bobaStrawberry', 'bobaMatcha', 'bobaThai',
   'doughnutPink', 'doughnutChocolate', 'doughnutVanilla', 'doughnutCherry',
   'croissantPlain', 'croissantChocolate', 'cookieChip', 'cookieCocoa',
+  'tokenStar', 'tokenHeart', 'tokenCheck', 'tokenSmile', 'tokenLogo',
 ];
 
 const invalid = (code: string, message: string) => new PartnerError(400, code, message);

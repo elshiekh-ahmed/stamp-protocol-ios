@@ -21,7 +21,8 @@
         "togoRed", "togoPink", "togoGreen", "togoBlue",
         "bobaMilk", "bobaStrawberry", "bobaMatcha", "bobaThai",
         "doughnutPink", "doughnutChocolate", "doughnutVanilla", "doughnutCherry",
-        "croissantPlain", "croissantChocolate", "cookieChip", "cookieCocoa"
+        "croissantPlain", "croissantChocolate", "cookieChip", "cookieCocoa",
+        "tokenStar", "tokenHeart", "tokenCheck", "tokenSmile", "tokenLogo"
       ]
     },
     "typeface": {
