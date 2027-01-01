@@ -10,6 +10,8 @@ struct ReadyCardGrid: View {
     let drafts: [String: ProgramDraft]
     let name: String
     var location = ""
+    /// Only cards made of stamps the guided setup can also pick.
+    var onlyProducts = false
     let pick: (ReadyCard) -> Void
     @State private var showsAll = false
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -17,7 +19,7 @@ struct ReadyCardGrid: View {
     private let few = 6
 
     var body: some View {
-        let cards = ReadyCard.cards(in: group), shortened = group == .all && !showsAll
+        let cards = ReadyCard.cards(in: group).filter { !onlyProducts || !$0.products.isEmpty }, shortened = group == .all && !showsAll
         VStack(alignment: .leading, spacing: 18) {
             ScrollView(.horizontal) {
                 HStack(spacing: 8) {
@@ -71,14 +73,13 @@ struct ReadyCardGrid: View {
 struct RewardChoices: View {
     @Binding var draft: ProgramDraft
     @FocusState.Binding var typing: Bool
+    var showsRange = true
 
     /// Rewards that go with what's on the card, one press each.
     private var ideas: [String] {
-        let products = draft.design.theme.products ?? []
-        let sellsFood = products.contains { !$0.isForAnyone }
+        let kinds = StampKind.on(draft.design.theme)
         var ideas: [String] = []
-        for idea in products.map(\.reward) + (sellsFood ? ["Drink of your choice", "Pastry"] : ["Free visit", "$5 off"])
-        where !ideas.contains(idea) { ideas.append(idea) }
+        for idea in kinds.map(\.reward) + kinds.map(\.idea) + (kinds.isEmpty ? ["Free visit"] : []) + ["$5 off"] where !ideas.contains(idea) { ideas.append(idea) }
         return ideas
     }
 
@@ -112,7 +113,7 @@ struct RewardChoices: View {
                     .monospacedDigit()
             }
             .accessibilityIdentifier("card.punches")
-            if !typing {
+            if !typing, showsRange {
                 Text("Any number from \(ProgramDraft.punchRange.lowerBound) to \(ProgramDraft.punchRange.upperBound), one each visit.")
                     .font(.system(.footnote, design: .rounded)).foregroundStyle(Color.muted)
             }
@@ -248,23 +249,15 @@ struct ColorChoices: View {
     }
 }
 
-/// Asked before publishing a card with a logo stamp and no logo, which customers would see as a plain shape.
-private struct MissingLogo: ViewModifier {
-    @Binding var asking: Bool
+/// Opens the photo library for a logo, and hands it over as a PNG.
+private struct LogoPicker: ViewModifier {
+    @Binding var picking: Bool
     let onLogo: (Data) -> Void
-    let onStar: () -> Void
-    @State private var picking = false
     @State private var item: PhotosPickerItem?
     @State private var failed = false
 
     func body(content: Content) -> some View {
         content
-            .confirmationDialog("Add your logo?", isPresented: $asking, titleVisibility: .visible) {
-                Button("Choose logo") { picking = true }
-                Button("Use a star instead", action: onStar)
-            } message: {
-                Text("One of your stamps is your logo, and you haven't added it yet.")
-            }
             .photosPicker(isPresented: $picking, selection: $item, matching: .images)
             .task(id: item) {
                 guard let item else { return }
@@ -282,7 +275,28 @@ private struct MissingLogo: ViewModifier {
     }
 }
 
+/// Asked before publishing a card with a logo stamp and no logo, which customers would see as a plain shape.
+private struct MissingLogo: ViewModifier {
+    @Binding var asking: Bool
+    let onLogo: (Data) -> Void
+    let onStar: () -> Void
+    @State private var picking = false
+
+    func body(content: Content) -> some View {
+        content
+            .confirmationDialog("Add your logo?", isPresented: $asking, titleVisibility: .visible) {
+                Button("Choose logo") { picking = true }
+                Button("Use a star instead", action: onStar)
+            } message: {
+                Text("One of your stamps is your logo, and you haven't added it yet.")
+            }
+            .picksLogo($picking, onLogo: onLogo)
+    }
+}
+
 extension View {
+    func picksLogo(_ picking: Binding<Bool>, onLogo: @escaping (Data) -> Void) -> some View { modifier(LogoPicker(picking: picking, onLogo: onLogo)) }
+
     func asksForMissingLogo(_ asking: Binding<Bool>, onLogo: @escaping (Data) -> Void, onStar: @escaping () -> Void) -> some View {
         modifier(MissingLogo(asking: asking, onLogo: onLogo, onStar: onStar))
     }

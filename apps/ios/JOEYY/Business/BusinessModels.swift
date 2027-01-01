@@ -38,6 +38,9 @@ struct BusinessSetup: Codable, Equatable, Sendable {
     /// The ready card being changed, and every card changed so far by its name.
     var card: String?
     var drafts: [String: ProgramDraft] = [:]
+    /// Chosen by the owner, so picking another stamp leaves it alone. Missing in cards saved by older versions.
+    var ownColor: Bool? = nil
+    var ownReward: Bool? = nil
 }
 
 /// Unpublished changes in the card maker.

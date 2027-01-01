@@ -162,11 +162,13 @@ final class MerchantFlowTests: XCTestCase {
         XCTAssertTrue(app.buttons["setup.unnamed"].waitForExistence(timeout: 10))
         capture("Setup - name", app: app)
         app.buttons["setup.unnamed"].tap()
-        pickFirstCard("Florist", group: "Shops & services", in: app)
-        for question in ["What do they get?", "What goes on the card?", "What color?"] {
+        XCTAssertTrue(app.staticTexts["setup.question"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["setup.next"].isEnabled, "Nothing is picked for them")
+        app.buttons["stamp.kind.Flower"].tap()
+        for question in ["Pick your stamp", "Pick your color", "What do they get for free?"] {
             XCTAssertEqual(app.staticTexts["setup.question"].label, question)
             XCTAssertTrue(app.buttons["setup.next"].isHittable, "Every question fits without scrolling")
-            if question == "What color?" { app.buttons["card.palette.Green"].tap() }
+            if question == "Pick your color" { app.buttons["card.palette.Green"].tap() }
             capture("Setup - \(question)", app: app)
             app.buttons["setup.next"].tap()
         }
@@ -187,7 +189,7 @@ final class MerchantFlowTests: XCTestCase {
         XCTAssertTrue(resume.waitForExistence(timeout: 10))
         XCTAssertEqual(resume.label, "Continue your card")
         resume.tap()
-        app.buttons["setup.skip"].tap()
+        for _ in 0..<3 { app.buttons["setup.next"].tap() }
         XCTAssertEqual(app.textFields["business.name"].value as? String, "Elm Street Flowers")
     }
 
@@ -200,19 +202,20 @@ final class MerchantFlowTests: XCTestCase {
         XCTAssertTrue(name.waitForExistence(timeout: 10))
         name.tap()
         name.typeText("Kite Repair\n")
-        pickFirstCard("Any business", group: "All", in: app)
-        app.buttons["card.idea.Free visit"].tap()
-        app.buttons["setup.next"].tap()
-        app.buttons["card.item.tokenSun"].tap()
-        app.buttons["card.item.tokenLogo"].tap()
+        app.buttons["stamp.kind.Star"].tap()
+        app.buttons["stamp.mix"].tap()
+        app.buttons["stamp.kind.Your logo"].tap()
         // The photo library opens by itself, because a logo stamp needs a logo.
         let cancel = app.buttons["Cancel"].firstMatch
         XCTAssertTrue(cancel.waitForExistence(timeout: 10))
         cancel.tap()
-        XCTAssertTrue(app.buttons["card.item.tokenLogo"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.buttons["card.item.tokenLogo"].isSelected)
+        XCTAssertTrue(app.buttons["stamp.kind.Your logo"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["stamp.kind.Your logo"].isSelected)
+        XCTAssertTrue(app.buttons["stamp.kind.Star"].isSelected)
         capture("Setup - logo stamp", app: app)
-        app.buttons["setup.skip"].tap()
+        for _ in 0..<2 { app.buttons["setup.next"].tap() }
+        app.buttons["card.idea.Free visit"].tap()
+        app.buttons["setup.next"].tap()
         XCTAssertEqual(app.staticTexts["setup.promise"].label, "Collect 8 stamps for a free visit")
         app.buttons["setup.publish"].tap()
         let star = app.buttons["Use a star instead"].firstMatch
@@ -235,6 +238,8 @@ final class MerchantFlowTests: XCTestCase {
 
     private func pickFirstCard(_ name: String, group: String, in app: XCUIApplication) {
         let chip = app.buttons["card.group.\(group)"], first = app.buttons["card.group.All"]
+        XCTAssertTrue(app.buttons["setup.examples"].waitForExistence(timeout: 10))
+        app.buttons["setup.examples"].tap()
         XCTAssertTrue(first.waitForExistence(timeout: 10))
         if !chip.isHittable { first.coordinate(withNormalizedOffset: .init(dx: 5, dy: 0.5)).press(forDuration: 0.05, thenDragTo: first.coordinate(withNormalizedOffset: .init(dx: -2, dy: 0.5))) }
         chip.tap()
@@ -252,7 +257,7 @@ final class MerchantFlowTests: XCTestCase {
         name.tap()
         name.typeText(business + "\n")
         pickFirstCard("Lattes", group: "Coffee", in: app)
-        app.buttons["setup.skip"].tap()
+        for _ in 0..<3 { app.buttons["setup.next"].tap() }
         app.buttons["setup.publish"].tap()
         XCTAssertTrue(app.buttons["setup.later"].waitForExistence(timeout: 10))
         app.buttons["setup.later"].tap()

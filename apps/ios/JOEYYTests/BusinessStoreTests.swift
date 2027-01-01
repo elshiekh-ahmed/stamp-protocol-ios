@@ -472,6 +472,32 @@ final class BusinessStoreTests: XCTestCase {
         }
     }
 
+    @MainActor func testEveryKindOfStampMakesACardThatCanBePublished() throws {
+        for kind in StampKind.all {
+            var draft = ProgramDraft.starter
+            StampKind.set([kind], on: &draft.design)
+            draft.rewardDescription = kind.reward
+            XCTAssertNoThrow(try draft.validated(), kind.name)
+            XCTAssertEqual(StampKind.on(draft.design.theme), [kind], "The picker shows what's on the card")
+            XCTAssertNotNil(CardPalette.all.first { $0.name == kind.palette }, kind.name)
+            for product in kind.products { XCTAssertNotNil(product.image, product.rawValue) }
+        }
+        XCTAssertEqual(Set(StampKind.all.map(\.name)).count, StampKind.all.count)
+    }
+
+    func testMixingStampsKeepsToFourAndOnePrintedSeal() {
+        func kind(_ name: String) -> StampKind { StampKind.all.first { $0.name == name }! }
+        var design = ProgramDraft.starter.design
+        for names in [["Latte", "Boba"], ["Latte", "Boba", "Cookie"], ["Latte", "Croissant", "Star", "Paw"]] {
+            StampKind.set(names.map(kind), on: &design)
+            XCTAssertLessThanOrEqual(design.theme.products?.count ?? 0, CardProduct.limit)
+            XCTAssertEqual(StampKind.on(design.theme).map(\.name), names)
+        }
+        XCTAssertTrue(StampKind.clash(kind("Paw"), with: [kind("Scissors")]))
+        StampKind.set([kind("Scissors"), kind("Star"), kind("Paw")], on: &design)
+        XCTAssertEqual(StampKind.on(design.theme).map(\.name), ["Star", "Paw"], "The newest shape takes the seal")
+    }
+
     @MainActor func testEveryProductOnAReadyCardHasItsPicture() {
         for product in Set(ReadyCard.all.flatMap(\.products)) { XCTAssertNotNil(product.image, product.rawValue) }
     }
