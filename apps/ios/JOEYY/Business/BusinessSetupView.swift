@@ -52,6 +52,7 @@ struct BusinessSetupView: View {
     @State private var group = ReadyCard.Group.all
     @State private var previewStamps = 4
     @State private var nameMissing = false
+    @State private var logoMissing = false
     @State private var publishing = false
     @State private var signingIn = false
     @State private var replacing: String?
@@ -115,7 +116,14 @@ struct BusinessSetupView: View {
             Button("Replace it", role: .destructive) { publish(replacing: true) }
                 .accessibilityIdentifier("card.replace")
         } message: {
-            Text("This account already has \(replacing ?? "a business") on JOEYY. Publishing changes its name, location and card to this one.")
+            Text(PartnerError.replaceMessage(replacing))
+        }
+        .asksForMissingLogo($logoMissing) {
+            setup.logoPNG = $0
+            publish()
+        } onStar: {
+            draftBinding.wrappedValue.useStarForLogo()
+            publish()
         }
         .alert("Couldn't publish the card", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
             Button("OK", role: .cancel) {}
@@ -226,13 +234,25 @@ struct BusinessSetupView: View {
                 Label("Add your business name first.", systemImage: "exclamationmark.circle.fill")
                     .font(.system(.footnote, design: .rounded).weight(.bold))
                     .accessibilityIdentifier("setup.nameMissing")
+            } else if setup.name.count >= Business.nameLimit - 10 {
+                Text(setup.name.count < Business.nameLimit ? "\(setup.name.count) of \(Business.nameLimit) letters" : "That's the longest a name can be: \(Business.nameLimit) letters.")
+                    .font(.system(.footnote, design: .rounded).weight(.bold))
+                    .foregroundStyle(Color.muted)
+                    .monospacedDigit()
+                    .accessibilityIdentifier("setup.nameLength")
             }
         }
     }
 
     @ViewBuilder private var make: some View {
         if large {
-            ScrollView { VStack(spacing: 12) { preview.padding(.horizontal, 20); hint; tray } }
+            ScrollView {
+                VStack(spacing: 12) {
+                    LargeTextPreview(tap: tryStamp) { PunchCard(place: place, stamps: stamps, themeOverride: theme) } words: { hint }
+                    tray
+                }
+                .padding(.top, 10)
+            }
         } else {
             FittedPreview { preview }
                 .padding(.horizontal, 20)
@@ -240,6 +260,12 @@ struct BusinessSetupView: View {
             hint
             tray
         }
+    }
+
+    /// Why the buttons don't work yet.
+    private var problem: String? {
+        do { _ = try draft.validated() } catch PartnerError.missingReward { return "Type a reward first." } catch { return error.localizedDescription }
+        return nil
     }
 
     private func tryStamp() { previewStamps = stamps >= draft.requiredPunches ? 0 : stamps + 1 }
@@ -291,15 +317,22 @@ struct BusinessSetupView: View {
             if !typing {
                 Button(step == .color ? "Looks good" : "Next") { show(step == .reward ? .items : step == .items ? .color : .check) }
                     .buttonStyle(PrimaryButton())
-                    .disabled((try? draft.validated()) == nil)
+                    .disabled(problem != nil)
                     .accessibilityIdentifier("setup.next")
-                if step != .color {
+                if let problem {
+                    // In the place of Skip, so nothing moves.
+                    Text(problem)
+                        .font(.system(.subheadline, design: .rounded).weight(.bold))
+                        .foregroundStyle(Color.muted)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .accessibilityIdentifier("setup.problem")
+                } else if step != .color {
                     Button("Skip, it looks good already") { show(.check) }
                         .font(.system(.subheadline, design: .rounded).weight(.heavy))
                         .buttonStyle(.plain)
                         .foregroundStyle(Color.primary)
                         .frame(maxWidth: .infinity, minHeight: 44)
-                        .disabled((try? draft.validated()) == nil)
                         .accessibilityIdentifier("setup.skip")
                 }
             }
@@ -437,6 +470,7 @@ struct BusinessSetupView: View {
             naming = true
             return
         }
+        guard !draft.needsLogo(setup.logoPNG) else { logoMissing = true; return }
         guard accounts.account(for: .partner) != nil else { signingIn = true; return }
         guard !publishing else { return }
         naming = false

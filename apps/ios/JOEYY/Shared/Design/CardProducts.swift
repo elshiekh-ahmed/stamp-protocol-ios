@@ -465,7 +465,8 @@ struct ProductFace<Tray: View>: View {
                 Text(name)
                     .font(.system(size: nameSize, weight: .black, design: theme.fontDesign)).fontDesign(theme.fontDesign)
                     .tracking(-0.3)
-                    .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+                    // A long name takes a second line before it gets smaller. The tray gives up the room.
+                    .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                     .minimumScaleFactor(0.6)
                     .accessibilityHidden(hidesName)
                 if !detail.isEmpty { Text(detail).font(.system(.subheadline, design: .rounded).weight(.bold)).lineLimit(1) }

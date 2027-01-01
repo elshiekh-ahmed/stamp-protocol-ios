@@ -16,6 +16,7 @@ struct CardDesignerView: View {
     @Environment(\.appAccent) private var accent
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.scenePhase) private var scenePhase
     @State private var draft = ProgramDraft.starter
     @State private var hasLoaded = false
     /// A new business picks a finished card first, then changes it. Anyone can come back to pick another.
@@ -28,6 +29,7 @@ struct CardDesignerView: View {
     @State private var tray = Tray.reward
     @State private var previewStamps = 4
     @State private var confirmingPublish = false
+    @State private var logoMissing = false
     @State private var publishing = false
     @State private var signingIn = false
     /// The business the account already has, while asking whether to replace it.
@@ -110,9 +112,11 @@ struct CardDesignerView: View {
                     ScrollView {
                         VStack(spacing: 16) {
                             header
-                            status
-                            addStamp
-                            card.padding(.horizontal, 20)
+                            if tray == .pictures { status; card.padding(.horizontal, 20) } else {
+                                LargeTextPreview(tap: tryStamp) {
+                                    PunchCard(place: place, stamps: stamps, themeOverride: theme, coverOverride: cover)
+                                } words: { status.padding(.horizontal, -20); addStamp.padding(.horizontal, -12) }
+                            }
                             trayContent
                         }
                     }
@@ -140,6 +144,13 @@ struct CardDesignerView: View {
             .onChange(of: draft) {
                 if hasChanges { feedback = nil }
             }
+            // Saved shortly after the last change, and straight away when leaving, so closing the app never loses it.
+            .task(id: draft) {
+                try? await Task.sleep(for: .milliseconds(400))
+                if !Task.isCancelled { keepEdit() }
+            }
+            .onChange(of: scenePhase) { if scenePhase != .active { keepEdit() } }
+            .onDisappear(perform: keepEdit)
             .onChange(of: draft.design.coverJPEG, initial: true) { _, data in cover = data.flatMap(UIImage.init(data:)) }
             .onChange(of: store.business?.logoPNG, initial: true) { _, data in logo = data.flatMap(UIImage.init(data:)) }
             .onChange(of: store.business?.storePhotoJPEG, initial: true) { _, data in storePhoto = data.flatMap(UIImage.init(data:)) }
@@ -182,6 +193,13 @@ struct CardDesignerView: View {
             } message: {
                 Text(publishImpact)
             }
+            .asksForMissingLogo($logoMissing) {
+                save($0, as: .logo)
+                publishAfterLogo()
+            } onStar: {
+                draft.useStarForLogo()
+                publishAfterLogo()
+            }
             // What's on screen is what's being sent.
             .disabled(publishing)
             .sheet(isPresented: $signingIn, onDismiss: {
@@ -196,7 +214,7 @@ struct CardDesignerView: View {
                 Button("Replace it", role: .destructive) { publish(replacing: true) }
                     .accessibilityIdentifier("card.replace")
             } message: {
-                Text("This account already has \(replacing ?? "a business") on JOEYY. Publishing changes its name, location and card to this one.")
+                Text(PartnerError.replaceMessage(replacing))
             }
             .alert("Couldn't update the card", isPresented: Binding(
                 get: { failure != nil },
@@ -243,7 +261,7 @@ struct CardDesignerView: View {
         Group {
             Menu("Card options", systemImage: "ellipsis") {
                 Button("Pick another card", systemImage: "rectangle.portrait.on.rectangle.portrait") { keepDraft(); picking = true }
-                if current != nil && hasChanges { Button("Discard changes", systemImage: "arrow.uturn.backward") { loadDraft() } }
+                if current != nil && hasChanges { Button("Discard changes", systemImage: "arrow.uturn.backward") { store.saveEdit(nil); loadDraft() } }
                 if !store.versionsNewestFirst.isEmpty {
                     Button("Published versions", systemImage: "clock") { showingHistory = true }
                 }
@@ -254,7 +272,7 @@ struct CardDesignerView: View {
             BugReportButton()
             Button {
                 typing = false
-                if current == nil || !hasChanges { publish() } else { confirmingPublish = true }
+                startPublishing()
             } label: {
                 Text("Publish")
                     .font(.system(.subheadline, design: .rounded).weight(.heavy))
@@ -595,10 +613,32 @@ struct CardDesignerView: View {
 
     private func loadDraft() {
         if current?.design.coverJPEG != draft.design.coverJPEG { originals[.cover] = nil }
-        draft = current.map(ProgramDraft.init(version:)) ?? .starter
-        drafts = [:]
-        readyCard = nil
+        // Changes from last time, if the card they belong to is still the live one.
+        let edit = store.state.edit.flatMap { $0.basedOn == current?.id ? $0 : nil }
+        draft = edit?.draft ?? current.map(ProgramDraft.init(version:)) ?? .starter
+        drafts = edit?.drafts ?? [:]
+        readyCard = edit?.card
+        if edit != nil { pickedCard = true }
         hasLoaded = true
+    }
+
+    private func keepEdit() {
+        guard hasLoaded, store.business != nil, !publishing else { return }
+        let isWork = hasChanges && (current != nil || pickedCard)
+        store.saveEdit(isWork ? CardEdit(basedOn: current?.id, draft: draft, card: readyCard, drafts: drafts) : nil)
+    }
+
+    private func startPublishing() {
+        if draft.needsLogo(store.business?.logoPNG) { logoMissing = true }
+        else if current == nil || !hasChanges { publish() } else { confirmingPublish = true }
+    }
+
+    /// The next question can only open once the last one has closed.
+    private func publishAfterLogo() {
+        Task {
+            try? await Task.sleep(for: .milliseconds(600))
+            startPublishing()
+        }
     }
 
     private func publish(replacing replace: Bool = false) {
@@ -630,6 +670,7 @@ struct CardDesignerView: View {
 
     private func finish(_ version: ProgramVersion?, online: Bool = false) {
         let hasPhoto = draft.design.coverJPEG != nil || logo != nil || storePhoto != nil
+        store.saveEdit(nil)
         loadDraft()
         var text = version.map { $0.version == 1 ? "Card published." : "Version \($0.version) published." } ?? "Card published."
         if online { text += " Customers can find it in Search." }

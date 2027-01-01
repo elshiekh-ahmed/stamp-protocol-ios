@@ -40,6 +40,15 @@ struct BusinessSetup: Codable, Equatable, Sendable {
     var drafts: [String: ProgramDraft] = [:]
 }
 
+/// Unpublished changes in the card maker.
+struct CardEdit: Codable, Equatable, Sendable {
+    /// The live version they started from. After another publish they no longer apply.
+    var basedOn: UUID?
+    var draft: ProgramDraft
+    var card: String?
+    var drafts: [String: ProgramDraft] = [:]
+}
+
 struct UploadedPhoto: Codable, Equatable, Sendable {
     let businessID: UUID
     let digest: Data
@@ -150,11 +159,16 @@ struct ReadyCard: Identifiable, Hashable, Sendable {
         ReadyCard(name: "Coffee and doughnuts", groups: [.coffee, .bakery], palette: "Tan", mood: .light,
                   products: [.latteHeart, .doughnutPink, .latteTulip, .doughnutChocolate], punch: .cup, reward: "Latte or doughnut"),
         ReadyCard(name: "Cafe", groups: [.coffee], palette: "Orange", punch: .bean, look: .slopes, reward: "Espresso"),
-        ReadyCard(name: "Bookshop", groups: [.services], palette: "Blue", punch: .book, look: .cutOut, reward: "Paperback"),
-        ReadyCard(name: "Barber", groups: [.services], palette: "Red", punch: .scissors, look: .stripes, reward: "Haircut"),
-        ReadyCard(name: "Florist", groups: [.services], palette: "Rose", punch: .flower, look: .print, reward: "Bouquet"),
-        ReadyCard(name: "Pet shop", groups: [.services], palette: "Green", punch: .paw, look: .bigStamp, reward: "Treat bag"),
-        ReadyCard(name: "Spa", groups: [.services], palette: "Green", punch: .leaf, look: .waves, reward: "Massage"),
+        ReadyCard(name: "Bookshop", groups: [.services], palette: "Blue",
+                  products: [.tokenLogo, .tokenStar], punch: .book, look: .cutOut, reward: "Paperback"),
+        ReadyCard(name: "Barber", groups: [.services], palette: "Red",
+                  products: [.tokenLogo, .tokenCheck], punch: .scissors, look: .stripes, reward: "Haircut"),
+        ReadyCard(name: "Florist", groups: [.services], palette: "Rose", mood: .light,
+                  products: [.tokenLogo, .tokenLeaf], punch: .flower, look: .print, reward: "Bouquet"),
+        ReadyCard(name: "Pet shop", groups: [.services], palette: "Green",
+                  products: [.tokenLogo, .tokenStar], punch: .paw, look: .bigStamp, reward: "Treat bag"),
+        ReadyCard(name: "Spa", groups: [.services], palette: "Green", mood: .light,
+                  products: [.tokenLogo, .tokenSun], punch: .leaf, look: .waves, reward: "Massage"),
         ReadyCard(name: "Big name", groups: [.services], palette: "Plum", punch: .star, look: .bigName, reward: ""),
     ]
 
@@ -222,6 +236,18 @@ struct ProgramDraft: Codable, Equatable, Sendable {
         return result
     }
 
+    /// The logo stamp is on the card but there's no logo. A shop's own shape, like scissors, is a finished stamp too.
+    func needsLogo(_ logo: Data?) -> Bool {
+        logo == nil && design.coverJPEG == nil && design.theme.products?.contains(.tokenLogo) == true && !design.theme.punchShape.isTradeMark
+    }
+
+    /// A star where the logo would have been.
+    mutating func useStarForLogo() {
+        guard var products = design.theme.products, let index = products.firstIndex(of: .tokenLogo) else { return }
+        if products.contains(.tokenStar) { products.remove(at: index) } else { products[index] = .tokenStar }
+        design.theme.products = products
+    }
+
     func matches(_ version: ProgramVersion) -> Bool {
         var trimmed = self
         trimmed.rewardDescription = rewardDescription.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -270,6 +296,8 @@ struct PartnerData: Codable, Equatable, Sendable {
     var rewards: [Reward]
     /// A first card that isn't published yet, kept so closing the app never loses it.
     var setup: BusinessSetup? = nil
+    /// Changes to the live card that aren't published yet, kept for the same reason.
+    var edit: CardEdit? = nil
 
     static let empty = PartnerData(business: nil, versions: [], cards: [], punches: [], rewards: [])
 }
@@ -354,6 +382,19 @@ enum PartnerError: LocalizedError, Equatable {
         case .accountHasBusiness(let name): "This account already has \(name) on JOEYY."
         case .storage(let message): "Couldn't save on this device: \(message)"
         }
+    }
+}
+
+extension PunchShape {
+    /// Says what a business does, so a seal with it looks finished without a logo.
+    var isTradeMark: Bool { [.scissors, .flower, .paw, .leaf, .book].contains(self) }
+}
+
+extension PartnerError {
+    /// The server keeps the business and only changes what it's called, so its customers come along.
+    static func replaceMessage(_ name: String?) -> String {
+        let name = name ?? "another business"
+        return "This account already has \(name) on JOEYY. Publishing gives it this name, address and card. Customers of \(name) keep their stamps, and will see the new name."
     }
 }
 

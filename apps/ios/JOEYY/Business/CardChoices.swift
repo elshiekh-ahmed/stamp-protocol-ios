@@ -84,7 +84,7 @@ struct RewardChoices: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            TextField("What they get, such as Espresso", text: $draft.rewardDescription)
+            TextField("What they get, such as a free visit", text: $draft.rewardDescription)
                 .font(.system(.body, design: .rounded).weight(.semibold))
                 .focused($typing)
                 .submitLabel(.done)
@@ -127,6 +127,7 @@ struct ItemChoices: View {
     let onLogo: (Data) -> Void
     @Environment(\.cardLogo) private var logo
     @State private var logoItem: PhotosPickerItem?
+    @State private var pickingLogo = false
     @State private var note: String?
     @State private var order: [CardProduct] = []
 
@@ -158,8 +159,9 @@ struct ItemChoices: View {
             .scrollIndicators(.hidden)
             .padding(.horizontal, -16)
             if chosen.contains(.tokenLogo), note == nil {
-                PhotosPicker(selection: $logoItem, matching: .images) {
-                    Label(logo == nil ? "Add your logo" : "Change your logo", systemImage: "photo")
+                Button { pickingLogo = true } label: {
+                    Label(logo != nil ? "Change your logo" : theme.punchShape.isTradeMark ? "Swap the \(theme.punchShape.rawValue) for your logo" : "Add your logo",
+                          systemImage: "photo")
                         .font(.system(.subheadline, design: .rounded).weight(.heavy))
                         .frame(minHeight: 44)
                         .contentShape(Rectangle())
@@ -174,6 +176,7 @@ struct ItemChoices: View {
                     .accessibilityIdentifier("card.items.note")
             }
         }
+        .photosPicker(isPresented: $pickingLogo, selection: $logoItem, matching: .images)
         .task(id: logoItem) {
             guard let logoItem else { return }
             let data = try? await logoItem.loadTransferable(type: Data.self)
@@ -195,6 +198,7 @@ struct ItemChoices: View {
         } else {
             guard chosen.count < CardProduct.limit else { note = "You have four. Take one off first."; return }
             chosen.append(product)
+            if product == .tokenLogo, logo == nil { pickingLogo = true }
         }
         theme.products = chosen
     }
@@ -241,6 +245,67 @@ struct ColorChoices: View {
         var theme = theme
         palette.apply(to: &theme)
         return theme
+    }
+}
+
+/// Asked before publishing a card with a logo stamp and no logo, which customers would see as a plain shape.
+private struct MissingLogo: ViewModifier {
+    @Binding var asking: Bool
+    let onLogo: (Data) -> Void
+    let onStar: () -> Void
+    @State private var picking = false
+    @State private var item: PhotosPickerItem?
+    @State private var failed = false
+
+    func body(content: Content) -> some View {
+        content
+            .confirmationDialog("Add your logo?", isPresented: $asking, titleVisibility: .visible) {
+                Button("Choose logo") { picking = true }
+                Button("Use a star instead", action: onStar)
+            } message: {
+                Text("One of your stamps is your logo, and you haven't added it yet.")
+            }
+            .photosPicker(isPresented: $picking, selection: $item, matching: .images)
+            .task(id: item) {
+                guard let item else { return }
+                let data = try? await item.loadTransferable(type: Data.self)
+                let png = await Task.detached { data.flatMap { LogoProcessor.normalizedPNG(from: $0) } }.value
+                guard !Task.isCancelled else { return }
+                if let png { onLogo(png) } else { failed = true }
+                self.item = nil
+            }
+            .alert("That picture couldn't be used", isPresented: $failed) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text("Try another one.")
+            }
+    }
+}
+
+extension View {
+    func asksForMissingLogo(_ asking: Binding<Bool>, onLogo: @escaping (Data) -> Void, onStar: @escaping () -> Void) -> some View {
+        modifier(MissingLogo(asking: asking, onLogo: onLogo, onStar: onStar))
+    }
+}
+
+/// With very large text the whole card would push the choices off the screen, so it's small, beside its words.
+struct LargeTextPreview<Card: View, Words: View>: View {
+    let tap: () -> Void
+    @ViewBuilder let card: Card
+    @ViewBuilder let words: Words
+
+    var body: some View {
+        HStack(spacing: 14) {
+            SmallCard { card }
+                .frame(width: 112)
+                .contentShape(Rectangle())
+                .onTapGesture(perform: tap)
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("card.preview")
+            VStack(alignment: .leading, spacing: 4) { words }
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, 20)
     }
 }
 
