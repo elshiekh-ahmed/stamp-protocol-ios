@@ -59,7 +59,7 @@ public static partial class PartnerValidation
         "bobaMilk", "bobaStrawberry", "bobaMatcha", "bobaThai",
         "doughnutPink", "doughnutChocolate", "doughnutVanilla", "doughnutCherry",
         "croissantPlain", "croissantChocolate", "cookieChip", "cookieCocoa",
-        "tokenStar", "tokenHeart", "tokenCheck", "tokenSmile", "tokenLogo",
+        "tokenStar", "tokenLeaf", "tokenCheck", "tokenSun", "tokenLogo",
     ];
     public const int ProductLimit = 4;
 
