@@ -25,8 +25,6 @@ struct CardDesignerView: View {
     /// Cards already changed, so looking at another one doesn't lose the work.
     @State private var drafts: [String: ProgramDraft] = [:]
     @State private var readyCard: String?
-    @State private var itemsNote: String?
-    @State private var itemOrder: [CardProduct] = []
     @State private var tray = Tray.reward
     @State private var previewStamps = 4
     @State private var confirmingPublish = false
@@ -354,11 +352,11 @@ struct CardDesignerView: View {
                 Picker("Change", selection: $tray) { ForEach(trays) { Text($0.title).tag($0) } }
             }
             switch tray {
-            case .reward: reward
-            case .items: items
+            case .reward: RewardChoices(draft: $draft, typing: $typing)
+            case .items: ItemChoices(theme: $draft.design.theme) { save($0, as: .logo) }
             case .look: looks
             case .pictures: pictures
-            case .color: colors
+            case .color: ColorChoices(theme: $draft.design.theme, hasPhoto: cover != nil)
             case .stamp: PunchPicker(theme: $draft.design.theme)
             case .lettering: lettering
             }
@@ -426,56 +424,21 @@ struct CardDesignerView: View {
                 Text("Start with a finished card. You can change everything next.")
                     .font(.system(.body, design: .rounded).weight(.semibold)).foregroundStyle(Color.muted)
                     .fixedSize(horizontal: false, vertical: true)
-                ScrollView(.horizontal) {
-                    HStack(spacing: 8) {
-                        ForEach(ReadyCard.Group.allCases) { item in
-                            SoftChip(title: item.rawValue, selected: group == item) { group = item }
-                                .accessibilityIdentifier("card.group.\(item.rawValue)")
-                        }
-                    }
-                    .padding(.horizontal, 20)
-                }
-                .scrollIndicators(.hidden)
-                .padding(.horizontal, -20)
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16, alignment: .top), count: typeSize.isAccessibilitySize ? 1 : 2), spacing: 22) {
-                    ForEach(ReadyCard.cards(in: group)) { readyTile($0) }
-                }
+                ReadyCardGrid(group: $group, drafts: drafts, name: place.name, location: place.neighborhood, pick: pick)
             }
             .padding(.horizontal, 20)
             .padding(.top, 8)
             .padding(.bottom, 32)
         }
-        .sensoryFeedback(.selection, trigger: group) { _, _ in Haptic.on }
     }
 
-    private func readyTile(_ card: ReadyCard) -> some View {
-        let saved = drafts[card.id], shown = saved ?? card.draft(from: .starter)
-        return Button {
-            draft = saved ?? card.draft(from: current == nil ? .starter : draft)
-            readyCard = card.id
-            pickedCard = true
-            picking = false
-            tray = .reward
-            previewStamps = 4
-        } label: {
-            VStack(spacing: 9) {
-                SmallCard {
-                    BusinessCardTile(name: place.name, location: place.neighborhood, reward: shown.rewardDescription,
-                                     requiredPunches: shown.requiredPunches, design: shown.design, stamps: min(5, shown.requiredPunches - 1))
-                }
-                Text(saved == nil ? card.name : "\(card.name), your draft")
-                    .font(.system(.subheadline, design: .rounded).weight(.heavy))
-                    .foregroundStyle(Color.primary)
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: .infinity)
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(CardPressStyle())
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(saved == nil ? card.name : "\(card.name), your draft")
-        .accessibilityAddTraits(.isButton)
-        .accessibilityIdentifier("card.ready.\(card.name)")
+    private func pick(_ card: ReadyCard) {
+        draft = drafts[card.id] ?? card.draft(from: current == nil ? .starter : draft)
+        readyCard = card.id
+        pickedCard = true
+        picking = false
+        tray = .reward
+        previewStamps = 4
     }
 
     /// Remembers changes to a card before looking at the others.
@@ -485,97 +448,6 @@ struct CardDesignerView: View {
     }
 
     // MARK: Each tab
-
-    private var items: some View {
-        let chosen = theme.products ?? []
-        // The kind already on the card comes first.
-        let families = Set(chosen.map(\.family))
-        let products = CardProduct.allCases.filter { $0.image != nil }
-        let ordered = products.filter { families.contains($0.family) } + products.filter { !families.contains($0.family) }
-        return VStack(alignment: .leading, spacing: 8) {
-            ScrollView(.horizontal) {
-                LazyHGrid(rows: [GridItem(.fixed(78), spacing: 8), GridItem(.fixed(78))], spacing: 8) {
-                    ForEach(itemOrder.isEmpty ? ordered : itemOrder) { product in
-                        let place = chosen.firstIndex(of: product)
-                        Button { toggle(product) } label: {
-                            ItemTile(product: product, selected: place != nil)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(product.title)
-                        .accessibilityAddTraits(place != nil ? .isSelected : [])
-                        .accessibilityIdentifier("card.item.\(product.rawValue)")
-                    }
-                }
-                .padding(.horizontal, 16)
-            }
-            .scrollIndicators(.hidden)
-            .padding(.horizontal, -16)
-            Text(itemsNote ?? "Mix up to four, drinks and pastries.")
-                .font(.system(.footnote, design: .rounded).weight(itemsNote == nil ? .regular : .bold))
-                .foregroundStyle(itemsNote == nil ? Color.muted : Color.primary)
-                .accessibilityIdentifier("card.items.note")
-        }
-        // Worked out once, so tiles don't jump about while choosing.
-        .onAppear { itemOrder = ordered }
-        .onDisappear { itemOrder = []; itemsNote = nil }
-    }
-
-    private func toggle(_ product: CardProduct) {
-        var chosen = theme.products ?? []
-        itemsNote = nil
-        if let index = chosen.firstIndex(of: product) {
-            guard chosen.count > 1 else { itemsNote = "A card needs at least one."; return }
-            chosen.remove(at: index)
-        } else {
-            guard chosen.count < CardProduct.limit else { itemsNote = "You have four. Take one off first."; return }
-            chosen.append(product)
-        }
-        draft.design.theme.products = chosen
-    }
-
-    /// Rewards that go with what's on the card, one press each.
-    private var rewardIdeas: [String] {
-        var ideas: [String] = []
-        for idea in (theme.products ?? []).map(\.reward) + ["Drink of your choice", "Pastry"] where !ideas.contains(idea) { ideas.append(idea) }
-        return theme.products == nil ? [] : ideas
-    }
-
-    private var reward: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            TextField("What they get, such as Espresso", text: $draft.rewardDescription)
-                .font(.system(.body, design: .rounded).weight(.semibold))
-                .focused($typing)
-                .submitLabel(.done)
-                .padding(.horizontal, 14)
-                .frame(minHeight: 50)
-                .background(Color.paper, in: .rect(cornerRadius: 14))
-                .accessibilityLabel("Reward")
-                .accessibilityIdentifier("card.reward")
-            if !typing, !rewardIdeas.isEmpty {
-                ScrollView(.horizontal) {
-                    HStack(spacing: 8) {
-                        ForEach(rewardIdeas, id: \.self) { idea in
-                            SoftChip(title: idea, selected: draft.rewardDescription == idea) { draft.rewardDescription = idea }
-                                .accessibilityIdentifier("card.idea.\(idea)")
-                        }
-                    }
-                    .padding(.horizontal, 16)
-                }
-                .scrollIndicators(.hidden)
-                .padding(.horizontal, -16)
-            }
-            Stepper(value: $draft.requiredPunches, in: ProgramDraft.punchRange) {
-                Text("\(draft.requiredPunches) stamps for a reward")
-                    .font(.system(.body, design: .rounded).weight(.semibold))
-                    .monospacedDigit()
-            }
-            .accessibilityIdentifier("card.punches")
-            if !typing {
-                Text("Any number from \(ProgramDraft.punchRange.lowerBound) to \(ProgramDraft.punchRange.upperBound), one each visit.")
-                    .font(.system(.footnote, design: .rounded)).foregroundStyle(Color.muted)
-            }
-        }
-    }
 
     private var looks: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -694,42 +566,6 @@ struct CardDesignerView: View {
         return theme
     }
 
-    private var colors: some View {
-        VStack(spacing: 14) {
-            LazyVGrid(columns: grid(4), spacing: 10) {
-                ForEach(CardPalette.all) { palette in
-                    let selected = palette.matches(theme)
-                    Button { palette.apply(to: &draft.design.theme) } label: {
-                        ChoiceTile(title: palette.name, selected: selected, height: 36) {
-                            let paper = colored(palette)
-                            VStack(spacing: 0) { paper.solid; paper.deep }
-                        }
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(palette.name)
-                    .accessibilityAddTraits(selected ? .isSelected : [])
-                    .accessibilityIdentifier("card.palette.\(palette.name)")
-                }
-            }
-            if cover == nil {
-                Picker("Card", selection: $draft.design.theme.cardMood) {
-                    ForEach(CardMood.allCases) { Text($0.title).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .accessibilityIdentifier("card.mood")
-            } else {
-                Text("Your color shows around your card when it's open.")
-                    .font(.system(.footnote, design: .rounded)).foregroundStyle(Color.muted)
-            }
-        }
-    }
-
-    private func colored(_ palette: CardPalette) -> MerchantTheme {
-        var theme = theme
-        palette.apply(to: &theme)
-        return theme
-    }
-
     /// Every lettering is shown in the business's own name.
     private var lettering: some View {
         LazyVGrid(columns: grid(2), spacing: 10) {
@@ -842,99 +678,6 @@ struct SmallCard<Content: View>: View {
             }
         }
         .allowsHitTesting(false)
-    }
-}
-
-private struct SoftChip: View {
-    let title: String
-    let selected: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Text(title)
-                .font(.system(.subheadline, design: .rounded).weight(.heavy))
-                .foregroundStyle(selected ? Color.paper : Color.primary)
-                .padding(.horizontal, 15)
-                .frame(minHeight: 44)
-                .background(selected ? Color.espresso : Color.rule.opacity(0.55), in: .rect(cornerRadius: 14))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-}
-
-private struct ItemTile: View {
-    let product: CardProduct
-    let selected: Bool
-
-    var body: some View {
-        RoundedRectangle(cornerRadius: 14).fill(Color.paper)
-            .overlay {
-                if let image = product.image {
-                    Image(uiImage: image).resizable().scaledToFit().scaleEffect(product.isRound ? 1.35 : 1.25)
-                }
-            }
-            .clipShape(.rect(cornerRadius: 14))
-            .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(selected ? Color.primary : .clear, lineWidth: 2.5) }
-            .overlay(alignment: .topTrailing) {
-                if selected {
-                    Image(systemName: "checkmark.circle.fill").font(.body.weight(.bold))
-                        .symbolRenderingMode(.palette).foregroundStyle(Color.paper, Color.espresso).padding(4)
-                }
-            }
-            .frame(width: 74, height: 78)
-            .contentShape(Rectangle())
-    }
-}
-
-/// A small picture of a choice with its name under it.
-private struct ChoiceTile<Picture: View>: View {
-    let title: String
-    let selected: Bool
-    var height: CGFloat = 54
-    @ViewBuilder let picture: Picture
-
-    var body: some View {
-        VStack(spacing: 4) {
-            Color.clear.frame(height: height).overlay { picture.allowsHitTesting(false) }.clipShape(.rect(cornerRadius: 11))
-            Text(title)
-                .font(.system(.caption, design: .rounded).weight(.bold))
-                .foregroundStyle(Color.primary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
-        }
-        .padding(4)
-        .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(selected ? Color.primary : .clear, lineWidth: 2.5) }
-        .contentShape(Rectangle())
-    }
-}
-
-/// The ready-made punch shapes. Picking one changes the card above straight away.
-private struct PunchPicker: View {
-    @Binding var theme: MerchantTheme
-    @ScaledMetric(relativeTo: .body) private var size: CGFloat = 36
-
-    var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: size + 24), spacing: 8)], spacing: 10) {
-            ForEach(PunchShape.allCases) { shape in
-                let selected = theme.punchShape == shape
-                Button {
-                    theme.punchShape = shape
-                } label: {
-                    StampedPunch(shape: shape, color: selected ? .paper : .espresso, crease: selected ? .espresso : .paper)
-                        .frame(width: size, height: size)
-                        .frame(maxWidth: .infinity, minHeight: size + 38)
-                        .background(selected ? Color.espresso : Color.paper, in: .rect(cornerRadius: 14))
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(shape.title)
-                .accessibilityAddTraits(selected ? .isSelected : [])
-                .accessibilityIdentifier("card.punch.\(shape.rawValue)")
-            }
-        }
     }
 }
 

@@ -9,15 +9,20 @@ struct BusinessRootView: View {
     let onSetup: () -> Void
     @Environment(PartnerStore.self) private var store
     @State private var tab = BusinessTab.overview
+    /// Stays open past the first publish, which is when the business starts to exist.
+    @State private var settingUp = false
+    @State private var logo: UIImage?
 
     var body: some View {
         Group {
-            if store.business == nil {
-                BusinessWelcomeView(onSetup: onSetup)
+            if settingUp {
+                BusinessSetupView { settingUp = false }
+            } else if store.business == nil {
+                BusinessWelcomeView(onSetup: onSetup) { settingUp = true }
             } else {
                 TabView(selection: $tab) {
                     Tab("Overview", systemImage: "chart.bar", value: .overview) {
-                        OverviewView(tab: $tab)
+                        OverviewView(tab: $tab) { settingUp = true }
                     }
                     Tab("Card", systemImage: "rectangle.portrait.on.rectangle.portrait", value: .card) {
                         CardDesignerView()
@@ -31,87 +36,128 @@ struct BusinessRootView: View {
                 }
             }
         }
+        .environment(\.cardLogo, logo)
+        .onChange(of: store.business?.logoPNG, initial: true) { _, data in logo = data.flatMap(UIImage.init(data:)) }
         .onChange(of: store.business == nil) { tab = .overview }
     }
 }
 
-/// First business screen: set up a business or explore the Norema Cafe sample.
+/// First business screen: what you'll make, and one button to start. Signing in waits until there's a card to publish.
 struct BusinessWelcomeView: View {
     let onSetup: () -> Void
+    let onStart: () -> Void
     @Environment(PartnerStore.self) private var store
     @Environment(AccountStore.self) private var accounts
-    @State private var settingUp = false
+    @Environment(\.businessAPI) private var api
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var signingIn = false
+    @State private var restoring = false
+    @State private var message: String?
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
-                    HStack(spacing: 4) {
-                        BrandMark()
-                        Spacer()
-                        Button("Customer or business", action: onSetup)
-                            .font(.subheadline)
-                            .frame(minHeight: 44)
-                            .accessibilityIdentifier("business.switch")
-                        BugReportButton()
-                    }
-                    PageTitle(text: "Business")
-                        .accessibilityIdentifier("heading.businessWelcome")
-                    BusinessCardTile(
-                        name: "Your business", location: "Seattle", reward: "Reward",
-                        requiredPunches: 10, design: .starter, detail: "4 of 10 punches"
-                    )
-                    .accessibilityHidden(true)
-                    VStack(spacing: 16) {
-                        BusinessDestination(
-                            title: "Set up a business", subtitle: "Name, location, and logo",
-                            symbol: "storefront", identifier: "business.setup"
-                        ) {
-                            settingUp = true
-                        }
-                        #if JOEYY_DEV
-                        BusinessDestination(
-                            title: "Explore a sample", subtitle: "Norema Cafe, with fictional activity",
-                            symbol: "cup.and.saucer", identifier: "business.sample"
-                        ) {
-                            store.loadNoremaSample()
-                        }
-                        #endif
-                        if accounts.account(for: .partner) == nil {
-                            BusinessDestination(
-                                title: "Sign in", subtitle: "Google or a code by email",
-                                symbol: "person.crop.circle", identifier: "business.signIn"
-                            ) {
-                                signingIn = true
-                            }
-                        }
-                    }
-                    Notice(
-                        symbol: "iphone",
-                        title: "Stays on this device",
-                        message: "Set the stamps a reward takes, design the card customers collect, and see how often they come back. Live customer activity isn't connected yet."
-                    )
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                HStack(spacing: 4) {
+                    BrandMark()
+                    Spacer()
+                    Button("Customer or business", action: onSetup)
+                        .font(.system(.subheadline, design: .rounded).weight(.bold))
+                        .frame(minHeight: 44)
+                        .accessibilityIdentifier("business.switch")
+                    BugReportButton()
                 }
-                .padding(24)
-                .frame(maxWidth: 820)
-                .frame(maxWidth: .infinity)
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                PageTitle(text: "Make a stamp card for your shop")
+                    .accessibilityIdentifier("heading.businessWelcome")
+                Text("Pick a card, make it yours, publish.")
+                    .font(.system(.body, design: .rounded).weight(.semibold))
+                    .foregroundStyle(Color.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                // Very large text needs the whole page, so the buttons scroll with it instead of covering it.
+                if typeSize.isAccessibilitySize { actions.padding(.horizontal, -24) } else { fan }
             }
-            .background { AppBackground() }
-            .toolbar(.hidden, for: .navigationBar)
-            .trackScreen("Business welcome")
-            .sheet(isPresented: $signingIn) {
-                SignInView(role: .partner) { signingIn = false }
-            }
-            .sheet(isPresented: $settingUp) {
-                NavigationStack {
-                    BusinessEditor(mode: .setup)
-                        .toolbar {
-                            ToolbarItem(placement: .cancellationAction) {
-                                Button("Cancel") { settingUp = false }
-                            }
-                        }
+            .padding(.horizontal, 24)
+            .padding(.top, 8)
+            .padding(.bottom, 8)
+            .frame(maxWidth: 620)
+            .frame(maxWidth: .infinity)
+        }
+        .background { AppBackground() }
+        .safeAreaInset(edge: .bottom) { if !typeSize.isAccessibilitySize { actions } }
+        .trackScreen("Business welcome")
+        .sheet(isPresented: $signingIn, onDismiss: {
+            if accounts.account(for: .partner) != nil { restore() }
+        }) {
+            SignInView(role: .partner) { signingIn = false }
+        }
+        .alert("Your account", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(message ?? "")
+        }
+    }
+
+    /// Three different kinds of business, so nobody feels it's only for cafes.
+    private var fan: some View {
+        let shown = ["Doughnuts", "Any business", "Lattes"].compactMap { name in ReadyCard.all.first { $0.name == name } }
+        return ZStack {
+            ForEach(Array(shown.enumerated()), id: \.offset) { index, card in
+                let draft = card.draft(from: .starter), side = CGFloat([-1, 1, 0][index])
+                SmallCard {
+                    BusinessCardTile(name: "Your shop", location: "", reward: draft.rewardDescription, requiredPunches: draft.requiredPunches,
+                                     design: draft.design, stamps: [6, 5, 5][index])
                 }
+                .frame(width: 176)
+                .rotationEffect(.degrees(side * 10))
+                .offset(x: side * 76, y: abs(side) * 12)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: 250)
+        .accessibilityHidden(true)
+    }
+
+    private var actions: some View {
+        VStack(spacing: 2) {
+            Button(store.state.setup?.card == nil ? "Make your card" : "Continue your card", action: onStart)
+                .buttonStyle(PrimaryButton())
+                .accessibilityIdentifier("business.setup")
+            Group {
+                Button { accounts.account(for: .partner) == nil ? signingIn = true : restore() } label: {
+                    if restoring { ProgressView() } else { Text("I already have an account") }
+                }
+                .accessibilityIdentifier("business.signIn")
+                #if JOEYY_DEV
+                Button("Explore a sample") { store.loadNoremaSample() }
+                    .foregroundStyle(Color.muted)
+                    .accessibilityIdentifier("business.sample")
+                #endif
+            }
+            .font(.system(.subheadline, design: .rounded).weight(.heavy))
+            .buttonStyle(.plain)
+            .frame(maxWidth: .infinity, minHeight: 44)
+        }
+        .disabled(restoring)
+        .padding(.horizontal, 24)
+        .padding(.top, 8)
+        .background { AppBackground() }
+    }
+
+    private func restore() {
+        guard !restoring else { return }
+        restoring = true
+        Task {
+            defer { restoring = false }
+            do {
+                let token = try await accounts.accessToken(for: .partner)
+                if try await !store.restore(api: api, token: token) {
+                    message = "You're signed in. This account has no card yet, so make your first one."
+                }
+            } catch AuthError.signedOut {
+                await accounts.signOut(.partner)
+                message = "You were signed out. Sign in again to open your business."
+            } catch {
+                message = error.localizedDescription
             }
         }
     }

@@ -9,11 +9,12 @@ enum CardProduct: String, Codable, CaseIterable, Identifiable, Sendable {
     case bobaMilk, bobaStrawberry, bobaMatcha, bobaThai
     case doughnutPink, doughnutChocolate, doughnutVanilla, doughnutCherry
     case croissantPlain, croissantChocolate, cookieChip, cookieCocoa
+    case tokenStar, tokenHeart, tokenCheck, tokenSmile, tokenLogo
 
     /// The most a card mixes.
     static let limit = 4
 
-    enum Family: CaseIterable, Sendable { case latte, iced, togo, boba, doughnut, croissant, cookie }
+    enum Family: CaseIterable, Sendable { case latte, iced, togo, boba, doughnut, croissant, cookie, star, heart, badge }
 
     var id: String { rawValue }
 
@@ -26,6 +27,9 @@ enum CardProduct: String, Codable, CaseIterable, Identifiable, Sendable {
         case .doughnutPink, .doughnutChocolate, .doughnutVanilla, .doughnutCherry: .doughnut
         case .croissantPlain, .croissantChocolate: .croissant
         case .cookieChip, .cookieCocoa: .cookie
+        case .tokenStar: .star
+        case .tokenHeart: .heart
+        case .tokenCheck, .tokenSmile, .tokenLogo: .badge
         }
     }
 
@@ -55,8 +59,16 @@ enum CardProduct: String, Codable, CaseIterable, Identifiable, Sendable {
         case .croissantChocolate: "Chocolate croissant"
         case .cookieChip: "Chocolate chip cookie"
         case .cookieCocoa: "Cocoa cookie"
+        case .tokenStar: "Star"
+        case .tokenHeart: "Heart"
+        case .tokenCheck: "Check mark"
+        case .tokenSmile: "Smiley"
+        case .tokenLogo: "Your logo"
         }
     }
+
+    /// Goes with any business, so it says nothing about what's sold.
+    var isForAnyone: Bool { [.star, .heart, .badge].contains(family) }
 
     /// What a business usually gives away when it sells this.
     var reward: String {
@@ -68,13 +80,14 @@ enum CardProduct: String, Codable, CaseIterable, Identifiable, Sendable {
         case .doughnut: "Doughnut"
         case .croissant: "Croissant"
         case .cookie: "Cookie"
+        case .star, .heart, .badge: "Gift"
         }
     }
 
     /// Seen from above and about as wide as it is tall, unlike a standing cup.
     var isRound: Bool {
         switch family {
-        case .latte, .doughnut, .croissant, .cookie: true
+        case .latte, .doughnut, .croissant, .cookie, .star, .heart, .badge: true
         case .iced, .togo, .boba: false
         }
     }
@@ -195,16 +208,58 @@ struct ProductSpot {
 /// The product itself, with its own shadow.
 struct ProductPicture: View {
     let spot: ProductSpot
+    let theme: MerchantTheme
 
     var body: some View {
         GeometryReader { room in
             if let image = spot.product.image {
                 Image(uiImage: image).resizable().interpolation(.high)
+                    .overlay { if spot.product == .tokenLogo { BadgeFace(theme: theme, size: 70 * spot.unit).offset(y: -2 * spot.unit) } }
                     .frame(width: spot.pictureSize.width, height: spot.pictureSize.height)
                     .position(spot.pictureCenter(in: room.size))
             }
         }
         .allowsHitTesting(false)
+    }
+}
+
+/// What's printed on the logo badge. Without a logo it's the business's own stamp shape in its colour.
+struct BadgeFace: View {
+    let theme: MerchantTheme
+    let size: CGFloat
+    @Environment(\.cardLogo) private var logo
+
+    var body: some View {
+        if let logo {
+            Image(uiImage: logo).resizable().scaledToFill().frame(width: size, height: size).clipShape(.circle)
+                // The same soft light as the badge, so it looks printed on.
+                .overlay { Circle().fill(LinearGradient(colors: [.white.opacity(0.22), .clear, .black.opacity(0.08)], startPoint: .topLeading, endPoint: .bottomTrailing)) }
+        } else {
+            StampedPunch(shape: theme.punchShape, color: theme.shade(brightness: 0.52), crease: Color(hex: 0xFBF5EC))
+                .frame(width: size * 0.62, height: size * 0.62)
+        }
+    }
+}
+
+extension EnvironmentValues {
+    /// The logo of the business whose card is drawn. The business side sets it from this phone.
+    @Entry var cardLogo: UIImage?
+}
+
+/// Loads a published business's logo when its stamps need it. One that's already known wins.
+private struct StampLogo: ViewModifier {
+    let url: URL?
+    @Environment(\.cardLogo) private var known
+    @State private var loaded: UIImage?
+
+    func body(content: Content) -> some View {
+        content.environment(\.cardLogo, known ?? loaded).loads(known == nil ? url : nil, into: $loaded)
+    }
+}
+
+extension View {
+    func stampLogo(for place: Place, on products: [CardProduct]) -> some View {
+        modifier(StampLogo(url: products.contains(.tokenLogo) ? place.logoURL : nil))
     }
 }
 
@@ -250,7 +305,7 @@ struct ProductPlace: View {
     let spot: ProductSpot
 
     var body: some View {
-        if index < stamps { ProductPicture(spot: spot) } else { ProductHole(spot: spot, theme: theme, isReward: index == target - 1) }
+        if index < stamps { ProductPicture(spot: spot, theme: theme) } else { ProductHole(spot: spot, theme: theme, isReward: index == target - 1) }
     }
 }
 
@@ -262,6 +317,9 @@ private enum ProductOutline {
         case .doughnut: Path(ellipseIn: CGRect(x: -50, y: -44.5, width: 100, height: 89))
         case .cookie: Path(ellipseIn: CGRect(x: -48, y: -45, width: 96, height: 90))
         case .croissant: smooth(croissant)
+        case .star: smooth(star)
+        case .heart: smooth(heart)
+        case .badge: Path(ellipseIn: CGRect(x: -45.5, y: -45.5, width: 91, height: 89))
         case .boba:
             cup(top: 30.5, height: 84, rim: 34) { path in
                 path.addArc(center: CGPoint(x: 0, y: -91.5), radius: 30.5, startAngle: .zero, endAngle: .degrees(180), clockwise: true,
@@ -286,6 +344,20 @@ private enum ProductOutline {
         (-14, -37), (0, -38), (14, -37), (28, -30), (38, -21), (44, -11), (49, -2), (50, 7),
         (48, 20), (43, 28), (36, 32), (29, 28), (21, 19), (10, 13), (-2, 12), (-11, 16),
         (-19, 25), (-24, 35), (-32, 36.5), (-42, 30), (-46, 20), (-48, 8), (-43, -9), (-34, -24),
+    ]
+
+    private static let star: [(CGFloat, CGFloat)] = [
+        (-0.2, -42.8), (6.8, -44.7), (11.2, -35.8), (14.2, -29), (16.7, -24), (19.8, -20.8), (24.2, -18.5), (31, -16.7), (40.4, -14), (44.7, -7.9),
+        (37.5, -0.8), (31.4, 4.2), (27.4, 8.2), (25.3, 12.2), (24.6, 17.2), (24.8, 24.2), (25.3, 34.2), (19.9, 38.7), (11.2, 34), (4.7, 30.1),
+        (-0.2, 27.7), (-4.6, 27), (-9.5, 28), (-16.2, 30.7), (-25.1, 33.6), (-31.8, 30.9), (-29.9, 20.8), (-28.4, 13.6), (-27.4, 8), (-28.1, 3.6),
+        (-30.6, -0.8), (-35, -6.3), (-41, -14.1), (-39.8, -21), (-29.9, -22.4), (-22.2, -22.8), (-16.8, -23.7), (-12.8, -25.6), (-9.3, -29), (-5.5, -34.7),
+    ]
+
+    private static let heart: [(CGFloat, CGFloat)] = [
+        (-1.3, -26.8), (4.6, -33.1), (12.4, -37.4), (21.3, -38.9), (30.1, -37.2), (37.8, -32.5), (42.9, -25.2), (45.2, -16.6), (44.8, -7.8),
+        (42.3, 0.3), (39, 7.4), (35.1, 13.6), (31, 19), (26.6, 23.8), (22.1, 28.3), (17.3, 32.6), (11.9, 36.6), (5.6, 39.7),
+        (-1.3, 39), (-7.8, 36.7), (-13.5, 33.7), (-18.7, 30.3), (-23.6, 26.9), (-28.5, 23.1), (-32.9, 18.6), (-37.6, 13.5), (-41.7, 7.4),
+        (-45.5, 0.3), (-47.4, -7.8), (-47, -16.3), (-43.9, -24.2), (-37.8, -30.3), (-30, -33.9), (-21.5, -34.6), (-13.3, -32.7), (-6.4, -28.4),
     ]
 
     /// A soft line through the middle of each pair of points.

@@ -26,6 +26,18 @@ struct Business: Codable, Equatable, Sendable {
     var uploadedPictures: [String: UploadedPhoto]? = nil
     /// The version whose photo customers have.
     var photoVersionID: UUID? = nil
+    /// Getting-started steps the owner ticks off. The others follow from what's saved.
+    var doneSteps: Set<String>? = nil
+}
+
+/// Where a new owner is before the first publish.
+struct BusinessSetup: Codable, Equatable, Sendable {
+    var name = ""
+    var location = ""
+    var logoPNG: Data?
+    /// The ready card being changed, and every card changed so far by its name.
+    var card: String?
+    var drafts: [String: ProgramDraft] = [:]
 }
 
 struct UploadedPhoto: Codable, Equatable, Sendable {
@@ -99,7 +111,7 @@ struct CardDesign: Codable, Equatable, Sendable {
 /// A finished card to start from, so a new business never faces an empty one. Everything on it can be changed.
 struct ReadyCard: Identifiable, Hashable, Sendable {
     enum Group: String, CaseIterable, Identifiable, Sendable {
-        case all = "All", coffee = "Coffee", boba = "Boba", bakery = "Bakery", more = "More"
+        case all = "All", coffee = "Coffee", boba = "Boba", bakery = "Bakery", services = "Shops & services"
         var id: String { rawValue }
     }
 
@@ -114,30 +126,36 @@ struct ReadyCard: Identifiable, Hashable, Sendable {
 
     var id: String { name }
 
+    /// The first six are what a new owner sees before “See all”.
     static let all = [
         ReadyCard(name: "Lattes", groups: [.coffee], palette: "Red",
                   products: [.latteHeart, .latteRosetta, .latteTulip, .americano], punch: .cup, reward: "Latte"),
-        ReadyCard(name: "Iced coffee", groups: [.coffee], palette: "Blue", mood: .bright,
-                  products: [.icedLatte, .coldBrew, .icedCaramel, .icedMocha], punch: .cup, reward: "Iced coffee"),
-        ReadyCard(name: "Coffee to go", groups: [.coffee], palette: "Green",
-                  products: [.togoRed, .togoPink, .togoBlue, .togoGreen], punch: .cup, reward: "Coffee"),
+        // Says nothing about what a business sells, so nobody has to fit a category.
+        ReadyCard(name: "Any business", groups: [.services], palette: "Ink",
+                  products: [.tokenStar, .tokenHeart, .tokenCheck, .tokenSmile], punch: .star, reward: "Gift"),
         ReadyCard(name: "Boba tea", groups: [.boba], palette: "Plum",
                   products: [.bobaMilk, .bobaStrawberry, .bobaMatcha, .bobaThai], punch: .cup, reward: "Boba tea"),
-        ReadyCard(name: "Doughnuts", groups: [.bakery], palette: "Blue",
-                  products: [.doughnutPink, .doughnutChocolate, .doughnutVanilla, .doughnutCherry], punch: .bread, reward: "Doughnut"),
-        ReadyCard(name: "Pastries", groups: [.bakery], palette: "Rose", mood: .bright,
-                  products: [.croissantPlain, .cookieChip, .croissantChocolate, .cookieCocoa], punch: .bread, reward: "Pastry"),
-        ReadyCard(name: "Coffee and doughnuts", groups: [.coffee, .bakery], palette: "Tan", mood: .light,
-                  products: [.latteHeart, .doughnutPink, .latteTulip, .doughnutChocolate], punch: .cup, reward: "Latte or doughnut"),
         ReadyCard(name: "Coffee and pastries", groups: [.coffee, .bakery], palette: "Orange",
                   products: [.togoRed, .croissantPlain, .icedLatte, .cookieChip], punch: .cup, reward: "Coffee or pastry"),
-        ReadyCard(name: "Cafe", groups: [.more], palette: "Orange", punch: .bean, look: .slopes, reward: "Espresso"),
-        ReadyCard(name: "Bookshop", groups: [.more], palette: "Blue", punch: .book, look: .cutOut, reward: "Paperback"),
-        ReadyCard(name: "Barber", groups: [.more], palette: "Red", punch: .scissors, look: .stripes, reward: "Haircut"),
-        ReadyCard(name: "Florist", groups: [.more], palette: "Rose", punch: .flower, look: .print, reward: "Bouquet"),
-        ReadyCard(name: "Pet shop", groups: [.more], palette: "Green", punch: .paw, look: .bigStamp, reward: "Treat bag"),
-        ReadyCard(name: "Spa", groups: [.more], palette: "Green", punch: .leaf, look: .waves, reward: "Massage"),
-        ReadyCard(name: "Anything else", groups: [.more], palette: "Plum", punch: .star, look: .bigName, reward: ""),
+        ReadyCard(name: "Iced coffee", groups: [.coffee], palette: "Blue", mood: .bright,
+                  products: [.icedLatte, .coldBrew, .icedCaramel, .icedMocha], punch: .cup, reward: "Iced coffee"),
+        ReadyCard(name: "Doughnuts", groups: [.bakery], palette: "Blue",
+                  products: [.doughnutPink, .doughnutChocolate, .doughnutVanilla, .doughnutCherry], punch: .bread, reward: "Doughnut"),
+        ReadyCard(name: "Your logo", groups: [.services], palette: "Blue",
+                  products: [.tokenLogo], punch: .star, reward: "Gift"),
+        ReadyCard(name: "Pastries", groups: [.bakery], palette: "Rose", mood: .bright,
+                  products: [.croissantPlain, .cookieChip, .croissantChocolate, .cookieCocoa], punch: .bread, reward: "Pastry"),
+        ReadyCard(name: "Coffee to go", groups: [.coffee], palette: "Green",
+                  products: [.togoRed, .togoPink, .togoBlue, .togoGreen], punch: .cup, reward: "Coffee"),
+        ReadyCard(name: "Coffee and doughnuts", groups: [.coffee, .bakery], palette: "Tan", mood: .light,
+                  products: [.latteHeart, .doughnutPink, .latteTulip, .doughnutChocolate], punch: .cup, reward: "Latte or doughnut"),
+        ReadyCard(name: "Cafe", groups: [.coffee], palette: "Orange", punch: .bean, look: .slopes, reward: "Espresso"),
+        ReadyCard(name: "Bookshop", groups: [.services], palette: "Blue", punch: .book, look: .cutOut, reward: "Paperback"),
+        ReadyCard(name: "Barber", groups: [.services], palette: "Red", punch: .scissors, look: .stripes, reward: "Haircut"),
+        ReadyCard(name: "Florist", groups: [.services], palette: "Rose", punch: .flower, look: .print, reward: "Bouquet"),
+        ReadyCard(name: "Pet shop", groups: [.services], palette: "Green", punch: .paw, look: .bigStamp, reward: "Treat bag"),
+        ReadyCard(name: "Spa", groups: [.services], palette: "Green", punch: .leaf, look: .waves, reward: "Massage"),
+        ReadyCard(name: "Big name", groups: [.services], palette: "Plum", punch: .star, look: .bigName, reward: ""),
     ]
 
     static func cards(in group: Group) -> [ReadyCard] { group == .all ? all : all.filter { $0.groups.contains(group) } }
@@ -168,7 +186,7 @@ struct ProgramVersion: Codable, Identifiable, Equatable, Sendable {
 }
 
 /// Editable, unpublished program settings.
-struct ProgramDraft: Equatable, Sendable {
+struct ProgramDraft: Codable, Equatable, Sendable {
     /// Same 3–12 target the customer app uses for every card.
     static let punchRange = Place.punchRange
     static let rewardLimit = 60
@@ -250,6 +268,8 @@ struct PartnerData: Codable, Equatable, Sendable {
     var cards: [LoyaltyCard]
     var punches: [PunchEvent]
     var rewards: [Reward]
+    /// A first card that isn't published yet, kept so closing the app never loses it.
+    var setup: BusinessSetup? = nil
 
     static let empty = PartnerData(business: nil, versions: [], cards: [], punches: [], rewards: [])
 }
