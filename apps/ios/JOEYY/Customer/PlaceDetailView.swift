@@ -18,6 +18,8 @@ struct PlaceDetailView: View {
     @State private var confirmingArchive = false
     @State private var feedback: String?
     @State private var failure: String?
+    @State private var storePhoto: UIImage?
+    @State private var logo: UIImage?
 
     private var membership: Membership? { store.membership(for: place) }
     private var stamps: Int { membership?.stamps ?? 0 }
@@ -97,7 +99,7 @@ struct PlaceDetailView: View {
             .frame(maxWidth: .infinity)
         }
         // The whole page on a pale sheet of the cafe's colour; plain dark paper at night.
-        .background { (colorScheme == .dark ? Color.paper : theme.tint).overlay { PaperGrain(strength: 0.6) }.ignoresSafeArea() }
+        .background { page.overlay { PaperGrain(strength: 0.6) }.ignoresSafeArea() }
         .appNavigationTitle("")
         .tint(theme.ink)
         .toolbarBackground(.hidden, for: .navigationBar)
@@ -206,43 +208,16 @@ struct PlaceDetailView: View {
             .accessibilityIdentifier("detail.tapToStamp")
     }
 
-    /// The cafe's name, its cut paper growing with every stamp, and the card itself.
     private var posterHero: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            if theme.drawnLook == .bigName && branding.coverURL(for: place) == nil {
-                // The name is the picture.
-                CardNameplate(name: place.name, detail: place.printedLocation, theme: theme, size: 29)
-                    .accessibilityElement(children: .combine)
-                    .accessibilityAddTraits(.isHeader)
-                    .accessibilityIdentifier("detail.cover")
-                    .padding(16)
-                    .frame(maxWidth: .infinity, minHeight: 200, alignment: .topLeading)
-                    .background { CafeArt(place: place, stamps: stamps) }
-                    .cutCard(cornerRadius: PaperCard.cornerRadius)
-                    .cardShadow()
-            } else {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(place.name)
-                        .font(.system(.largeTitle, design: theme.fontDesign).weight(.black)).fontDesign(theme.fontDesign)
-                        .tracking(-0.5)
-                        .accessibilityAddTraits(.isHeader)
-                        .accessibilityIdentifier("detail.cover")
-                    if !place.neighborhood.isEmpty {
-                        Text(place.printedLocation).font(.system(.subheadline, design: .rounded).weight(.bold))
-                    }
-                }
-                .foregroundStyle(theme.ink)
-                .fixedSize(horizontal: false, vertical: true)
-                // The layers go up with the stamps, so a card that isn't added yet shows the finished picture.
-                CafeArt(place: place, stamps: membership == nil ? place.requiredPunches : stamps)
-                    .frame(height: 170)
-                    .cutCard(cornerRadius: PaperCard.cornerRadius)
-                    .cardShadow()
-            }
-            PunchCard(place: place, stamps: stamps, stampDates: membership?.currentStampDates ?? [], showsArt: false)
-                .zIndex(1)
+        PlaceHero(name: place.name, location: place.neighborhood.isEmpty ? "" : place.printedLocation, theme: theme,
+                  storePhoto: storePhoto, logo: logo) {
+            PunchCard(place: place, stamps: stamps, showsFinishedArt: membership == nil)
         }
+        .loads(place.storePhotoURL, into: $storePhoto)
+        .loads(place.logoURL, into: $logo)
     }
+
+    private var page: Color { PlaceHero<EmptyView>.page(theme, colorScheme) }
 
     private var loyaltySection: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -299,6 +274,11 @@ struct PlaceDetailView: View {
                     tapToStamp
                     #endif
                 }
+                #if JOEYY_DEV
+                if PublishedWalletCard.shows(for: place) {
+                    PublishedWalletCard(place: place, stamps: stamps, rewards: membership?.coupons.filter { $0.usedAt == nil }.count ?? 0)
+                }
+                #endif
             } else {
                 Button(membership == nil ? "Add card" : "Restore card") {
                     if let published { store.join(published) } else { store.join(place) }

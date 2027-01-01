@@ -9,6 +9,7 @@ struct PublishedPlace: Codable, Equatable, Sendable {
         let typeface, artwork: String
         let allowsMotion: Bool
         var punch, look, mood: String?
+        var products: [String]?
         /// The uploaded photo. Its link runs out, so only the key is kept.
         var coverKey: String?
 
@@ -25,6 +26,7 @@ struct PublishedPlace: Codable, Equatable, Sendable {
             punch = theme.punch?.rawValue
             look = theme.drawnLook?.rawValue
             mood = theme.mood?.rawValue
+            products = theme.products?.map(\.rawValue)
         }
 
         /// Nil when the colours can't be read, or would make the card unreadable.
@@ -39,6 +41,8 @@ struct PublishedPlace: Codable, Equatable, Sendable {
             theme.punchShape = punch.flatMap(PunchShape.init(rawValue:)) ?? .bean
             theme.look = look.flatMap(CardLook.init(rawValue:))
             theme.cardMood = mood.flatMap(CardMood.init(rawValue:)) ?? .dark
+            let known = products?.compactMap(CardProduct.init(rawValue:)) ?? []
+            theme.products = known.isEmpty ? nil : Array(known.prefix(CardProduct.limit))
             if AppConfiguration.sharesPhotos { theme.coverURL = coverKey.flatMap(PublishedPhoto.url(for:)) }
             return (try? theme.validate()) == nil ? nil : theme
         }
@@ -54,6 +58,12 @@ struct PublishedPlace: Codable, Equatable, Sendable {
     let name: String
     let location: String
     let program: Program
+    var logoKey: String? = nil
+    var storePhotoKey: String? = nil
+
+    private func picture(_ key: String?) -> URL? {
+        AppConfiguration.sharesPhotos ? key.flatMap(PublishedPhoto.url(for:)) : nil
+    }
 
     var place: Place {
         Place(
@@ -61,7 +71,7 @@ struct PublishedPlace: Codable, Equatable, Sendable {
             neighborhood: location, address: "",
             requiredPunches: min(max(program.requiredPunches, Place.punchRange.lowerBound), Place.punchRange.upperBound),
             rewardDescription: program.rewardDescription, website: "", cardStyle: .rail,
-            theme: program.theme.merchantTheme
+            theme: program.theme.merchantTheme, logoURL: picture(logoKey), storePhotoURL: picture(storePhotoKey)
         )
     }
 }
@@ -94,7 +104,27 @@ enum PublishedPlaces {
     }
 }
 
-/// A business's uploaded photo, known by its key. The key never changes meaning, so a downloaded photo is kept.
+/// Where each of a business's pictures shows.
+enum PictureKind: String, CaseIterable, Identifiable, Sendable {
+    /// Fills the card. Part of the published version.
+    case cover
+    /// Across the top of the opened card.
+    case store
+    /// Beside the name on the opened card.
+    case logo
+
+    var id: String { rawValue }
+    /// Width over height.
+    var aspect: CGFloat {
+        switch self {
+        case .cover: 0.8
+        case .store: 2
+        case .logo: 1
+        }
+    }
+}
+
+/// A business's uploaded picture, known by its key. The key never changes meaning, so a downloaded photo is kept.
 enum PublishedPhoto {
     private static let host = "photos.joeyy.invalid"
     /// Where photos are fetched from. Set once at launch.
@@ -114,7 +144,11 @@ enum PublishedPhoto {
         let file = file(for: key)
         if let saved = try? Data(contentsOf: file) { return saved }
         guard let api else { throw BrandingError.unavailable }
-        let photo = try ArtworkLoader.prepare(try await api.photo(key))
+        let data = try await api.photo(key)
+        // A logo keeps its see-through parts.
+        guard let photo = key.contains("/logo/") ? LogoProcessor.normalizedPNG(from: data) : try ArtworkLoader.prepare(data) else {
+            throw BrandingError.invalidImage
+        }
         try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? photo.write(to: file, options: .atomic)
         return photo
@@ -126,20 +160,33 @@ struct OnlineBusiness: Codable, Equatable, Sendable {
     let id: UUID
     let name: String
     let location: String
+    var logoKey: String? = nil
+    var storePhotoKey: String? = nil
+
+    var pictures: BusinessPictures { BusinessPictures(logoKey: logoKey, storePhotoKey: storePhotoKey) }
+}
+
+/// The pictures that belong to the business, not to one version of its card. Nil removes one.
+struct BusinessPictures: Equatable, Sendable {
+    var logoKey: String?
+    var storePhotoKey: String?
 }
 
 /// The server's routes for publishing a card and finding one.
 protocol BusinessAPI: Sendable {
     /// The account's business, or nil before its first publish.
     func business(token: String) async throws -> OnlineBusiness?
-    func saveBusiness(name: String, location: String, token: String) async throws -> OnlineBusiness
+    /// Without `pictures`, the ones the server has stay.
+    func saveBusiness(name: String, location: String, pictures: BusinessPictures?, token: String) async throws -> OnlineBusiness
     func publish(_ program: PublishedPlace.Program, token: String) async throws
-    /// Uploads a card's photo and returns its key.
-    func uploadPhoto(_ jpeg: Data, token: String) async throws -> String
-    /// A published card's photo, by its key.
+    /// Uploads a picture (a logo as PNG, the others as JPEG) and returns its key.
+    func uploadPhoto(_ data: Data, kind: PictureKind, token: String) async throws -> String
+    /// A published picture, by its key.
     func photo(_ key: String) async throws -> Data
     /// Published places by name or client ID. Open to anyone.
     func places(matching query: String) async throws -> [PublishedPlace]
+    /// Test server only: a published place's Apple Wallet card, drawn and signed with these counts.
+    func walletCard(for place: UUID, stamps: Int, rewards: Int) async throws -> Data
 }
 
 extension EnvironmentValues {
@@ -158,8 +205,13 @@ struct HTTPBusinessAPI: BusinessAPI {
         }
     }
 
-    func saveBusiness(name: String, location: String, token: String) async throws -> OnlineBusiness {
-        let body = ["name": name, "location": location, "timeZone": TimeZone.current.identifier]
+    func saveBusiness(name: String, location: String, pictures: BusinessPictures?, token: String) async throws -> OnlineBusiness {
+        var body: [String: String?] = ["name": name, "location": location, "timeZone": TimeZone.current.identifier]
+        if let pictures {
+            // Sent even when nil, which removes the picture.
+            body.updateValue(pictures.logoKey, forKey: "logoKey")
+            body.updateValue(pictures.storePhotoKey, forKey: "storePhotoKey")
+        }
         return try decode(await send("PUT", "v1/partner/business", token: token, body: JSONEncoder().encode(body)))
     }
 
@@ -171,25 +223,30 @@ struct HTTPBusinessAPI: BusinessAPI {
         }
     }
 
-    func uploadPhoto(_ jpeg: Data, token: String) async throws -> String {
+    func uploadPhoto(_ data: Data, kind: PictureKind, token: String) async throws -> String {
         struct Uploaded: Decodable { let key: String }
         let uploaded: Uploaded = try decode(await send(
-            "POST", "v1/partner/images", token: token, query: [URLQueryItem(name: "kind", value: "cover")], body: jpeg, type: "image/jpeg"
+            "POST", "v1/partner/images", token: token, query: [URLQueryItem(name: "kind", value: kind.rawValue)], body: data,
+            type: kind == .logo ? "image/png" : "image/jpeg"
         ))
         return uploaded.key
     }
 
-    /// A key is "businesses/<id>/cover/<file>". The business's page has a fresh link to it.
+    /// A key is "businesses/<id>/<kind>/<file>". The business's page has a fresh link to it.
     func photo(_ key: String) async throws -> Data {
         struct Page: Decodable {
             struct Program: Decodable { let theme: Theme }
             struct Theme: Decodable { let coverKey: String?, coverURL: URL? }
             let program: Program
+            let logoKey, storePhotoKey: String?
+            let logoURL, storePhotoURL: URL?
         }
         let parts = key.split(separator: "/")
         guard parts.count == 4, let id = UUID(uuidString: String(parts[1])) else { throw BrandingError.unavailable }
         let page: Page = try decode(await send("GET", "v1/places/\(id.uuidString.lowercased())"))
-        guard page.program.theme.coverKey == key, let link = page.program.theme.coverURL else { throw BrandingError.unavailable }
+        let theme = page.program.theme
+        let links = [(theme.coverKey, theme.coverURL), (page.logoKey, page.logoURL), (page.storePhotoKey, page.storePhotoURL)]
+        guard let link = links.first(where: { $0.0 == key })?.1 else { throw BrandingError.unavailable }
         let (data, response) = try await session.data(from: link)
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw BrandingError.unavailable }
         return data
@@ -199,6 +256,10 @@ struct HTTPBusinessAPI: BusinessAPI {
         struct Found: Decodable { let places: [PublishedPlace] }
         let found: Found = try decode(await send("GET", "v1/places", query: [URLQueryItem(name: "query", value: query)]))
         return found.places
+    }
+
+    func walletCard(for place: UUID, stamps: Int, rewards: Int) async throws -> Data {
+        try await send("POST", "v1/dev/places/\(place.uuidString.lowercased())/pass", body: JSONEncoder().encode(["stamps": stamps, "rewards": rewards]))
     }
 
     private func decode<Response: Decodable>(_ data: Data) throws -> Response {
@@ -251,17 +312,19 @@ actor UITestBusinessAPI: BusinessAPI {
 
     func business(token: String) -> OnlineBusiness? { saved }
 
-    func saveBusiness(name: String, location: String, token: String) -> OnlineBusiness {
-        let business = OnlineBusiness(id: saved?.id ?? UUID(), name: name, location: location)
+    func saveBusiness(name: String, location: String, pictures: BusinessPictures?, token: String) -> OnlineBusiness {
+        let pictures = pictures ?? saved?.pictures
+        let business = OnlineBusiness(id: saved?.id ?? UUID(), name: name, location: location,
+                                      logoKey: pictures?.logoKey, storePhotoKey: pictures?.storePhotoKey)
         saved = business
         return business
     }
 
     func publish(_ program: PublishedPlace.Program, token: String) { self.program = program }
 
-    func uploadPhoto(_ jpeg: Data, token: String) -> String {
-        let key = "businesses/\(saved?.id ?? UUID())/cover/\(UUID()).jpg"
-        photos[key] = jpeg
+    func uploadPhoto(_ data: Data, kind: PictureKind, token: String) -> String {
+        let key = "businesses/\(saved?.id ?? UUID())/\(kind.rawValue)/\(UUID())"
+        photos[key] = data
         return key
     }
 
@@ -270,8 +333,12 @@ actor UITestBusinessAPI: BusinessAPI {
         return photo
     }
 
+    /// A card can't be signed without the server.
+    func walletCard(for place: UUID, stamps: Int, rewards: Int) throws -> Data { throw AuthError.network }
+
     func places(matching query: String) -> [PublishedPlace] {
         guard let saved, let program, saved.name.localizedCaseInsensitiveContains(query) else { return [] }
-        return [PublishedPlace(id: saved.id, name: saved.name, location: saved.location, program: program)]
+        return [PublishedPlace(id: saved.id, name: saved.name, location: saved.location, program: program,
+                               logoKey: saved.logoKey, storePhotoKey: saved.storePhotoKey)]
     }
 }

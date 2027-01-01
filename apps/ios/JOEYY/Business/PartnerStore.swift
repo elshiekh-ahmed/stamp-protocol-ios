@@ -4,8 +4,8 @@ import Observation
 import UIKit
 
 /// Business-side data, stored on this device as JSON. The name, location and published card are also saved on the
-/// server, where customers find them. In the dev app so is
-/// the photo. Activity and the logo are only here so far.
+/// server, where customers find them. In the dev app so are
+/// the pictures. Activity is only here so far.
 @MainActor
 @Observable
 final class PartnerStore {
@@ -72,6 +72,95 @@ final class PartnerStore {
         next.business = business
         try persist(next)
         return business
+    }
+
+    // MARK: Getting started
+
+    func saveSetup(_ setup: BusinessSetup?) {
+        guard state.setup != setup else { return }
+        var next = state
+        next.setup = setup
+        do { try persist(next) } catch { storageError = error.localizedDescription }
+    }
+
+    func saveEdit(_ edit: CardEdit?) {
+        guard state.edit != edit else { return }
+        var next = state
+        next.edit = edit
+        do { try persist(next) } catch { storageError = error.localizedDescription }
+    }
+
+    func finish(_ step: StartStep) {
+        guard state.business != nil else { return }
+        var next = state
+        next.business?.doneSteps = (state.business?.doneSteps ?? []).union([step.rawValue])
+        do { try persist(next) } catch { storageError = error.localizedDescription }
+    }
+
+    func isDone(_ step: StartStep) -> Bool {
+        switch step {
+        case .card: currentProgram != nil
+        case .location: business?.location.isEmpty == false
+        case .logo: business?.logoPNG != nil
+        case .tryIt, .stand: business?.doneSteps?.contains(step.rawValue) == true
+        }
+    }
+
+    /// Brings back the business an account already has, with its card and pictures. False when it has none.
+    func restore(api: any BusinessAPI, token: String) async throws -> Bool {
+        guard let online = try await api.business(token: token) else { return false }
+        let found = try await api.places(matching: online.id.uuidString).first { $0.id == online.id }
+        func picture(_ key: String?) async throws -> Data? {
+            guard AppConfiguration.sharesPhotos, let key else { return nil }
+            return try await api.photo(key)
+        }
+        // All of it or none of it, so publishing later never removes a picture that failed to load.
+        let logo = try await picture(online.logoKey), store = try await picture(online.storePhotoKey)
+        let coverKey = found?.program.theme.coverKey, cover = try await picture(coverKey)
+        var business = Business(id: UUID(), ownerSubject: Self.localOwnerSubject, name: online.name, location: online.location,
+                                logoPNG: logo, storePhotoJPEG: store, online: online)
+        var sent: [String: UploadedPhoto] = [:]
+        if let logo, let key = online.logoKey { sent[PictureKind.logo.rawValue] = UploadedPhoto(businessID: online.id, digest: Self.digest(logo), key: key) }
+        if let store, let key = online.storePhotoKey { sent[PictureKind.store.rawValue] = UploadedPhoto(businessID: online.id, digest: Self.digest(store), key: key) }
+        business.uploadedPictures = sent
+        var next = PartnerData.empty
+        next.setup = state.setup
+        if let program = found?.program, let theme = program.theme.merchantTheme {
+            var design = CardDesign.starter
+            design.theme = theme
+            design.theme.coverURL = nil
+            design.coverJPEG = cover
+            let version = ProgramVersion(id: UUID(), businessID: business.id, version: 1, requiredPunches: program.requiredPunches,
+                                         rewardDescription: program.rewardDescription, design: design, publishedAt: now())
+            next.versions = [version]
+            next.setup = nil
+            business.currentProgramVersionID = version.id
+            business.photoVersionID = version.id
+            if let cover, let coverKey { business.uploadedPhoto = UploadedPhoto(businessID: online.id, digest: Self.digest(cover), key: coverKey) }
+        }
+        next.business = business
+        try persist(next)
+        return true
+    }
+
+    /// The picture on this phone that belongs to the business itself. The card's own is in its design.
+    func picture(_ kind: PictureKind) -> Data? {
+        switch kind {
+        case .logo: business?.logoPNG
+        case .store: business?.storePhotoJPEG
+        case .cover: nil
+        }
+    }
+
+    func savePicture(_ data: Data?, kind: PictureKind) throws {
+        guard state.business != nil else { throw PartnerError.missingBusiness }
+        var next = state
+        switch kind {
+        case .logo: next.business?.logoPNG = data
+        case .store: next.business?.storePhotoJPEG = data
+        case .cover: return
+        }
+        try persist(next)
     }
 
     // MARK: Program versions
@@ -158,13 +247,26 @@ final class PartnerStore {
     }
 
     /// Customers can't find the business yet, or still see its old name or location.
-    var isBehindOnline: Bool { isPhotoBehindOnline || areDetailsBehindOnline }
+    var isBehindOnline: Bool { isPhotoBehindOnline || areDetailsBehindOnline || arePicturesBehindOnline }
 
     /// The published card has a photo that was never sent.
     var isPhotoBehindOnline: Bool {
         guard AppConfiguration.sharesPhotos, let business, !isSample, let currentProgram else { return false }
         return currentProgram.design.coverJPEG != nil && business.photoVersionID != currentProgram.id
     }
+
+    /// Customers don't see the logo or store photo as it is on this phone.
+    var arePicturesBehindOnline: Bool {
+        guard AppConfiguration.sharesPhotos, let business, !isSample else { return false }
+        func behind(_ kind: PictureKind, _ key: String?) -> Bool {
+            guard let data = picture(kind) else { return key != nil }
+            let sent = business.uploadedPictures?[kind.rawValue]
+            return key == nil || sent?.key != key || sent?.digest != Self.digest(data)
+        }
+        return behind(.logo, business.online?.logoKey) || behind(.store, business.online?.storePhotoKey)
+    }
+
+    private static func digest(_ data: Data) -> Data { Data(SHA256.hash(data: data)) }
 
     private var areDetailsBehindOnline: Bool {
         guard let business, !isSample else { return false }
@@ -182,7 +284,8 @@ final class PartnerStore {
            existing.name != business.name || existing.location != business.location {
             throw PartnerError.accountHasBusiness(existing.name)
         }
-        let online = try await api.saveBusiness(name: business.name, location: business.location, token: token)
+        var online = try await api.saveBusiness(name: business.name, location: business.location, pictures: nil, token: token)
+        online = try await sendPictures(to: online, api: api, token: token)
         func send(coverKey: String?) async throws {
             try await api.publish(PublishedPlace.Program(
                 requiredPunches: settings.requiredPunches, rewardDescription: settings.rewardDescription,
@@ -190,7 +293,7 @@ final class PartnerStore {
             ), token: token)
         }
         if AppConfiguration.sharesPhotos, let photo = settings.design.coverJPEG {
-            let digest = Data(SHA256.hash(data: photo)), sent = business.uploadedPhoto
+            let digest = Self.digest(photo), sent = business.uploadedPhoto
             do {
                 if let sent, sent.digest == digest, sent.businessID == online.id { try await send(coverKey: sent.key) }
                 else { try await send(coverKey: upload(photo, digest: digest, for: online.id, api: api, token: token)) }
@@ -209,21 +312,56 @@ final class PartnerStore {
         return version
     }
 
+    /// Uploads the logo and store photo if the server doesn't have them yet, and gives them to the business.
+    private func sendPictures(to online: OnlineBusiness, api: any BusinessAPI, token: String) async throws -> OnlineBusiness {
+        guard AppConfiguration.sharesPhotos else { return online }
+        func key(_ kind: PictureKind) async throws -> String? {
+            guard let data = picture(kind) else { return nil }
+            let digest = Self.digest(data)
+            if let sent = state.business?.uploadedPictures?[kind.rawValue], sent.digest == digest, sent.businessID == online.id { return sent.key }
+            let key: String
+            do { key = try await api.uploadPhoto(data, kind: kind, token: token) }
+            // A server from before store photos. The rest is still published, and this one stays on the phone.
+            catch AuthError.server(let code, _) where code == "invalidImageKind" { return nil }
+            // Remembered straight away, so trying again after a failed publish doesn't upload it twice.
+            var next = state
+            var uploaded = next.business?.uploadedPictures ?? [:]
+            uploaded[kind.rawValue] = UploadedPhoto(businessID: online.id, digest: digest, key: key)
+            next.business?.uploadedPictures = uploaded
+            try persist(next)
+            return key
+        }
+        func save() async throws -> OnlineBusiness {
+            let pictures = BusinessPictures(logoKey: try await key(.logo), storePhotoKey: try await key(.store))
+            guard pictures != online.pictures else { return online }
+            return try await api.saveBusiness(name: online.name, location: online.location, pictures: pictures, token: token)
+        }
+        do { return try await save() }
+        catch AuthError.server(let code, _) where code == "unknownImage" {
+            // The server clears out uploads that nothing used for a while.
+            var next = state
+            next.business?.uploadedPictures = nil
+            try persist(next)
+            return try await save()
+        }
+    }
+
     /// Remembered straight away, so trying again after a failed publish doesn't upload it twice.
     private func upload(_ photo: Data, digest: Data, for businessID: UUID, api: any BusinessAPI, token: String) async throws -> String {
-        let key = try await api.uploadPhoto(photo, token: token)
+        let key = try await api.uploadPhoto(photo, kind: .cover, token: token)
         var next = state
         next.business?.uploadedPhoto = UploadedPhoto(businessID: businessID, digest: digest, key: key)
         try persist(next)
         return key
     }
 
-    /// Sends a changed name or location to a business customers can already find.
+    /// Sends a changed name, location, logo or store photo to a business customers can already find.
     func updateOnline(api: any BusinessAPI, token: String) async throws {
-        guard let business, let known = business.online, areDetailsBehindOnline else { return }
+        guard let business, let known = business.online, areDetailsBehindOnline || arePicturesBehindOnline else { return }
         // Signed in to another account since: leave that account's business alone.
         guard try await api.business(token: token)?.id == known.id else { throw PartnerError.missingBusiness }
-        try setOnline(await api.saveBusiness(name: business.name, location: business.location, token: token))
+        let online = try await api.saveBusiness(name: business.name, location: business.location, pictures: nil, token: token)
+        try setOnline(await sendPictures(to: online, api: api, token: token))
     }
 
     private func setOnline(_ online: OnlineBusiness) throws {
