@@ -43,6 +43,7 @@ struct PaperCard: View {
                     ProductPlace(index: index, stamps: stamps, target: place.requiredPunches, theme: theme, spot: spot)
                 }
             }
+            .stampLogo(for: place, on: products)
         } else { paperPoster }
     }
 

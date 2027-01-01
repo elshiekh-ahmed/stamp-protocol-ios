@@ -300,4 +300,27 @@ final class PublishOnlineTests: XCTestCase {
         XCTAssertEqual(theme.punchShape, .bean)
         XCTAssertEqual(theme.cardLook, .slopes)
     }
+
+    func testSigningInOnANewPhoneBringsTheCardBack() async throws {
+        let server = Server(), first = PartnerStore(fileURL: file)
+        try first.saveBusiness(name: "Kite Repair", location: "Seattle", logoPNG: nil)
+        let draft = ReadyCard.all.first { $0.name == "Any business" }!.draft(from: .starter)
+        try await first.publishOnline(draft, api: server, token: "t")
+        let other = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID()).json")
+        defer { try? FileManager.default.removeItem(at: other) }
+        let second = PartnerStore(fileURL: other)
+        let found = try await second.restore(api: server, token: "t")
+        XCTAssertTrue(found)
+        XCTAssertEqual(second.business?.name, "Kite Repair")
+        XCTAssertEqual(second.currentProgram?.design.theme.products, draft.design.theme.products)
+        XCTAssertEqual(second.currentProgram?.requiredPunches, 8)
+        XCTAssertFalse(second.isBehindOnline, "There's nothing to send")
+    }
+
+    func testAnAccountWithoutABusinessHasNothingToBringBack() async throws {
+        let store = PartnerStore(fileURL: file)
+        let found = try await store.restore(api: Server(), token: "t")
+        XCTAssertFalse(found)
+        XCTAssertNil(store.business)
+    }
 }

@@ -636,6 +636,7 @@ struct PunchCard: View {
                         statusIdentifier: rewardIdentifier, hidesName: themeOverride == nil) {
                 progress(ProductTray(products: products, count: requiredPunches) { index, _, spot in productSlot(index, spot) })
             }
+            .stampLogo(for: place, on: products)
         } else { paperFull }
     }
 
@@ -651,7 +652,7 @@ struct PunchCard: View {
                         LinearKeyframe(1.0, duration: PunchTiming.impact + 0.06)
                         LinearKeyframe(0.0, duration: 0.05)
                     }
-                ProductPicture(spot: spot)
+                ProductPicture(spot: spot, theme: theme)
                     .keyframeAnimator(initialValue: 1.0, trigger: punchTrigger) { picture, landed in
                         picture
                             .scaleEffect(lands ? 1.5 - 0.5 * landed : 1)

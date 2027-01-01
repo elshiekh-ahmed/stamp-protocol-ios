@@ -74,6 +74,68 @@ final class PartnerStore {
         return business
     }
 
+    // MARK: Getting started
+
+    func saveSetup(_ setup: BusinessSetup?) {
+        guard state.setup != setup else { return }
+        var next = state
+        next.setup = setup
+        do { try persist(next) } catch { storageError = error.localizedDescription }
+    }
+
+    func finish(_ step: StartStep) {
+        guard state.business != nil else { return }
+        var next = state
+        next.business?.doneSteps = (state.business?.doneSteps ?? []).union([step.rawValue])
+        do { try persist(next) } catch { storageError = error.localizedDescription }
+    }
+
+    func isDone(_ step: StartStep) -> Bool {
+        switch step {
+        case .card: currentProgram != nil
+        case .location: business?.location.isEmpty == false
+        case .logo: business?.logoPNG != nil
+        case .tryIt, .stand: business?.doneSteps?.contains(step.rawValue) == true
+        }
+    }
+
+    /// Brings back the business an account already has, with its card and pictures. False when it has none.
+    func restore(api: any BusinessAPI, token: String) async throws -> Bool {
+        guard let online = try await api.business(token: token) else { return false }
+        let found = try await api.places(matching: online.id.uuidString).first { $0.id == online.id }
+        func picture(_ key: String?) async throws -> Data? {
+            guard AppConfiguration.sharesPhotos, let key else { return nil }
+            return try await api.photo(key)
+        }
+        // All of it or none of it, so publishing later never removes a picture that failed to load.
+        let logo = try await picture(online.logoKey), store = try await picture(online.storePhotoKey)
+        let coverKey = found?.program.theme.coverKey, cover = try await picture(coverKey)
+        var business = Business(id: UUID(), ownerSubject: Self.localOwnerSubject, name: online.name, location: online.location,
+                                logoPNG: logo, storePhotoJPEG: store, online: online)
+        var sent: [String: UploadedPhoto] = [:]
+        if let logo, let key = online.logoKey { sent[PictureKind.logo.rawValue] = UploadedPhoto(businessID: online.id, digest: Self.digest(logo), key: key) }
+        if let store, let key = online.storePhotoKey { sent[PictureKind.store.rawValue] = UploadedPhoto(businessID: online.id, digest: Self.digest(store), key: key) }
+        business.uploadedPictures = sent
+        var next = PartnerData.empty
+        next.setup = state.setup
+        if let program = found?.program, let theme = program.theme.merchantTheme {
+            var design = CardDesign.starter
+            design.theme = theme
+            design.theme.coverURL = nil
+            design.coverJPEG = cover
+            let version = ProgramVersion(id: UUID(), businessID: business.id, version: 1, requiredPunches: program.requiredPunches,
+                                         rewardDescription: program.rewardDescription, design: design, publishedAt: now())
+            next.versions = [version]
+            next.setup = nil
+            business.currentProgramVersionID = version.id
+            business.photoVersionID = version.id
+            if let cover, let coverKey { business.uploadedPhoto = UploadedPhoto(businessID: online.id, digest: Self.digest(cover), key: coverKey) }
+        }
+        next.business = business
+        try persist(next)
+        return true
+    }
+
     /// The picture on this phone that belongs to the business itself. The card's own is in its design.
     func picture(_ kind: PictureKind) -> Data? {
         switch kind {

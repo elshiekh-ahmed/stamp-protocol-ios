@@ -385,8 +385,32 @@ final class BusinessStoreTests: XCTestCase {
             XCTAssertEqual(draft.design.theme.cardLook, kind.look)
             XCTAssertEqual(draft.design.theme.products ?? [], kind.products)
             XCTAssertLessThanOrEqual(kind.products.count, CardProduct.limit)
-            if kind.name != "Anything else" { XCTAssertNoThrow(try draft.validated(), kind.name) }
+            if kind.name != "Big name" { XCTAssertNoThrow(try draft.validated(), kind.name) }
         }
+    }
+
+    func testAnyBusinessIsAmongTheFirstCardsShown() {
+        let card = ReadyCard.all.prefix(6).first { $0.name == "Any business" }
+        XCTAssertEqual(card?.products.allSatisfy(\.isForAnyone), true, "It says nothing about what's sold")
+    }
+
+    @MainActor func testAnUnpublishedCardSurvivesClosingTheApp() {
+        let store = makeStore()
+        var setup = BusinessSetup(name: "Kite Repair", card: "Any business")
+        setup.drafts["Any business"] = ReadyCard.all.first { $0.name == "Any business" }?.draft(from: .starter)
+        store.saveSetup(setup)
+        XCTAssertEqual(makeStore().state.setup, setup)
+        XCTAssertNil(makeStore().business, "Nothing exists until it's published")
+    }
+
+    @MainActor func testGettingStartedFollowsWhatIsReallyDone() throws {
+        let store = makeStore()
+        try store.saveBusiness(name: "Kite Repair", location: "", logoPNG: nil)
+        XCTAssertTrue(StartStep.allCases.allSatisfy { !store.isDone($0) })
+        try store.publish(ReadyCard.all[0].draft(from: .starter))
+        store.finish(.tryIt)
+        XCTAssertEqual(makeStore().business?.doneSteps, ["tryIt"])
+        XCTAssertEqual(StartStep.allCases.first { !store.isDone($0) }, .stand)
     }
 
     func testProductCardsFitEveryNumberOfStamps() {

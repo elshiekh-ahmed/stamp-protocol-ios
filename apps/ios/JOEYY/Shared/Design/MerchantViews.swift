@@ -400,6 +400,7 @@ private struct DiscoveryTile: View {
                             ProductPlace(index: index, stamps: place.requiredPunches - 1, target: place.requiredPunches, theme: theme, spot: spot)
                         }
                     }
+                    .stampLogo(for: place, on: products)
                 } else {
                 CardFace(place: place, theme: theme, artStamps: place.requiredPunches, hasPhoto: hasPhoto) {
                     VStack(alignment: .leading, spacing: 9) {
