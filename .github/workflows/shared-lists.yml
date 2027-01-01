@@ -1,0 +1,51 @@
+name: Shared lists
+
+# The card options (punch shapes, looks, moods, typefaces, artworks) are kept in shared/card-options.json, with a copy
+# in the iPhone app, the website, both APIs and the database. This fails when a copy doesn't match.
+on:
+  pull_request:
+    paths:
+      - shared/**
+      - services/api/src/validation.ts
+      - services/api/db/migrations/**
+      - services/api-dotnet/Joeyy.Api/Partner/PartnerValidation.cs
+      - services/api-dotnet/Joeyy.Api/Infrastructure/PunchShapes.cs
+      - services/api-dotnet/Joeyy.Api/Native/WalletCardArt.cs
+      - apps/web/src/api/types.ts
+      - apps/ios/JOEYY/Shared/Design/**
+      - .github/scripts/shared-lists*.mjs
+      - .github/workflows/shared-lists.yml
+  push:
+    branches: [main]
+    paths:
+      - shared/**
+      - services/api/src/validation.ts
+      - services/api/db/migrations/**
+      - services/api-dotnet/Joeyy.Api/Partner/PartnerValidation.cs
+      - services/api-dotnet/Joeyy.Api/Infrastructure/PunchShapes.cs
+      - services/api-dotnet/Joeyy.Api/Native/WalletCardArt.cs
+      - apps/web/src/api/types.ts
+      - apps/ios/JOEYY/Shared/Design/**
+      - .github/scripts/shared-lists*.mjs
+      - .github/workflows/shared-lists.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: shared-lists-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Copies match shared/card-options.json
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node .github/scripts/shared-lists.mjs check
+      - run: node --test .github/scripts/shared-lists.test.mjs

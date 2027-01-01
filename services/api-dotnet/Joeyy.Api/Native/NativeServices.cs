@@ -17,6 +17,11 @@ public sealed record NativeServices
     public int RequestLimit { get; init; } = 120;
     /// <summary>Sign-in and session starts per client IP per 15 minutes.</summary>
     public int LoginLimit { get; init; } = 10;
+    /// <summary>
+    /// Taps and redemptions per customer per minute. Each one calls the verifier and writes in a transaction; a person
+    /// at a counter never needs more. Per customer, not per address, so a busy café's shared Wi-Fi doesn't hit it.
+    /// </summary>
+    public int TapLimit { get; init; } = 30;
 
     public static NativeServices Create(NpgsqlDataSource pool, NativeConfig config, HttpClient verifierHttp, ApplePush push)
     {
@@ -63,6 +68,11 @@ public static class NativeReadiness
         if (!await db.QueryFirst("SELECT 1 FROM schema_migrations WHERE version='0011_native_punch'", _ => true))
         {
             throw new InvalidOperationException("Native NFC requires explicit migration 0011_native_punch; run the migrate command as the schema owner.");
+        }
+        // Searching for places reads this column, so an api started before its migration would find none.
+        if (!await db.QueryFirst("SELECT 1 FROM schema_migrations WHERE version='0012_store_photo'", _ => true))
+        {
+            throw new InvalidOperationException("Places require explicit migration 0012_store_photo; run the migrate command as the schema owner.");
         }
         await db.Execute("SELECT is_prototype FROM native_customers WHERE false");
         await db.Execute(string.Join(" UNION ALL ", Tables.Select(table => $"SELECT 1 FROM {table} WHERE false")));

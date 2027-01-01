@@ -12,11 +12,11 @@ Nothing a tester does in dev can touch a customer's card in prod.
 | Sample cafes, sample cards, Norema Cafe | Yes | **No.** The app starts empty |
 | "Add demo stamp" / "Queue demo stamp" | Yes | **No.** A stamp only comes from tapping the cafe's stand |
 | Hidden "API server" field, test launch arguments | Yes | **No.** Prod always talks to prod |
-| Anonymous guest cards (prototype mode) | On | **Off.** The server refuses to start in prod with it on |
+| Anonymous guest cards (prototype mode) | On in the API for older builds; new TestFlight builds use the signed-in account | **Off.** The server refuses to start in prod with it on |
 | NFC chips | Factory test keys; the chip's link opens the test website | Real, per-cafe keys (not settled yet; see [The website](#the-website)); the chip's link opens the prod website |
 | Sign-in | Dev settings; Google in "Testing" mode | Live sign-in; published Google consent screen |
 | Azure resource group | `joeyy-dev-rg` | `joeyy-prod-rg` |
-| Backend address | `api-dev.thejoeyy.site` (today the Azure address) | `api.thejoeyy.site` |
+| Backend address | `api-dev.thejoeyy.site` (the Azure address still works, for older builds) | `api.thejoeyy.site` |
 | Database | `joeyy-dev-pg` | `joeyy-prod-pg` (own server, backups, delete lock, Azure-only access) |
 | Secrets (signing keys, chip key, Wallet certificate) | `joeyy-dev-kv-…` | `joeyy-prod-kv-…`, its own copies, never dev's |
 | Sign-in email sender | Azure's free sender (about 10 emails an hour) | `no-reply@thejoeyy.site` |
@@ -38,29 +38,30 @@ built in. There is no setting that switches one to the other, and mixing them st
 | start the prod API with a test database, address, website, sign-in client or Wallet pass, or the test API with one of prod's | the API refuses to start and names the setting (`EnvironmentGuard.cs`), so Azure keeps the running version |
 | call the prod API from the test site | the API only answers the website in its `WEB_ORIGINS` |
 | put the wrong build on a site | `infra/deploy-web.sh` picks the image by environment, and fails if the live page isn't that site's |
+| deploy a site before its API is ready for it | `infra/deploy-web.sh` refuses, before building anything |
 
 Where each piece stands (checked 2026-12-25):
 
 | | **Test** | **Prod** |
 |---|---|---|
 | Web address | `try.thejoeyy.site` | **Missing.** The team picks it; chips store it, so it can't change later |
-| API the site calls | Its own copy, next to the page in `joeyy-web-test` | `https://api.thejoeyy.site` is live (`joeyy-prod-api`); its website routes are off |
-| Database | `joeyy-dev-pg`, schema `web_test` | `joeyy-prod-pg`, one schema |
+| API the site calls | `https://api-dev.thejoeyy.site` (`joeyy-api`), the same as the test app | `https://api.thejoeyy.site` is live (`joeyy-prod-api`); its website routes are off |
+| Database | `joeyy-dev-pg`, schema `public` | `joeyy-prod-pg`, one schema |
 | Sign-in | Email. The Apple Services ID exists but isn't switched on | Email. Apple and Google need prod's own IDs |
 | Wallet pass | `pass.com.joeyy.card`, on another Apple team than the app's | `pass.com.joeyy.customer`, the same as the prod app |
 | Chip keys | Factory test keys | **Missing** (`sun-meta-read-key`, `sun-file-read-key` in prod's Key Vault) |
-| App that opens from a chip | JOEYY Dev. The live file still lists both apps until the next website deploy | JOEYY. The prod app still claims `try.thejoeyy.site` until prod has an address (`LOYALTY_TAP_LINK_HOST`) |
+| App that opens from a chip | JOEYY Dev | JOEYY. The prod app still claims `try.thejoeyy.site` until prod has an address (`LOYALTY_TAP_LINK_HOST`) |
 | Who deploys | By hand today. `deploy-web.yml` after every merge, once `WEB_DEPLOY_ENABLED` is `true` | `deploy-web.yml` on a `v*` tag or by hand, once `PROD_WEB_DEPLOY_ENABLED` is `true` |
 
-Decided 2026-12-26, not done yet: the test site moves to the test app's API and cards, and testers re-add their Wallet
-card; and each prod cafe gets its own chip-key pair (its own change; the code reads one pair today).
+**The test site moved** to the test app's API and cards (`https://api-dev.thejoeyy.site`, schema `public`) on 2026-12-27.
+Its old API copy and schema `web_test` stay for going back, until the last step in
+[infra/README.md](../infra/README.md#moving-the-test-site-to-joeyy-api). Also decided 2026-12-26, not done yet: each prod cafe gets its own
+chip-key pair (its own change; the code reads one pair today).
 
-The app's Tap tab reads the signed-in account's cards from these same website routes (`/v1/customer`), so it depends
-on both gaps above:
+The app's Tap tab reads the signed-in account's cards from these same website routes (`/v1/customer`), so:
 
-- **Test:** the JOEYY Dev app talks to `joeyy-api` (schema `public`, website routes off), not to the test site's API
-  copy. Until the test site has moved, a stamp earned in the app does not show on `try.thejoeyy.site`, or the other
-  way round.
+- **Test:** in TestFlight builds with account sign-in, the JOEYY Dev app and `try.thejoeyy.site` show the same cards for
+  the same account. Older builds keep their own anonymous test cards, which the website never shows.
 - **Prod:** the JOEYY app's Tap tab only works once prod's website routes are on (`PROD_WEB_ORIGIN` and the chip
   keys). Before that it tells the customer the server doesn't have account cards switched on yet, so set those up
   before a prod build reaches customers.
@@ -84,7 +85,9 @@ from the `verified` tag (and after the `testflight-prod` environment's approval,
 1. **Merge to `main`.** The tests run. If they pass, dev updates itself ("Deploy backend", dev job).
 2. **Try it in dev** with the JOEYY Dev app.
 3. **Database changes first.** If the release has a new migration: Actions → **Migrate database** → `dev`, check dev,
-   then run it again with `prod` (a reviewer approves).
+   then run it again with `prod` (a reviewer approves). Once the repository variables `DEPLOY_MIGRATE` and
+   `PROD_DEPLOY_MIGRATE` are `apply`, the deploys do this themselves, just before the new version goes live
+   (`infra/README.md` → "Migrations during deploys").
 4. **Release.** Tag the verified commit, for example `git tag v1.2.3 verified && git push origin v1.2.3`. The prod
    deploy waits for a reviewer's approval, then puts the same version live and checks that prod is really in
    production mode (no prototype, no factory chip keys).
@@ -101,7 +104,8 @@ Done in the code:
 - Approved prod deploys and migrations in GitHub Actions.
 - The JOEYY and JOEYY Dev apps from one Xcode project. The prod app is built without any demo tools, and a CI
   job checks that.
-- The backend counts rate limits per phone, not per Azure proxy (`TRUST_PROXY`).
+- The backend counts rate limits per phone, not per Azure proxy (`TRUST_PROXY`), and limits taps and redemptions
+  per diner (30 a minute) as well as per address.
 
 Needs other people, in this order:
 

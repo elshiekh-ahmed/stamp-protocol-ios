@@ -117,9 +117,10 @@ Public cards contain exactly `id,cafeId,cafeName,stamps,target,rewardsAvailable,
 UUIDs in paths/request IDs are case-normalized for Swift's uppercase `UUID.uuidString`.
 Errors retain `{error: "human-readable message"}`. Native JSON bodies are limited to
 16 KiB, chip URLs to 4096 characters; Fastify performs parsing (no raw-stream adapter).
-Bounded in-process rate limits apply to native routes, with tighter login/signup
-limits. At scale, add a shared ingress limiter; client-supplied forwarding headers
-are not trusted by the API.
+Bounded in-process rate limits apply to native routes (120 requests a minute per
+address), with tighter login/signup limits, and taps are also limited to 30 a minute
+per customer, checked before the verifier is called. At scale, add a shared ingress
+limiter; client-supplied forwarding headers are not trusted by the API.
 
 Retain **one request UUID per chip read**, including retries across restarts. A repeated
 customer/request ID returns the same event and current card without re-verifying

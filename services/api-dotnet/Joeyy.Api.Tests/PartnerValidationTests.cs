@@ -102,8 +102,9 @@ public sealed class PartnerValidationTests
         Assert.Equal(new BusinessInput("a", "", "UTC", true, null), Business(new { name = "a", logoKey = (string?)null }));
         Assert.Equal("unknownImage", Code(() => Business(new { name = "a", logoKey = 42 })));
         Assert.Equal("invalidBody", Code(() => PartnerValidation.ParseBusiness(Parse(new[] { 1 }))));
-        // Text that isn't valid Unicode is refused like a missing value, never a 500.
+        // Text the database can't store is refused like a missing value, never a 500.
         Assert.Equal("missingName", Code(() => PartnerValidation.ParseBusiness(JsonDocument.Parse("{\"name\":\"\\ud800\"}").RootElement)));
+        Assert.Equal("missingName", Code(() => Business(new { name = "a\0b" })));
     }
 
     [Fact]

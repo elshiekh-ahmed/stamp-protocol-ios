@@ -15,6 +15,7 @@ public static partial class WebEndpoints
 {
     private const int BodyLimit = 64 * 1024;
     private const string Prefix = "/v1/web";
+    private static readonly string[] CorsPrefixes = [Prefix, "/v1/places", "/v1/auth", "/v1/partner"];
 
     [GeneratedRegex(@"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\z", RegexOptions.CultureInvariant)]
     private static partial Regex UuidPattern();
@@ -39,13 +40,14 @@ public static partial class WebEndpoints
     }
 
     /// <summary>
-    /// CORS (docs/web-connect.md, decision 3) for the routes the website calls, /v1/web and /v1/places: only the listed
-    /// origins, with credentials. Other origins get no CORS headers, so browsers refuse to show them the response.
+    /// CORS (docs/web-connect.md, decision 3) for the routes the website calls: only the listed origins, with credentials.
+    /// The diner's pages use /v1/web and /v1/places, the business pages /v1/auth and /v1/partner (with a bearer token).
+    /// Other origins get no CORS headers, so browsers refuse to show them the response.
     /// Preflights are answered here. With the website's routes off, no origin is listed.
     /// </summary>
     public static void UseWebCors(this WebApplication app, string[] origins) => app.Use(async (context, next) =>
     {
-        if (context.Request.Path.StartsWithSegments(Prefix, StringComparison.Ordinal) || context.Request.Path.StartsWithSegments("/v1/places", StringComparison.Ordinal))
+        if (CorsPrefixes.Any(prefix => context.Request.Path.StartsWithSegments(prefix, StringComparison.Ordinal)))
         {
             var headers = context.Response.Headers;
             headers.Vary = "Origin";
@@ -57,7 +59,7 @@ public static partial class WebEndpoints
                 if (HttpMethods.IsOptions(context.Request.Method))
                 {
                     headers.AccessControlAllowMethods = "GET, POST, PUT, DELETE";
-                    headers.AccessControlAllowHeaders = "content-type";
+                    headers.AccessControlAllowHeaders = "authorization, content-type";
                     headers.AccessControlMaxAge = "600";
                     context.Response.StatusCode = 204;
                     return;
@@ -97,13 +99,18 @@ public static partial class WebEndpoints
 
         var web = app.MapGroup(Prefix).AddEndpointFilter(Guard);
 
+        var limits = services.TapLimits;
+
         web.MapPost("/taps", async (HttpContext context) =>
         {
+            limits.Address(context);
             var body = await ObjectBody(context.Request);
             var (picc, cmac, enc) = (Text(body, "picc"), Text(body, "cmac"), Text(body, "enc"));
             var tap = body.TryGetProperty("enc", out _) && enc is null ? null : services.Tags.Verify(picc, cmac, enc);
             if (tap is null) return WebJson.Send(new WebTapResult("invalidTag"));
-            var (answer, token, stamped) = await taps.Tap(tap, await sessions.Load(context.Request));
+            var session = await sessions.Load(context.Request);
+            if (session is not null) limits.Diner(context, session.CustomerId);
+            var (answer, token, stamped) = await taps.Tap(tap, session);
             if (token is not null) sessions.SetCookie(context.Response, token);
             // Not awaited: the worker works out the pushes, and Apple's answer mustn't slow the diner's.
             if (stamped is not null) _ = wallet?.Kick();
@@ -183,8 +190,11 @@ public static partial class WebEndpoints
 
         web.MapPost("/redeem-intents", async (HttpContext context) =>
         {
+            limits.Address(context);
             var body = await ObjectBody(context.Request);
-            var intent = await sessions.Load(context.Request) is { } session && Uuid(Text(body, "rewardId")) is { } rewardId
+            var session = await sessions.Load(context.Request);
+            if (session is not null) limits.Diner(context, session.CustomerId);
+            var intent = session is not null && Uuid(Text(body, "rewardId")) is { } rewardId
                 ? await redeem.Open(session.CustomerId, rewardId)
                 : null;
             return WebJson.Send(intent ?? throw ApiError.NotFound("This reward is already used."));

@@ -1,15 +1,18 @@
 name: iOS
 
-# Pull request gate (about 8 minutes), in three parallel jobs:
-#   - the shard coverage check, the Xcode project check, the build, and unit tests
-#   - a build and the UI smoke tests (apps/ios/JOEYYUITests/smoke.txt)
-#   - a build of the prod app, checked for leftover demo tools (.github/scripts/ios-prod-check.sh)
-# The full UI suite runs after merge, in post-merge.yml (UI failures are reported, not reverted).
+# Pull request gate, in one macOS job so it waits for one runner, not three, and builds the app once:
+#   1. the shard coverage check, CI script tests, and the Xcode project check
+#   2. one build for testing, which the unit tests and the UI smoke tests (apps/ios/JOEYYUITests/smoke.txt) share
+#   3. a build of the prod app, checked for leftover demo tools (.github/scripts/ios-prod-check.sh)
+# Xcode's compilation cache is restored from earlier runs (.github/actions/ios-setup), so files that
+# didn't change aren't compiled again. The full UI suite runs after merge, in post-merge.yml (UI
+# failures are reported, not reverted).
 on:
   pull_request:
     paths:
       - apps/ios/**
       - .github/workflows/ios.yml
+      - .github/actions/ios-setup/**
       - .github/scripts/**
   workflow_dispatch:
 
@@ -25,9 +28,9 @@ env:
 
 jobs:
   check:
-    name: Project check, build, unit tests
+    name: Build, unit tests, UI smoke tests, prod app
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: apps/ios
@@ -37,9 +40,10 @@ jobs:
         run: |
           node ../../.github/scripts/ui-tests.mjs check
           node --test ../../.github/scripts/ci-scripts.test.mjs
-      - uses: maxim-lobanov/setup-xcode@v1
+      - uses: ./.github/actions/ios-setup
+        id: setup
         with:
-          xcode-version: latest-stable
+          cache: true
       - uses: actions/cache@v4
         id: xcodegen
         with:
@@ -52,6 +56,7 @@ jobs:
             "https://github.com/yonaskolb/XcodeGen/releases/download/$XCODEGEN_VERSION/xcodegen.zip"
           unzip -q /tmp/xcodegen.zip -d ~/xcodegen
       - name: Check the committed Xcode project matches project.yml
+        id: project
         run: |
           XCODEGEN=$(find ~/xcodegen -type f -name xcodegen -perm -u+x | head -1)
           "$XCODEGEN" --version
@@ -62,7 +67,7 @@ jobs:
             exit 1
           fi
       - uses: actions/upload-artifact@v4
-        if: failure()
+        if: failure() && steps.project.outcome == 'failure'
         with:
           name: xcodeproj
           path: apps/ios/JOEYY.xcodeproj/project.pbxproj
@@ -70,78 +75,45 @@ jobs:
         id: build
         run: bash ../../.github/scripts/ios-build.sh
       - name: Unit tests
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         env:
           UDID: ${{ steps.build.outputs.udid }}
         run: bash ../../.github/scripts/ios-test.sh unit-tests unit
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: unit-test-logs
-          path: |
-            apps/ios/build.log
-            apps/ios/results/*.log
-            apps/ios/results/*.json
-          if-no-files-found: ignore
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: xcresult-unit-tests
-          path: apps/ios/results/*.xcresult
-          if-no-files-found: ignore
-
-  # The prod app (scheme "JOEYY Prod") builds, and has none of the dev app's demo tools.
-  prod:
-    name: Prod app build
-    runs-on: macos-26
-    timeout-minutes: 30
-    defaults:
-      run:
-        working-directory: apps/ios
-    steps:
-      - uses: actions/checkout@v4
-      - uses: maxim-lobanov/setup-xcode@v1
-        with:
-          xcode-version: latest-stable
-      - name: Build the prod app and check it has no demo tools
-        run: bash ../../.github/scripts/ios-prod-check.sh
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: prod-build-log
-          path: apps/ios/prod-build.log
-          if-no-files-found: ignore
-
-  smoke:
-    name: UI smoke tests
-    runs-on: macos-26
-    timeout-minutes: 30
-    defaults:
-      run:
-        working-directory: apps/ios
-    steps:
-      - uses: actions/checkout@v4
-      - uses: maxim-lobanov/setup-xcode@v1
-        with:
-          xcode-version: latest-stable
-      - name: Build for testing (simulator boots in parallel)
-        id: build
-        run: bash ../../.github/scripts/ios-build.sh
       - name: UI smoke tests
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         env:
           UDID: ${{ steps.build.outputs.udid }}
         run: bash ../../.github/scripts/ios-test.sh ui-smoke smoke
+      # The prod app (scheme "JOEYY Prod") builds, and has none of the dev app's demo tools.
+      - name: Build the prod app and check it has no demo tools
+        id: prod
+        if: ${{ !cancelled() && steps.project.outcome == 'success' }}
+        env:
+          DERIVED_DATA: DerivedData
+        run: bash ../../.github/scripts/ios-prod-check.sh
+      - name: Compilation cache size
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: du -sh DerivedData/* 2>/dev/null || true
+      - uses: actions/cache/save@v4
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        with:
+          path: |
+            apps/ios/DerivedData/CompilationCache.noindex
+            apps/ios/DerivedData/ModuleCache.noindex
+          key: ${{ steps.setup.outputs.cache-key }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ui-smoke-logs
+          name: test-logs
           path: |
             apps/ios/build.log
+            apps/ios/prod-build.log
             apps/ios/results/*.log
             apps/ios/results/*.json
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: xcresult-ui-smoke
+          name: xcresults
           path: apps/ios/results/*.xcresult
           if-no-files-found: ignore

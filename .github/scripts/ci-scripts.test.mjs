@@ -6,8 +6,9 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
-import { classify, check } from "./ui-tests.mjs";
+import { classify, check, select } from "./ui-tests.mjs";
 import { collect, decideAttribution, splitFailures } from "./post-merge.mjs";
+import { areasFor } from "./changed-areas.mjs";
 
 const line = (name, result) => `Test Case '-[JOEYYUITests.CustomerFlowTests ${name}]' ${result} (1.0 seconds).`;
 const error = (name, message) => `/x/CustomerFlowTests.swift:1: error: -[JOEYYUITests.CustomerFlowTests ${name}] : ${message}`;
@@ -77,12 +78,35 @@ test("a suite that never reported counts as an error, and real failures win over
   assert.equal(collect(mkdtempSync(join(tmpdir(), "empty-")), ["ui-shard-1"]).outcome, "error");
 });
 
+test("a shard runs either without its quarantined tests or with only them", () => {
+  const dir = mkdtempSync(join(tmpdir(), "select-"));
+  writeFileSync(join(dir, "shards.txt"), "[1]\nA/testOne\nA/testTwo\n[2]\nA/testThree\n");
+  writeFileSync(join(dir, "quarantine.txt"), "A/testTwo\n");
+  assert.deepEqual(select("shard", 1, "exclude", dir), ["A/testOne"]);
+  assert.deepEqual(select("shard", 1, "only", dir), ["A/testTwo"]);
+  assert.deepEqual(select("shard", 1, "include", dir), ["A/testOne", "A/testTwo"]);
+  assert.deepEqual(select("shard", 2, "only", dir), []);
+});
+
+test("quarantined suites are reported separately and never change the outcome", () => {
+  const dir = mkdtempSync(join(tmpdir(), "results-"));
+  writeFileSync(join(dir, "ui-shard-1.json"), JSON.stringify({ suite: "ui-shard-1", status: "passed", broken: [], flaky: [] }));
+  writeFileSync(join(dir, "quarantine-shard-1.json"), JSON.stringify({ suite: "quarantine-shard-1", status: "failed",
+    broken: [{ test: "Q1", message: "Contrast failed" }], flaky: [], infra: [], passed: ["Q2"] }));
+  writeFileSync(join(dir, "quarantine-shard-2.json"), JSON.stringify({ suite: "quarantine-shard-2", status: "error", broken: [], flaky: [], infra: [] }));
+  const v = collect(dir, ["ui-shard-1"]);
+  assert.equal(v.outcome, "passed");
+  assert.deepEqual(v.suites.map((s) => s.suite), ["ui-shard-1"]);
+  assert.deepEqual(v.quarantine.failing.map((f) => f.test), ["Q1"]);
+  assert.deepEqual(v.quarantine.passing, ["Q2"]);
+});
+
 test("only unit, API, and web failures can roll back; UI failures never do", () => {
   const { deterministic, ui } = splitFailures([
-    { suite: "unit-tests", test: "U" }, { suite: "api-tests", test: "A" }, { suite: "web-build", test: "W" },
+    { suite: "unit-tests", test: "U" }, { suite: "api-tests", test: "A" }, { suite: "dotnet-tests", test: "D" }, { suite: "web-build", test: "W" },
     { suite: "ui-shard-1", test: "UI1" }, { suite: "ui-shard-4", test: "UI4" },
   ]);
-  assert.deepEqual(deterministic.map((f) => f.test), ["U", "A", "W"]);
+  assert.deepEqual(deterministic.map((f) => f.test), ["U", "A", "D", "W"]);
   assert.deepEqual(ui.map((f) => f.test), ["UI1", "UI4"]);
 });
 
@@ -103,7 +127,7 @@ test("only a deterministic failure that's new since the previous commit is rever
 });
 
 // Runs the whole verdict in DRY_RUN mode against a throwaway git repo and returns what it would do.
-function dryRunVerdict(results, { expected = results.map((r) => r.suite), rollback = "true" } = {}) {
+function dryRunVerdict(results, { expected = results.map((r) => r.suite), rollback = "true", mode = "manual" } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "verdict-"));
   const git = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
   const origin = join(dir, "origin.git");
@@ -120,11 +144,11 @@ function dryRunVerdict(results, { expected = results.map((r) => r.suite), rollba
   const run = spawnSync(process.execPath, [script], {
     cwd: work, encoding: "utf8",
     env: { ...process.env, DRY_RUN: "1", SHA: git(work, "rev-parse", "HEAD"), BRANCH: "main", BASE: git(work, "rev-parse", "HEAD~1"),
-      MODE: "manual", ROLLBACK: rollback, EXPECTED: expected.join(","), RESULTS_DIR: resultsDir,
+      MODE: mode, ROLLBACK: rollback, EXPECTED: expected.join(","), RESULTS_DIR: resultsDir,
       GITHUB_REPOSITORY: "", GITHUB_STEP_SUMMARY: "", GH_TOKEN: "" },
   });
   assert.equal(run.stderr.includes("Error"), false, run.stderr);
-  return run.stdout;
+  return `${run.stdout}\nexit ${run.status}`;
 }
 
 test("verdict: UI-only failures set a failure status and notify, but don't revert or verify", () => {
@@ -138,7 +162,7 @@ test("verdict: UI-only failures set a failure status and notify, but don't rever
 });
 
 test("verdict: unit, API, or web failures revert the merge", () => {
-  for (const suite of ["unit-tests", "api-tests", "web-build"]) {
+  for (const suite of ["unit-tests", "api-tests", "dotnet-tests", "web-build"]) {
     const out = dryRunVerdict([
       { suite, status: "failed", broken: [{ test: `${suite}: T`, message: "m" }] },
       { suite: "ui-shard-1", status: "failed", broken: [{ test: "JOEYYUITests/A/testX" }] },
@@ -156,4 +180,43 @@ test("verdict: infrastructure errors never revert; green moves the verified tag"
   const green = dryRunVerdict([{ suite: "unit-tests", status: "passed", broken: [] }]);
   assert.match(green, /commit status success/);
   assert.match(green, /Move tag verified to/);
+});
+test("verdict: a nightly run is green when only quarantined tests fail, and red for real failures", () => {
+  const quarantine = { suite: "quarantine-shard-1", status: "failed", broken: [{ test: "JOEYYUITests/A/testQ", message: "Contrast failed" }] };
+  const green = dryRunVerdict([{ suite: "ui-shard-1", status: "passed", broken: [] }, quarantine], { expected: ["ui-shard-1"], mode: "nightly" });
+  assert.match(green, /Nightly run passed/);
+  assert.match(green, /exit 0$/);
+  assert.doesNotMatch(green, /commit status|Revert |Move tag|Open issue/);
+  const red = dryRunVerdict([{ suite: "ui-shard-1", status: "failed", broken: [{ test: "JOEYYUITests/A/testX" }] }, quarantine],
+    { expected: ["ui-shard-1"], mode: "nightly" });
+  assert.match(red, /Nightly run failed/);
+  assert.match(red, /exit 1$/);
+});
+
+const on = (areas) => Object.entries(areas).filter(([, v]) => v).map(([k]) => k);
+
+test("changed areas: each folder runs only its own tests; shared migrations run both APIs", () => {
+  assert.deepEqual(on(areasFor(["apps/web/src/main.ts"])), ["web"]);
+  assert.deepEqual(on(areasFor(["apps/ios/JOEYY/App/App.swift"])), ["ios"]);
+  assert.deepEqual(on(areasFor(["services/api-dotnet/Joeyy.Api/Program.cs"])), ["dotnet"]);
+  assert.deepEqual(on(areasFor(["services/api/src/server.ts"])), ["api"]);
+  assert.deepEqual(on(areasFor(["services/api/db/migrations/0012_x.sql"])), ["api", "dotnet"]);
+  assert.deepEqual(on(areasFor(["docs/README.md", "infra/app.bicep", ""])), []);
+});
+
+test("changed areas: a workflow or script runs what uses it, and unknown .github files run everything", () => {
+  assert.deepEqual(on(areasFor([".github/workflows/web.yml"])), ["web"]);
+  assert.deepEqual(on(areasFor([".github/workflows/api-dotnet.yml"])), ["dotnet"]);
+  assert.deepEqual(on(areasFor([".github/scripts/ios-test.sh"])), ["ios"]);
+  assert.deepEqual(on(areasFor([".github/workflows/deploy-web.yml", ".github/dependabot.yml"])), []);
+  const all = ["ios", "api", "dotnet", "web"];
+  assert.deepEqual(on(areasFor([".github/workflows/post-merge.yml"])), all);
+  assert.deepEqual(on(areasFor([".github/scripts/post-merge.mjs"])), all);
+  assert.deepEqual(on(areasFor([".github/scripts/something-new.mjs"])), all);
+});
+
+test("changed areas: the command line prints shell assignments", () => {
+  const script = join(dirname(fileURLToPath(import.meta.url)), "changed-areas.mjs");
+  const out = execFileSync(process.execPath, [script], { input: "apps/web/a.ts\nservices/api/db/migrations/1.sql\n", encoding: "utf8" });
+  assert.equal(out, "IOS=false\nAPI=true\nDOTNET=true\nWEB=true\n");
 });

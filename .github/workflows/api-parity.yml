@@ -1,0 +1,73 @@
+name: API parity
+
+# Runs the Node API (services/api) and the ASP.NET api (services/api-dotnet) side by side, each on a fresh database in
+# one throwaway PostgreSQL, sends both the same 110 requests and fails when an answer differs
+# (services/api/scripts/parity.mjs). Keeps the two in step until the move to .NET is finished
+# (docs/node-to-dotnet-cutover.md). Differences that are on purpose are listed in KNOWN in that script.
+on:
+  pull_request:
+    paths:
+      - services/api/**
+      - services/api-dotnet/**
+      - .github/workflows/api-parity.yml
+  push:
+    branches: [main]
+    paths:
+      - services/api/**
+      - services/api-dotnet/**
+      - .github/workflows/api-parity.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: api-parity-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  parity:
+    name: Node and .NET answer the same
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        # Same major version as the Azure servers.
+        image: postgres:17
+        env:
+          POSTGRES_USER: joeyy
+          POSTGRES_PASSWORD: joeyy
+          POSTGRES_DB: joeyy
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U joeyy"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGDATABASE: joeyy
+      PGUSER: joeyy
+      PGPASSWORD: joeyy
+      PGSSLMODE: disable
+      DOTNET_CLI_TELEMETRY_OPTOUT: 1
+      DOTNET_NOLOGO: 1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: services/api/package-lock.json
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: services/api-dotnet/global.json
+      # The same packages as the .NET tests: fonts for drawing Wallet passes, and every time zone name.
+      - run: sudo apt-get install -y --no-install-recommends fonts-dejavu-core tzdata-legacy
+      - run: npm ci
+        working-directory: services/api
+      - run: dotnet build -c Release Joeyy.Api
+        working-directory: services/api-dotnet
+      - run: npm run parity
+        working-directory: services/api

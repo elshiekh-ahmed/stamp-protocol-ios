@@ -1,11 +1,12 @@
 // Mirrors docs/backend-spec.md §3.1 in stamp-protocol-ios. Field names match the
 // card configuration contract so the web card renders exactly what the business published.
+// The unions below are copies of shared/card-options.json (checked by .github/scripts/shared-lists.mjs).
 
 export type Typeface = 'standard' | 'rounded' | 'serif' | 'monospaced';
 export type Artwork = 'rail' | 'cloud' | 'stone';
 export type Punch = 'bean' | 'book' | 'bread' | 'cup' | 'flower' | 'paw' | 'scissors' | 'star' | 'heart' | 'leaf';
 
-/** How the app draws the card's picture. The website doesn't draw these yet and uses `artwork`. */
+/** How the card's picture is drawn (src/ui/card-art.ts). Slopes and waves are saved as `artwork` rail and cloud, with no look. */
 export type Look = 'slopes' | 'waves' | 'cutOut' | 'bigStamp' | 'print' | 'stripes' | 'checks' | 'bigName';
 export type Mood = 'dark' | 'light' | 'bright';
 
@@ -129,7 +130,7 @@ export interface Identity {
   /** The email this browser signed in with (a code, Apple or Google), masked ("s•••@icloud.com"). */
   maskedEmail?: string;
   /**
-   * What the diner asked to be called, for greetings and their passport. Only the diner sees it:
+   * What the diner asked to be called, for greetings and their profile. Only the diner sees it:
    * it never goes to a restaurant, the partner app or staff screens. Accounts and pass sign-ins only.
    */
   displayName?: string;
@@ -173,7 +174,8 @@ export type TapResult =
   // `alreadyStamped`: this link's stamp is on this browser's card (a resend after a lost answer).
   | { outcome: 'replayed'; state?: CardState; alreadyStamped?: boolean }
   | { outcome: 'invalidTag' }
-  | { outcome: 'tagNotActive'; business?: Business }
+  // `paused`: the stand works, but the café paused its card.
+  | { outcome: 'tagNotActive'; business?: Business; paused?: boolean }
   | { outcome: 'tagDisabled'; business?: Business }
   // The owner's own tap while their business site is linking a stand: it linked, no stamp.
   | { outcome: 'standLinked'; business?: Business };

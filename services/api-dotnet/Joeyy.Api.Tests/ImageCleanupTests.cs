@@ -80,12 +80,14 @@ public sealed class ImageCleanupTests : IAsyncLifetime
         await Publish(business, null);
         var abandoned = await Upload("clean-a", "logo");
         var recent = await Upload("clean-a", "cover");
-        await Age(logo, oldCover, abandoned);
+        var store = await Upload("clean-a", "store");
+        await db.Execute("UPDATE businesses SET store_photo_key = $2 WHERE id = $1", business, store);
+        await Age(logo, oldCover, abandoned, store);
 
         Same(new(false, [abandoned], 1, 0, 0), await Clean());
         Assert.False(await Recorded(abandoned));
         Assert.False(Stored(abandoned));
-        foreach (var key in new[] { logo, oldCover, recent })
+        foreach (var key in new[] { logo, oldCover, recent, store })
         {
             Assert.True(await Recorded(key), key);
             Assert.True(Stored(key), key);

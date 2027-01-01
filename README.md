@@ -69,7 +69,7 @@ reported but never reverted.
 
 | Workflow | Runs on changes to | Checks |
 | --- | --- | --- |
-| [`ios.yml`](.github/workflows/ios.yml) | `apps/ios/**`, `.github/scripts/**` | Every UI test is in a shard; Xcode project matches `project.yml`; build and unit tests; in parallel, a build and the UI smoke tests ([`smoke.txt`](apps/ios/JOEYYUITests/smoke.txt)) |
+| [`ios.yml`](.github/workflows/ios.yml) | `apps/ios/**`, `.github/scripts/**` | One macOS job: every UI test is in a shard; Xcode project matches `project.yml`; one build (with Xcode's compilation cache) for the unit tests and the UI smoke tests ([`smoke.txt`](apps/ios/JOEYYUITests/smoke.txt)); the prod app build check |
 | [`web.yml`](.github/workflows/web.yml) | `apps/web/**` | Type-check, demo and production builds |
 | [`api.yml`](.github/workflows/api.yml) | `services/api/**` | Type-check, migrations on an empty Postgres, tests |
 | [`api-dotnet.yml`](.github/workflows/api-dotnet.yml) | `services/api-dotnet/**`, the shared migrations, `apps/ios/Tools/**` | .NET build and tests on Postgres 17, and the Node tests for the release tools. Not yet part of post-merge validation, so it never reverts a merge |
@@ -101,11 +101,13 @@ pushed with the workflow token, so they don't start another run, and are never r
 **3. Quarantine.** Tests that already fail on `main` are listed in
 [`quarantine.txt`](apps/ios/JOEYYUITests/quarantine.txt) and tracked in
 [#9](https://github.com/elshiekh-ahmed/stamp-protocol-ios/issues/9). The gate and post-merge validation
-skip them; the nightly run still runs them. Fix one, confirm it passes nightly, and remove it from both.
+skip them; the nightly run runs them separately, for the report only. Fix one, confirm it shows as
+passing in the nightly summary, and remove it from both.
 
-**4. Nightly (09:00 UTC).** The full suite on `main`, including quarantined tests, for trends and
-flake data. It never reverts. **Run workflow** on Post-merge validation can also target another branch,
-include quarantined tests, or roll back (off by default).
+**4. Nightly (09:00 UTC).** The post-merge suite on `main`; it is red only for real failures and never
+reverts. The quarantined tests then run in a separate, report-only step: the run summary lists which
+still fail and which now pass, but they never turn the run red. **Run workflow** on Post-merge
+validation can also target another branch, run the quarantined tests, or roll back (off by default).
 
 **5. Releases.** [`release.yml`](.github/workflows/release.yml) builds an unsigned IPA on `v*` tags,
 and only from a commit with a passing post-merge validation (tag the `verified` commit).
