@@ -40,6 +40,12 @@ final class TapWallet {
         }
     }
 
+    /// The card with this serial number, if it's in Wallet.
+    func installed(_ serial: String) -> PKPass? {
+        guard PKPassLibrary.isPassLibraryAvailable() else { return nil }
+        return library.passes().first { $0.serialNumber.caseInsensitiveCompare(serial) == .orderedSame }
+    }
+
     func finished() {
         guard let pass = awaitingPass else { return }
         message = library.containsPass(pass) ? "Pass added to Apple Wallet." : "Add to Wallet was cancelled or the pass was not added. You can try again."

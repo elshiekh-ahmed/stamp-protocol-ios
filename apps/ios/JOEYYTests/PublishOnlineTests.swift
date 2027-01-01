@@ -45,6 +45,7 @@ final class PublishOnlineTests: XCTestCase {
             return photo
         }
         func business(token: String) -> OnlineBusiness? { saved }
+        func walletCard(for place: UUID, stamps: Int, rewards: Int) -> Data { Data() }
         func saveBusiness(name: String, location: String, pictures: BusinessPictures?, token: String) throws -> OnlineBusiness {
             for key in [pictures?.logoKey, pictures?.storePhotoKey].compactMap(\.self) where photos[key] == nil {
                 throw AuthError.server(code: "unknownImage", message: "")
@@ -81,6 +82,12 @@ final class PublishOnlineTests: XCTestCase {
         let newer = String(decoding: sent, as: UTF8.self).replacingOccurrences(of: "bobaMilk", with: "smoothie")
         XCTAssertEqual(try JSONDecoder().decode(PublishedPlace.Theme.self, from: Data(newer.utf8)).merchantTheme?.products,
                        [.bobaStrawberry, .bobaMatcha, .bobaThai])
+    }
+
+    func testACardSavedWithTheFirstHeartAndSmileyOpensWithTodaysSeals() throws {
+        let saved = Data(#"["tokenStar","tokenHeart","tokenCheck","tokenSmile"]"#.utf8)
+        XCTAssertEqual(try JSONDecoder().decode([CardProduct].self, from: saved), [.tokenStar, .tokenLeaf, .tokenCheck, .tokenSun])
+        XCTAssertThrowsError(try JSONDecoder().decode([CardProduct].self, from: Data(#"["tokenSurfboard"]"#.utf8)))
     }
 
     func testAPublishedCardIsFoundExactlyAsItWasDesigned() async throws {

@@ -131,8 +131,8 @@ struct ReadyCard: Identifiable, Hashable, Sendable {
         ReadyCard(name: "Lattes", groups: [.coffee], palette: "Red",
                   products: [.latteHeart, .latteRosetta, .latteTulip, .americano], punch: .cup, reward: "Latte"),
         // Says nothing about what a business sells, so nobody has to fit a category.
-        ReadyCard(name: "Any business", groups: [.services], palette: "Ink",
-                  products: [.tokenStar, .tokenHeart, .tokenCheck, .tokenSmile], punch: .star, reward: "Gift"),
+        ReadyCard(name: "Any business", groups: [.services], palette: "Tan", mood: .light,
+                  products: [.tokenStar, .tokenLeaf, .tokenCheck, .tokenSun], punch: .star, reward: "Gift"),
         ReadyCard(name: "Boba tea", groups: [.boba], palette: "Plum",
                   products: [.bobaMilk, .bobaStrawberry, .bobaMatcha, .bobaThai], punch: .cup, reward: "Boba tea"),
         ReadyCard(name: "Coffee and pastries", groups: [.coffee, .bakery], palette: "Orange",

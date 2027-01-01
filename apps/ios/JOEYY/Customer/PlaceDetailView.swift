@@ -274,6 +274,11 @@ struct PlaceDetailView: View {
                     tapToStamp
                     #endif
                 }
+                #if JOEYY_DEV
+                if PublishedWalletCard.shows(for: place) {
+                    PublishedWalletCard(place: place, stamps: stamps, rewards: membership?.coupons.filter { $0.usedAt == nil }.count ?? 0)
+                }
+                #endif
             } else {
                 Button(membership == nil ? "Add card" : "Restore card") {
                     if let published { store.join(published) } else { store.join(place) }

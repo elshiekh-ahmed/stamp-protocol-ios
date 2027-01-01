@@ -25,6 +25,7 @@
 		2662ED2D2B8BB496E8622782 /* AccountCardsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C5F795E472ABAB030388928 /* AccountCardsTests.swift */; };
 		2686DB77E1DFEACAA94F5747 /* RedeemedView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9EA550C7505FD4A0C0D0458E /* RedeemedView.swift */; };
 		27D3E2505CB6EFB22C198CC5 /* latteRosetta.webp in Resources */ = {isa = PBXBuildFile; fileRef = 54390E090A4F43845E6DA30D /* latteRosetta.webp */; };
+		2A526CAB734C5B736B74D8FF /* PublishedWalletCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5F379F87146664B23C45A6D /* PublishedWalletCard.swift */; };
 		2A8EC7F0EB9DD15717916FF2 /* LocationSearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 60CCCE079C812FE0F3A2F123 /* LocationSearch.swift */; };
 		2D45F8424D8CCECFD50388AA /* BusinessStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3DC48D95FEA601BC5E99F56C /* BusinessStoreTests.swift */; };
 		2DCB80BA9FFC6267F16909E7 /* AccountStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BB5CEDED3318CE2E8189A4D /* AccountStore.swift */; };
@@ -45,7 +46,6 @@
 		4D5746CD5229636F0CF38AFC /* TapTestInformation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 27BD062A479902363806DBD4 /* TapTestInformation.swift */; };
 		4D923F3D8A203A03678B684A /* togoPink.webp in Resources */ = {isa = PBXBuildFile; fileRef = 783E4719B65FCBA439B9D24E /* togoPink.webp */; };
 		4E7EE85B576AB63F7AE4B918 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = DA21E877CF7CB13A3B28A460 /* Assets.xcassets */; };
-		4EA2C7E0CDF437751B7FE270 /* tokenSmile.webp in Resources */ = {isa = PBXBuildFile; fileRef = 6185B81D435A13E428A71AB6 /* tokenSmile.webp */; };
 		533FFE4577A91EB07231A9DB /* cookieChip.webp in Resources */ = {isa = PBXBuildFile; fileRef = 722DA7582BF359EBA550CB94 /* cookieChip.webp */; };
 		551A21DC77DE54E9E3082C95 /* BusinessSampleData.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54E28AAE81FAF5E992C85AB6 /* BusinessSampleData.swift */; };
 		56067C293199C303A7315AB7 /* TapWallet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0454BC2456E4597CBA0C2F21 /* TapWallet.swift */; };
@@ -62,7 +62,6 @@
 		76D9D7700E670C13BAC3D890 /* NFCTagScanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A14C9FAFA4CBEA1DDEB05B7 /* NFCTagScanner.swift */; };
 		789F31B5EB3CD78EB92F69EB /* PhotoCropView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C97686630716191A136FEFC0 /* PhotoCropView.swift */; };
 		798F50DA8FB80420E1D1470F /* icedMocha.webp in Resources */ = {isa = PBXBuildFile; fileRef = 830D4F389B0EC6FE604369FD /* icedMocha.webp */; };
-		7AAAE67E71B7A081A698ACBA /* tokenHeart.webp in Resources */ = {isa = PBXBuildFile; fileRef = 26C619092C74DBA2D9C7CDCF /* tokenHeart.webp */; };
 		7B078031E1E07F5BCDE01AA8 /* BusinessProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED48D8124780F390BE325B79 /* BusinessProfileView.swift */; };
 		7C5B4542AE594C8A7494EE7C /* PunchMotion.swift in Sources */ = {isa = PBXBuildFile; fileRef = A13B840E8DCA9E86D5892DCC /* PunchMotion.swift */; };
 		7C6E93569BB42737BF720739 /* AccountCards.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20B7253DE77AB5FBF6C8A34C /* AccountCards.swift */; };
@@ -87,6 +86,7 @@
 		B14B46A71EA2ED3C0AA4E7FE /* americano.webp in Resources */ = {isa = PBXBuildFile; fileRef = EAF69AB506F847D94ABAC6D9 /* americano.webp */; };
 		B2FA54E8772293E593925F01 /* TapStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 459DBE3937597DEF7697AC76 /* TapStoreTests.swift */; };
 		B3529C43DE09EF468EA1A641 /* MotionLab.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDB2F6DEF26898A14FCC1E40 /* MotionLab.swift */; };
+		B486E8FCA0F4194FEE9EF02F /* tokenSun.webp in Resources */ = {isa = PBXBuildFile; fileRef = 8A13E3F931B697F4759C6BA0 /* tokenSun.webp */; };
 		B4F8C8B140322740C923495F /* CardsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D619C26A8610968E5B3A1F7 /* CardsView.swift */; };
 		C2A5E98F19784BF828269904 /* BusinessSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD58F87FA8287210C6F780C6 /* BusinessSettingsView.swift */; };
 		C42970F2BD5F150FD1C6964B /* BugReport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0770F89DB29E7DB078C61D3D /* BugReport.swift */; };
@@ -104,6 +104,7 @@
 		E82E566076CA7236F074E3A3 /* TicketView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10E67B40A119EA62CB6BF921 /* TicketView.swift */; };
 		E9C48C37D9BFCB12D0AA7225 /* AccountTapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1ED5C4F8ED8675EE7D8A7CFC /* AccountTapView.swift */; };
 		EAA21767AB0E5D9945320266 /* CardLook.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73EEED3453CFA29F08F38DB7 /* CardLook.swift */; };
+		EC0863B61336F61EB05BA06F /* tokenLeaf.webp in Resources */ = {isa = PBXBuildFile; fileRef = 26668AC7A2D89C492F9B75D0 /* tokenLeaf.webp */; };
 		ED1333A98AD31A46FD193AEB /* togoGreen.webp in Resources */ = {isa = PBXBuildFile; fileRef = B99A0998C56CDC5B11D45830 /* togoGreen.webp */; };
 		EF46C315D389F8C5C55DC768 /* TapIllustration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21E003091150911187AB2008 /* TapIllustration.swift */; };
 		F120E84F324A3096BB9834E4 /* bobaThai.webp in Resources */ = {isa = PBXBuildFile; fileRef = 38FAB91CA4E51D36913E0E46 /* bobaThai.webp */; };
@@ -157,7 +158,7 @@
 		21E003091150911187AB2008 /* TapIllustration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TapIllustration.swift; sourceTree = "<group>"; };
 		23D3EF8BD1328AD3353C93C8 /* JOEYY.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = JOEYY.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		24C32556FC97F3DFA3F3B649 /* AccountStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountStoreTests.swift; sourceTree = "<group>"; };
-		26C619092C74DBA2D9C7CDCF /* tokenHeart.webp */ = {isa = PBXFileReference; path = tokenHeart.webp; sourceTree = "<group>"; };
+		26668AC7A2D89C492F9B75D0 /* tokenLeaf.webp */ = {isa = PBXFileReference; path = tokenLeaf.webp; sourceTree = "<group>"; };
 		27A1FB2726D36148B684BC9C /* PlaceDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaceDetailView.swift; sourceTree = "<group>"; };
 		27BD062A479902363806DBD4 /* TapTestInformation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TapTestInformation.swift; sourceTree = "<group>"; };
 		2A14C9FAFA4CBEA1DDEB05B7 /* NFCTagScanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NFCTagScanner.swift; sourceTree = "<group>"; };
@@ -184,7 +185,6 @@
 		5DBA111FF40EECD7807D4A32 /* tokenCheck.webp */ = {isa = PBXFileReference; path = tokenCheck.webp; sourceTree = "<group>"; };
 		5FAFD11CF5B6B4D2A9A8EE62 /* TapCardRenderingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TapCardRenderingTests.swift; sourceTree = "<group>"; };
 		60CCCE079C812FE0F3A2F123 /* LocationSearch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocationSearch.swift; sourceTree = "<group>"; };
-		6185B81D435A13E428A71AB6 /* tokenSmile.webp */ = {isa = PBXFileReference; path = tokenSmile.webp; sourceTree = "<group>"; };
 		640DFAB36D055EB36D7FCA03 /* Storefront.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Storefront.swift; sourceTree = "<group>"; };
 		64108458DA29D44ED14537FB /* TapStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TapStore.swift; sourceTree = "<group>"; };
 		642A666CAC43517397D4A1DC /* BusinessModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BusinessModels.swift; sourceTree = "<group>"; };
@@ -199,6 +199,7 @@
 		7CAC90678C774229BF9331C1 /* latteHeart.webp */ = {isa = PBXFileReference; path = latteHeart.webp; sourceTree = "<group>"; };
 		830D4F389B0EC6FE604369FD /* icedMocha.webp */ = {isa = PBXFileReference; path = icedMocha.webp; sourceTree = "<group>"; };
 		845E2046A89979593F7BCE75 /* togoRed.webp */ = {isa = PBXFileReference; path = togoRed.webp; sourceTree = "<group>"; };
+		8A13E3F931B697F4759C6BA0 /* tokenSun.webp */ = {isa = PBXFileReference; path = tokenSun.webp; sourceTree = "<group>"; };
 		8A34DB52048849CC8F6F6B3A /* MerchantBranding.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MerchantBranding.swift; sourceTree = "<group>"; };
 		8AF1D94674DF3FA2D6A7A068 /* bobaMilk.webp */ = {isa = PBXFileReference; path = bobaMilk.webp; sourceTree = "<group>"; };
 		8B0339F665A2F4E807A6F52B /* TapFlowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TapFlowTests.swift; sourceTree = "<group>"; };
@@ -210,6 +211,7 @@
 		962192C827EF6584D50980AC /* CardChoices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardChoices.swift; sourceTree = "<group>"; };
 		9EA550C7505FD4A0C0D0458E /* RedeemedView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RedeemedView.swift; sourceTree = "<group>"; };
 		A13B840E8DCA9E86D5892DCC /* PunchMotion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PunchMotion.swift; sourceTree = "<group>"; };
+		A5F379F87146664B23C45A6D /* PublishedWalletCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PublishedWalletCard.swift; sourceTree = "<group>"; };
 		A950D8FB84D4CC6DF233F937 /* tokenLogo.webp */ = {isa = PBXFileReference; path = tokenLogo.webp; sourceTree = "<group>"; };
 		AC06010445D75DD42A5BEE35 /* SetupView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupView.swift; sourceTree = "<group>"; };
 		AD58F87FA8287210C6F780C6 /* BusinessSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BusinessSettingsView.swift; sourceTree = "<group>"; };
@@ -272,10 +274,10 @@
 				783E4719B65FCBA439B9D24E /* togoPink.webp */,
 				845E2046A89979593F7BCE75 /* togoRed.webp */,
 				5DBA111FF40EECD7807D4A32 /* tokenCheck.webp */,
-				26C619092C74DBA2D9C7CDCF /* tokenHeart.webp */,
+				26668AC7A2D89C492F9B75D0 /* tokenLeaf.webp */,
 				A950D8FB84D4CC6DF233F937 /* tokenLogo.webp */,
-				6185B81D435A13E428A71AB6 /* tokenSmile.webp */,
 				E69AA64B3EFF9E0D1A664628 /* tokenStar.webp */,
+				8A13E3F931B697F4759C6BA0 /* tokenSun.webp */,
 			);
 			path = Products;
 			sourceTree = "<group>";
@@ -436,6 +438,7 @@
 				5D619C26A8610968E5B3A1F7 /* CardsView.swift */,
 				27A1FB2726D36148B684BC9C /* PlaceDetailView.swift */,
 				66464BC659B79D108A19FFE3 /* ProfileView.swift */,
+				A5F379F87146664B23C45A6D /* PublishedWalletCard.swift */,
 				9EA550C7505FD4A0C0D0458E /* RedeemedView.swift */,
 				10E67B40A119EA62CB6BF921 /* TicketView.swift */,
 				C8069FAC5A66E60F0C213F00 /* Tap */,
@@ -588,10 +591,10 @@
 				4D923F3D8A203A03678B684A /* togoPink.webp in Resources */,
 				123BF296240868CF5C9F1A20 /* togoRed.webp in Resources */,
 				6B4ECDE02F7A119E8F2AA36E /* tokenCheck.webp in Resources */,
-				7AAAE67E71B7A081A698ACBA /* tokenHeart.webp in Resources */,
+				EC0863B61336F61EB05BA06F /* tokenLeaf.webp in Resources */,
 				CD659F493B60D893D7D02198 /* tokenLogo.webp in Resources */,
-				4EA2C7E0CDF437751B7FE270 /* tokenSmile.webp in Resources */,
 				199DE8B02DF74944FC8CEFC5 /* tokenStar.webp in Resources */,
+				B486E8FCA0F4194FEE9EF02F /* tokenSun.webp in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -650,6 +653,7 @@
 				CAC6A9254C299B74DD3E9414 /* PlaceHero.swift in Sources */,
 				459A56A882119FA61ACE6F94 /* ProfileView.swift in Sources */,
 				1118FD24C28CE07D4A068731 /* PublishedPlaces.swift in Sources */,
+				2A526CAB734C5B736B74D8FF /* PublishedWalletCard.swift in Sources */,
 				7C5B4542AE594C8A7494EE7C /* PunchMotion.swift in Sources */,
 				AA9359FAD52EC310A6655B95 /* PunchShape.swift in Sources */,
 				2686DB77E1DFEACAA94F5747 /* RedeemedView.swift in Sources */,

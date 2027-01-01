@@ -200,7 +200,7 @@ final class MerchantFlowTests: XCTestCase {
         pickFirstCard("Any business", group: "All", in: app)
         app.buttons["card.idea.Free visit"].tap()
         app.buttons["setup.next"].tap()
-        app.buttons["card.item.tokenSmile"].tap()
+        app.buttons["card.item.tokenSun"].tap()
         app.buttons["card.item.tokenLogo"].tap()
         XCTAssertTrue(app.buttons["card.item.tokenLogo"].isSelected)
         capture("Setup - logo stamp", app: app)
