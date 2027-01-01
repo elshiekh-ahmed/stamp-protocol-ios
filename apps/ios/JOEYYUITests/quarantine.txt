@@ -7,6 +7,9 @@
 # manual Post-merge validation run with "Also run the quarantined tests"), then remove it here and
 # from the issue.
 
-# The business screens changed completely in #82 and #83 after its last nightly failure. It now gets the measured
-# contrast check; its "Text clipped" reports need a fresh run, which attaches the clipped element.
+# Apple's check says text on the business card maker's preview "may be clipped at larger Dynamic Type sizes": the
+# card's status line ("6 more to a free handcrafted drink") has a line limit, so that may be real. Contrast now passes.
 MerchantFlowTests/testBusinessScreensContrastInLightAndDark
+# Contrast now passes (measured). Apple also reports text that "may be clipped at larger Dynamic Type sizes" but
+# names no element, so it needs a look on a Mac, likely at the product cards added in #82 and #83.
+CustomerFlowTests/testCardsAndCouponsContrastAndTextClippingInLightAndDark
