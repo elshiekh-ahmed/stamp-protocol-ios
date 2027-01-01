@@ -31,6 +31,7 @@ struct SetupView: View {
                             .font(.system(.largeTitle, design: .rounded).weight(.black))
                             .tracking(-0.5)
                             .accessibilityAddTraits(.isHeader)
+                            .accessibilityIdentifier("setup.heading")
                         Text("Scan your phone at the counter to collect stamps.")
                             .font(.system(.body, design: .rounded).weight(.semibold))
                     }

@@ -180,18 +180,11 @@ final class CustomerFlowTests: XCTestCase {
         XCTAssertFalse(app.buttons["favorite.\(id)"].exists)
     }
 
-    /// Picks a card up, carries it slowly and holds still before letting go, so the drop registers. Drops on the part of
-    /// the target that isn't under the tab bar. Tests drag downward onto the next card: dropping a card on another
-    /// puts it in that card's place either way, and only downward drags have registered on CI.
+    /// Picks a card up, carries it slowly and holds still before letting go, so the drop registers. Tests drag downward
+    /// onto the next card: dropping a card on another puts it in that card's place either way, and only downward drags
+    /// have registered on CI.
     private func drag(_ card: XCUIElement, to target: XCUIElement) {
-        let app = XCUIApplication()
-        let frame = target.frame
-        let visible = frame.intersection(CGRect(x: app.frame.minX, y: app.frame.minY,
-                                                width: app.frame.width, height: contentBottom(in: app) - app.frame.minY))
-        let dy = visible.isNull || frame.height == 0 ? 0.5 : (visible.midY - frame.minY) / frame.height
-        card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-            .press(forDuration: 0.8, thenDragTo: target.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: dy)),
-                   withVelocity: .slow, thenHoldForDuration: 0.6)
+        card.press(forDuration: 0.8, thenDragTo: target, withVelocity: .slow, thenHoldForDuration: 0.6)
     }
 
     private func expectBefore(_ first: XCUIElement, _ second: XCUIElement) {
@@ -780,7 +773,9 @@ final class CustomerFlowTests: XCTestCase {
             let claim = app.buttons["detail.claim"]
             reach(claim, in: app)
             capture("Streamlined card - \(mode)", app: app)
-            try auditClipping(app, exceptTracked: app.staticTexts["detail.address"])
+            try app.performAccessibilityAudit(for: [.textClipped]) { issue in
+                issue.element.map { self.isTrackedTextInside($0, of: app) } ?? false
+            }
             claim.tap()
             app.alerts.buttons["Claim reward"].tap()
             let celebration = app.buttons["celebration.continue"]
@@ -1582,18 +1577,14 @@ final class CustomerFlowTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["No active places in this group"].waitForExistence(timeout: uiTimeout))
     }
 
-    /// Apple's clipping check flags the place's address, a line of tracked capitals, though screenshots show all of it
-    /// (the check seems to count spacing after the last letter, which SwiftUI doesn't draw). The address wraps instead
-    /// of truncating, so it's checked directly: it has to sit inside the screen. Everything else still gets the check.
-    private func auditClipping(_ app: XCUIApplication, exceptTracked tracked: XCUIElement) throws {
-        let identifier = tracked.exists ? tracked.identifier : nil
-        if tracked.exists {
-            XCTAssertGreaterThanOrEqual(tracked.frame.minX, app.frame.minX)
-            XCTAssertLessThanOrEqual(tracked.frame.maxX, app.frame.maxX)
-        }
-        try app.performAccessibilityAudit(for: [.textClipped]) { issue in
-            identifier != nil && issue.element?.identifier == identifier
-        }
+    /// Lines set with letter spacing that Apple's clipping check flags though screenshots show all of them: the place's
+    /// address and the welcome heading. Both wrap instead of truncating and scroll with their page, so for them it's
+    /// enough that they sit inside the screen. Everything else still gets the check.
+    private static let trackedText: Set<String> = ["detail.address", "setup.heading"]
+
+    private func isTrackedTextInside(_ element: XCUIElement, of app: XCUIApplication) -> Bool {
+        Self.trackedText.contains(element.identifier)
+            && element.frame.minX >= app.frame.minX && element.frame.maxX <= app.frame.maxX
     }
 
     /// Contrast first, and each check retries only itself: the clipping check tries other text sizes, which moves the
@@ -1615,6 +1606,7 @@ final class CustomerFlowTests: XCTestCase {
     private func performAudit(_ app: XCUIApplication, for type: XCUIAccessibilityAuditType) throws {
         try app.performAccessibilityAudit(for: type) { issue in
             guard let element = issue.element else { return false }
+            if issue.auditType == .textClipped && self.isTrackedTextInside(element, of: app) { return true }
             if issue.auditType == .contrast {
                 let underTabBar = app.tabBars.firstMatch.exists &&
                     element.frame.intersects(app.tabBars.firstMatch.frame)
