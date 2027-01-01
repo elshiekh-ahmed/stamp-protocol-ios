@@ -94,7 +94,8 @@ export default defineConfig(({ mode, command }) => {
           preview: { proxy: { '/v1': { target: apiTarget, changeOrigin: false } }, allowedHosts: ['.trycloudflare.com', '.thejoeyy.site'] },
         }
       : {}),
-    build: { target: 'es2020', cssMinify: true },
+    // cssTarget: nested styles are written out flat, for iPhones from before Safari 16.5.
+    build: { target: 'es2020', cssTarget: ['chrome111', 'safari16.4'], cssMinify: true },
     // A Cloudflare quick tunnel (cloudflared tunnel --url http://localhost:5180) gives the demo an
     // https:// address, which Wallet needs before passes can update themselves. Vite otherwise
     // refuses requests for host names it doesn't know.

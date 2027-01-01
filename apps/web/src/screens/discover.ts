@@ -52,8 +52,9 @@ export async function discoverScreen(api: StampApi, initialQuery = '') {
       filter === 'all' || (filter === 'mine') === mine.has(place.business.id));
     list.replaceChildren(...shown.map((place) => placeCard(place, mine.get(place.business.id))));
     if (!shown.length) {
-      list.replaceChildren(el('li', {}, emptyState(
-        { title: 'You’ve been everywhere', text: 'You have a card at every place using JOEYY so far.', action: { label: 'Open your cards', href: '/c' } })));
+      list.replaceChildren(el('li', {}, emptyState(places.length
+        ? { title: 'You’ve been everywhere', text: 'You have a card at every place using JOEYY so far.', action: { label: 'Open your cards', href: '/c' } }
+        : { title: 'No cafes here yet', text: 'Cafes using JOEYY will show up here. Run one?', action: { label: 'Make your card', href: '/business' } })));
     }
   };
 

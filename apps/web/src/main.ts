@@ -9,9 +9,30 @@ import { interceptLinks, navigate, resolve, route } from './router';
 import { cardsScreen, legalScreen, rewardsScreen, signedInScreen, walletRestoreScreen } from './screens/cards';
 import { profileScreen } from './screens/profile';
 import { redeemScreen } from './screens/redeem';
+import { messagePage } from './screens/shared';
 import { tapScreen } from './screens/tap';
 import { connectHeader } from './ui/components';
 import { installSpringEasings } from './ui/spring';
+
+/**
+ * Shows a page that's a file of its own. If the file doesn't arrive (no signal, or a newer version of the site has
+ * replaced it), says so. Trying again loads the whole site afresh: asking for the same old file wouldn't help.
+ */
+async function loaded<T>(file: Promise<T>, show: (page: T) => void | Promise<void>) {
+  let page: T;
+  try {
+    page = await file;
+  } catch {
+    messagePage({
+      drawing: 'signal',
+      headline: 'No connection',
+      message: 'Check your signal and try again.',
+      action: { label: 'Try again', onClick: () => window.location.reload() },
+    });
+    return;
+  }
+  await show(page);
+}
 
 async function start() {
   installSpringEasings();
@@ -23,7 +44,7 @@ async function start() {
   const api = await createApi();
   connectHeader(api);
   // The landing page and Places have drawings, so they're loaded on their own: a tap at a stand never downloads them.
-  route('/', async () => (await import('./screens/home')).homeScreen(api));
+  route('/', () => loaded(import('./screens/home'), (page) => page.homeScreen(api)));
   route('/t', (_params, query) => tapScreen(api, query));
   // The paths the team's programmed stands use (the app's verifier accepts all three).
   for (const path of ['/tap', '/tag', '/tagtt']) route(path, (_params, query) => tapScreen(api, query));
@@ -34,16 +55,16 @@ async function start() {
   route('/r/:intentId', ({ intentId }) => redeemScreen(api, intentId));
   route('/w/:token', ({ token }) => walletRestoreScreen(api, token));
   route('/signed-in', (_params, query) => signedInScreen(api, query));
-  route('/discover', async (_params, query) => (await import('./screens/discover')).discoverScreen(api, query.get('q') ?? ''));
+  route('/discover', (_params, query) => loaded(import('./screens/discover'), (page) => page.discoverScreen(api, query.get('q') ?? '')));
   route('/me', () => profileScreen(api));
   // The business site, loaded only when an owner opens it.
   const business = () => import('./business');
-  route('/business', async () => (await business()).landingScreen());
-  route('/business/sign-in', async () => (await business()).signInScreen());
-  route('/business/setup', async (_params, query) => (await business()).setupScreen(query));
-  route('/business/today', async () => (await business()).todayScreen());
-  route('/business/card', async () => (await business()).cardScreen());
-  route('/business/stands', async () => (await business()).standsScreen());
+  route('/business', () => loaded(business(), (page) => page.landingScreen()));
+  route('/business/sign-in', () => loaded(business(), (page) => page.signInScreen()));
+  route('/business/setup', (_params, query) => loaded(business(), (page) => page.setupScreen(query)));
+  route('/business/today', () => loaded(business(), (page) => page.todayScreen()));
+  route('/business/card', () => loaded(business(), (page) => page.cardScreen()));
+  route('/business/stands', () => loaded(business(), (page) => page.standsScreen()));
   route('/privacy', () => legalScreen('privacy'));
   route('/terms', () => legalScreen('terms'));
 

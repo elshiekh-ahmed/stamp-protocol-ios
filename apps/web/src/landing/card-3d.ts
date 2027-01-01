@@ -72,13 +72,14 @@ export function paperCard({ upTo, turn, drop, onCount, ...design }: Options) {
     drop(chip, card.marks[index], size);
   }
 
-  /** `holes` of the scrolling's own holes made, and how far the card still lies back, 1 to 0. */
+  /** Stands the card up and makes the scrolling's holes, for being `done` of the way through, 0 to 1. */
   function scrolledTo(done: number) {
     root.style.setProperty('--lie', (1 - Math.min(1, done * 2)).toFixed(3));
     if (theirs) return;
-    const made = Math.floor(done * upTo + 0.001);
-    for (let index = 0; index < made; index += 1) if (!isPunched(index)) open(index);
-    label();
+    const reached = Math.floor(done * upTo + 0.001);
+    const fresh = card.holes.map((_, index) => index).filter((index) => index < reached && !isPunched(index));
+    fresh.forEach(open);
+    if (fresh.length) label();
   }
 
   // ---------- The visitor's hand ----------
@@ -97,7 +98,7 @@ export function paperCard({ upTo, turn, drop, onCount, ...design }: Options) {
   /** The visit to punch next: nearest the pointer, or the first one left. */
   function nearest(event?: MouseEvent) {
     const left = card.holes.map((_, index) => index).filter((index) => !isPunched(index));
-    if (!event || !event.detail && event.type === 'click') return left[0];
+    if (!event || (!event.detail && event.type === 'click')) return left[0];
     const far = (index: number) => {
       const box = card.marks[index].getBoundingClientRect();
       return Math.hypot(box.left + box.width / 2 - event.clientX, box.top + box.height / 2 - event.clientY);

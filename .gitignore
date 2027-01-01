@@ -7,3 +7,5 @@ xcuserdata/
 *.xcresult/
 # Machine-specific signing team and NFC service address for the iOS app
 apps/ios/Config/Local.xcconfig
+# Scratch work: backups, shared demo builds, one-off tests
+.local/

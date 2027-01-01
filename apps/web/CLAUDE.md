@@ -48,6 +48,8 @@ the backend contract.
   the colour. Pictures tell it, not sentences: three tiles for how JOEYY works (`src/landing/story.ts`), and on each
   card what you go there for (`src/ui/treat.ts`) standing on the panel like a counter, over the visits to the reward.
   A new treat is drawn in the same hand as the others (`src/landing/art/treat-*.webp`) with nothing behind it.
+- **Page styles** (`landing.css`, `discover.css`) load with their page and stay loaded after it. Keep every rule inside the
+  file's `:where(.landing)` or `:where(.discover)` block, so none of them reaches another page.
 - **Copy:** plain words from the diner's side, sentence case, short. Buttons say what happens.
 - **Security:** never trust the browser. Every tap is checked on the server, counters must go up,
   rewards are used once, pass links only open stamp cards. Never log or commit secrets: `.wallet/`

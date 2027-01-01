@@ -14,8 +14,6 @@ import { startRedeem } from './redeem';
 export function mount(...nodes: (Node | null)[]) {
   const app = document.getElementById('app')!;
   app.replaceChildren(...nodes.filter((node): node is Node => node !== null));
-  // The bar around the page, on a phone, is the page's colour.
-  document.querySelector<HTMLMetaElement>('meta[name=theme-color]')!.content = getComputedStyle(document.body).backgroundColor;
   pageMounted();
   // Move focus to the page heading so screen readers start at the news, not the logo.
   const heading = app.querySelector<HTMLElement>('h1');
