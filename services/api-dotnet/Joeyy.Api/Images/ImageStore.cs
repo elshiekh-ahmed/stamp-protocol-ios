@@ -164,7 +164,7 @@ public static partial class ImageStore
             case "local":
                 if (env.GetValueOrDefault("NODE_ENV") == "production") throw new ConfigurationException("IMAGE_STORE=local is not allowed when NODE_ENV=production.");
                 if (env.GetValueOrDefault("IMAGE_DIRECTORY") is not { Length: > 0 } directory) throw new ConfigurationException("IMAGE_STORE=local needs IMAGE_DIRECTORY, for example services/api/.dev/images.");
-                return new LocalImageStore(directory, (env.GetValueOrDefault("PUBLIC_BASE_URL") ?? $"http://localhost:{env.GetValueOrDefault("PORT") ?? "8080"}").TrimEnd('/'), lifetime);
+                return new LocalImageStore(directory, (env.GetValueOrDefault("IMAGE_BASE_URL") ?? env.GetValueOrDefault("PUBLIC_BASE_URL") ?? $"http://localhost:{env.GetValueOrDefault("PORT") ?? "8080"}").TrimEnd('/'), lifetime);
             case "azure":
                 if (env.GetValueOrDefault("AZURE_STORAGE_ACCOUNT") is not { } account || !AccountPattern().IsMatch(account)) throw new ConfigurationException("IMAGE_STORE=azure needs AZURE_STORAGE_ACCOUNT, the storage account's name.");
                 var container = env.GetValueOrDefault("AZURE_STORAGE_CONTAINER") ?? "images";

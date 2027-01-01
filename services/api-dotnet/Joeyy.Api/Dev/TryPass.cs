@@ -10,7 +10,7 @@ using SkiaSharp;
 namespace Joeyy.Api.Dev;
 
 /// <summary>
-/// Development only: the Apple Wallet pass of a published card with any number of stamps, so a business can try its card
+/// Prototype mode only (NATIVE_PROTOTYPE_MODE=1, which production refuses): the Apple Wallet pass of a published card with any number of stamps, so a business can try its card
 /// in Wallet before it has a stand. Nothing is stored and no real stamp or reward is involved. The pass doesn't update
 /// itself: the app asks for a new one after every demo stamp and swaps it in, which the same serial number allows.
 /// </summary>
@@ -18,11 +18,11 @@ internal static class TryPass
 {
     private static readonly HttpClient Pictures = new() { Timeout = TimeSpan.FromSeconds(5), MaxResponseContentBufferSize = 10_000_000 };
 
-    public static void MapTryPass(this WebApplication app, RouteGroupBuilder dev, NpgsqlDataSource pool, IImageStore images, NativeServices native)
+    public static void MapTryPass(this WebApplication app, NpgsqlDataSource pool, IImageStore images, NativeServices native)
     {
         // Drawing and signing is real work, and this is open to anyone who can reach the dev server.
         var limit = new RateLimiter(60, TimeSpan.FromMinutes(1));
-        dev.MapPost("/places/{businessId}/pass", async (HttpContext context, string businessId) =>
+        app.MapGroup("/v1/dev").WithApiErrors(app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Joeyy.Dev")).MapPost("/places/{businessId}/pass", async (HttpContext context, string businessId) =>
         {
             if (limit.TryHit(context.Connection.RemoteIpAddress?.ToString() ?? "unknown") is not null) throw new ApiError(429, "tooManyRequests", "Too many tries. Wait a minute.");
             var body = await PartnerEndpoints.Body(context.Request);
@@ -41,7 +41,7 @@ internal static class TryPass
             if (cover is not null) design = design with { Products = [] };
             var card = new NativeCard(business.Id, business.Id, business.Name, stamps, version.RequiredPunches, rewards, "", 1, program.Theme.Punch ?? PunchShapes.Bean) { Design = design };
             return Results.Bytes(await native.Wallet.Options.Render(card, ""), "application/vnd.apple.pkpass");
-        });
+        }).AllowAnonymous();
     }
 
     private static int Count(JsonElement? body, string name, int most) =>
