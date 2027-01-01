@@ -69,12 +69,12 @@ struct BusinessWelcomeView: View {
                 .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 PageTitle(text: "Make a stamp card for your shop")
                     .accessibilityIdentifier("heading.businessWelcome")
-                Text("Pick a card, make it yours, publish.")
+                Text("Name it, pick a card, publish.")
                     .font(.system(.body, design: .rounded).weight(.semibold))
                     .foregroundStyle(Color.muted)
                     .fixedSize(horizontal: false, vertical: true)
                 // Very large text needs the whole page, so the buttons scroll with it instead of covering it.
-                if typeSize.isAccessibilitySize { actions.padding(.horizontal, -24) } else { fan }
+                if typeSize.isAccessibilitySize { actions.padding(.horizontal, -24) } else { ReadyCardFan(name: "Your shop") }
             }
             .padding(.horizontal, 24)
             .padding(.top, 8)
@@ -95,26 +95,6 @@ struct BusinessWelcomeView: View {
         } message: {
             Text(message ?? "")
         }
-    }
-
-    /// Three different kinds of business, so nobody feels it's only for cafes.
-    private var fan: some View {
-        let shown = ["Doughnuts", "Any business", "Lattes"].compactMap { name in ReadyCard.all.first { $0.name == name } }
-        return ZStack {
-            ForEach(Array(shown.enumerated()), id: \.offset) { index, card in
-                let draft = card.draft(from: .starter), side = CGFloat([-1, 1, 0][index])
-                SmallCard {
-                    BusinessCardTile(name: "Your shop", location: "", reward: draft.rewardDescription, requiredPunches: draft.requiredPunches,
-                                     design: draft.design, stamps: [6, 5, 5][index])
-                }
-                .frame(width: 176)
-                .rotationEffect(.degrees(side * 10))
-                .offset(x: side * 76, y: abs(side) * 12)
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .frame(height: 250)
-        .accessibilityHidden(true)
     }
 
     private var actions: some View {
@@ -160,5 +140,29 @@ struct BusinessWelcomeView: View {
                 message = error.localizedDescription
             }
         }
+    }
+}
+
+/// Three ready cards for different kinds of business, so nobody feels it's only for cafes.
+struct ReadyCardFan: View {
+    let name: String
+
+    var body: some View {
+        let shown = ["Doughnuts", "Any business", "Lattes"].compactMap { name in ReadyCard.all.first { $0.name == name } }
+        ZStack {
+            ForEach(Array(shown.enumerated()), id: \.offset) { index, card in
+                let draft = card.draft(from: .starter), side = CGFloat([-1, 1, 0][index])
+                SmallCard {
+                    BusinessCardTile(name: name, location: "", reward: draft.rewardDescription, requiredPunches: draft.requiredPunches,
+                                     design: draft.design, stamps: [6, 5, 5][index])
+                }
+                .frame(width: 176)
+                .rotationEffect(.degrees(side * 10))
+                .offset(x: side * 76, y: abs(side) * 12)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: 250)
+        .accessibilityHidden(true)
     }
 }
