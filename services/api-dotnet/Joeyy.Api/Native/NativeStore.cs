@@ -10,6 +10,9 @@ namespace Joeyy.Api.Native;
 
 public sealed record NativeCard(Guid Id, Guid CafeId, string CafeName, int Stamps, int Target, int RewardsAvailable, string UpdatedAt, long Version, string Punch = PunchShapes.Bean)
 {
+    /// <summary>The look the business published, when the pass should have it.</summary>
+    public CardDesign? Design { get; init; }
+
     /// <summary>The card as the app sees it: everything except the internal version.</summary>
     public object Public() => new { id = Id, cafeId = CafeId, cafeName = CafeName, stamps = Stamps, target = Target, rewardsAvailable = RewardsAvailable, updatedAt = UpdatedAt, punch = Punch };
 }

@@ -18,7 +18,7 @@ export type Product =
   | 'bobaMilk' | 'bobaStrawberry' | 'bobaMatcha' | 'bobaThai'
   | 'doughnutPink' | 'doughnutChocolate' | 'doughnutVanilla' | 'doughnutCherry'
   | 'croissantPlain' | 'croissantChocolate' | 'cookieChip' | 'cookieCocoa'
-  | 'tokenStar' | 'tokenHeart' | 'tokenCheck' | 'tokenSmile' | 'tokenLogo';
+  | 'tokenStar' | 'tokenLeaf' | 'tokenCheck' | 'tokenSun' | 'tokenLogo';
 
 export interface MerchantTheme {
   lightPaper: string;

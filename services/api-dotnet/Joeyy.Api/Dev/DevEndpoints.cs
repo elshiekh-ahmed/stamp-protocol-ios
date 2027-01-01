@@ -2,7 +2,9 @@ using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Joeyy.Api.Auth;
+using Joeyy.Api.Images;
 using Joeyy.Api.Infrastructure;
+using Joeyy.Api.Native;
 using Joeyy.Api.Partner;
 using Joeyy.Api.Web;
 using Npgsql;
@@ -48,7 +50,7 @@ public static class DevEndpoints
         return new { next = $"/t?picc={Uri.EscapeDataString($"{tagUid}.{counter}")}&cmac=dev" };
     }
 
-    public static void MapDev(this WebApplication app, NpgsqlDataSource pool)
+    public static void MapDev(this WebApplication app, NpgsqlDataSource pool, IImageStore images, NativeServices? native)
     {
         var dev = app.MapGroup("/v1/dev").WithApiErrors(app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Joeyy.Dev"));
         var owner = dev.MapGroup("").RequireAuthorization(AuthPolicies.Partner);
@@ -96,6 +98,8 @@ public static class DevEndpoints
                 ? Json.Send(TapLink(found.TagUid, found.LastCounter))
                 : throw new ApiError(404, "placeNotFound", "No place with this ID has a working stand. GET /v1/places lists the IDs.");
         });
+
+        if (native is not null) app.MapTryPass(dev, pool, images, native);
 
         dev.MapPost("/taps/{tagUid}", async (string tagUid) =>
         {

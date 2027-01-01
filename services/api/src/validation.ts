@@ -28,7 +28,7 @@ export const PRODUCTS = [
     "bobaMilk", "bobaStrawberry", "bobaMatcha", "bobaThai",
     "doughnutPink", "doughnutChocolate", "doughnutVanilla", "doughnutCherry",
     "croissantPlain", "croissantChocolate", "cookieChip", "cookieCocoa",
-    "tokenStar", "tokenHeart", "tokenCheck", "tokenSmile", "tokenLogo",
+    "tokenStar", "tokenLeaf", "tokenCheck", "tokenSun", "tokenLogo",
 ] as const;
 export const PRODUCT_LIMIT = 4;
 
