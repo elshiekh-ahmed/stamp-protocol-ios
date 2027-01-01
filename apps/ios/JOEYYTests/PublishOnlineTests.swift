@@ -68,11 +68,19 @@ final class PublishOnlineTests: XCTestCase {
     }
 
     private func draft() -> ProgramDraft {
-        var draft = ProgramDraft.starter
-        BusinessKind.all.first { $0.name == "Bookshop" }!.apply(to: &draft)
+        var draft = ReadyCard.all.first { $0.name == "Bookshop" }!.draft(from: .starter)
         draft.design.theme.cardMood = .light
         draft.design.theme.typeface = .serif
         return draft
+    }
+
+    func testACardKeepsItsProductsAndSkipsOnesThisVersionDoesNotKnow() throws {
+        let theme = ReadyCard.all.first { $0.name == "Boba tea" }!.draft(from: .starter).design.theme
+        let sent = try JSONEncoder().encode(PublishedPlace.Theme(theme))
+        XCTAssertEqual(try JSONDecoder().decode(PublishedPlace.Theme.self, from: sent).merchantTheme, theme)
+        let newer = String(decoding: sent, as: UTF8.self).replacingOccurrences(of: "bobaMilk", with: "smoothie")
+        XCTAssertEqual(try JSONDecoder().decode(PublishedPlace.Theme.self, from: Data(newer.utf8)).merchantTheme?.products,
+                       [.bobaStrawberry, .bobaMatcha, .bobaThai])
     }
 
     func testAPublishedCardIsFoundExactlyAsItWasDesigned() async throws {

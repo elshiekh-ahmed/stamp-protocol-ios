@@ -96,32 +96,63 @@ struct CardDesign: Codable, Equatable, Sendable {
     )
 }
 
-/// A finished card to start from, so a new business never faces an empty one.
-struct BusinessKind: Identifiable, Hashable, Sendable {
+/// A finished card to start from, so a new business never faces an empty one. Everything on it can be changed.
+struct ReadyCard: Identifiable, Hashable, Sendable {
+    enum Group: String, CaseIterable, Identifiable, Sendable {
+        case all = "All", coffee = "Coffee", boba = "Boba", bakery = "Bakery", more = "More"
+        var id: String { rawValue }
+    }
+
     let name: String
-    let punch: PunchShape
+    let groups: Set<Group>
     let palette: String
-    let look: CardLook
+    var mood = CardMood.dark
+    var products: [CardProduct] = []
+    let punch: PunchShape
+    var look = CardLook.slopes
     let reward: String
 
     var id: String { name }
 
     static let all = [
-        BusinessKind(name: "Cafe", punch: .bean, palette: "Orange", look: .slopes, reward: "Espresso"),
-        BusinessKind(name: "Bookshop", punch: .book, palette: "Blue", look: .cutOut, reward: "Paperback"),
-        BusinessKind(name: "Bakery", punch: .bread, palette: "Tan", look: .checks, reward: "Loaf"),
-        BusinessKind(name: "Barber", punch: .scissors, palette: "Red", look: .stripes, reward: "Haircut"),
-        BusinessKind(name: "Florist", punch: .flower, palette: "Rose", look: .print, reward: "Bouquet"),
-        BusinessKind(name: "Pet shop", punch: .paw, palette: "Green", look: .bigStamp, reward: "Treat bag"),
-        BusinessKind(name: "Spa", punch: .leaf, palette: "Green", look: .waves, reward: "Massage"),
-        BusinessKind(name: "Other", punch: .star, palette: "Plum", look: .bigName, reward: ""),
+        ReadyCard(name: "Lattes", groups: [.coffee], palette: "Red",
+                  products: [.latteHeart, .latteRosetta, .latteTulip, .americano], punch: .cup, reward: "Latte"),
+        ReadyCard(name: "Iced coffee", groups: [.coffee], palette: "Blue", mood: .bright,
+                  products: [.icedLatte, .coldBrew, .icedCaramel, .icedMocha], punch: .cup, reward: "Iced coffee"),
+        ReadyCard(name: "Coffee to go", groups: [.coffee], palette: "Green",
+                  products: [.togoRed, .togoPink, .togoBlue, .togoGreen], punch: .cup, reward: "Coffee"),
+        ReadyCard(name: "Boba tea", groups: [.boba], palette: "Plum",
+                  products: [.bobaMilk, .bobaStrawberry, .bobaMatcha, .bobaThai], punch: .cup, reward: "Boba tea"),
+        ReadyCard(name: "Doughnuts", groups: [.bakery], palette: "Blue",
+                  products: [.doughnutPink, .doughnutChocolate, .doughnutVanilla, .doughnutCherry], punch: .bread, reward: "Doughnut"),
+        ReadyCard(name: "Pastries", groups: [.bakery], palette: "Rose", mood: .bright,
+                  products: [.croissantPlain, .cookieChip, .croissantChocolate, .cookieCocoa], punch: .bread, reward: "Pastry"),
+        ReadyCard(name: "Coffee and doughnuts", groups: [.coffee, .bakery], palette: "Tan", mood: .light,
+                  products: [.latteHeart, .doughnutPink, .latteTulip, .doughnutChocolate], punch: .cup, reward: "Latte or doughnut"),
+        ReadyCard(name: "Coffee and pastries", groups: [.coffee, .bakery], palette: "Orange",
+                  products: [.togoRed, .croissantPlain, .icedLatte, .cookieChip], punch: .cup, reward: "Coffee or pastry"),
+        ReadyCard(name: "Cafe", groups: [.more], palette: "Orange", punch: .bean, look: .slopes, reward: "Espresso"),
+        ReadyCard(name: "Bookshop", groups: [.more], palette: "Blue", punch: .book, look: .cutOut, reward: "Paperback"),
+        ReadyCard(name: "Barber", groups: [.more], palette: "Red", punch: .scissors, look: .stripes, reward: "Haircut"),
+        ReadyCard(name: "Florist", groups: [.more], palette: "Rose", punch: .flower, look: .print, reward: "Bouquet"),
+        ReadyCard(name: "Pet shop", groups: [.more], palette: "Green", punch: .paw, look: .bigStamp, reward: "Treat bag"),
+        ReadyCard(name: "Spa", groups: [.more], palette: "Green", punch: .leaf, look: .waves, reward: "Massage"),
+        ReadyCard(name: "Anything else", groups: [.more], palette: "Plum", punch: .star, look: .bigName, reward: ""),
     ]
 
-    func apply(to draft: inout ProgramDraft) {
+    static func cards(in group: Group) -> [ReadyCard] { group == .all ? all : all.filter { $0.groups.contains(group) } }
+
+    /// The finished card. Lettering and motion are the business's own, so they stay.
+    func draft(from current: ProgramDraft) -> ProgramDraft {
+        var draft = current
         CardPalette.all.first { $0.name == palette }?.apply(to: &draft.design.theme)
+        draft.design.theme.cardMood = mood
         draft.design.theme.punchShape = punch
         draft.design.theme.cardLook = look
+        draft.design.theme.products = products.isEmpty ? nil : products
+        draft.design.coverJPEG = nil
         draft.rewardDescription = reward
+        return draft
     }
 }
 
@@ -146,7 +177,7 @@ struct ProgramDraft: Equatable, Sendable {
     var rewardDescription: String
     var design: CardDesign
 
-    static let starter = ProgramDraft(requiredPunches: 10, rewardDescription: "", design: .starter)
+    static let starter = ProgramDraft(requiredPunches: 8, rewardDescription: "", design: .starter)
 
     init(requiredPunches: Int, rewardDescription: String, design: CardDesign) {
         self.requiredPunches = requiredPunches

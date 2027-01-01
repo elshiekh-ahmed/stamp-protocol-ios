@@ -392,6 +392,15 @@ private struct DiscoveryTile: View {
             } else {
                 // The business's card with its finished picture and no stamps yet.
                 let hasPhoto = branding.coverURL(for: place) != nil
+                if let products = theme.cardProducts(hasPhoto: hasPhoto) {
+                    // Everything you could collect, with the reward still to earn.
+                    ProductFace(theme: theme, name: place.name, detail: place.printedLocation, stamps: 0, target: place.requiredPunches,
+                                status: "Collect \(place.requiredPunches) stamps for \(place.rewardDescription.withArticle)", showsCount: false) {
+                        ProductTray(products: products, count: place.requiredPunches) { index, _, spot in
+                            ProductPlace(index: index, stamps: place.requiredPunches - 1, target: place.requiredPunches, theme: theme, spot: spot)
+                        }
+                    }
+                } else {
                 CardFace(place: place, theme: theme, artStamps: place.requiredPunches, hasPhoto: hasPhoto) {
                     VStack(alignment: .leading, spacing: 9) {
                         if !theme.namesThePicture(hasPhoto: hasPhoto) {
@@ -412,6 +421,7 @@ private struct DiscoveryTile: View {
                     }
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
+                }
                 }
             }
         }

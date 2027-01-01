@@ -62,6 +62,12 @@ Playful but clean: cut coloured card, not cartoons and not flat pastel (`PaperCa
   logo the business's colour and stamp shape stand in, never its initials.
 - **Three tones of one colour:** `tint` behind, `solid`, and `deep` for the strip with the stamps and white text.
 - **No yellow, mustard or yellowish cream** in our own palettes, and no storefronts, skies, suns or clouds with faces.
+- **Product cards** (`CardProducts.swift`, 2026-12-31): a card can hold one to four 3D products (drinks, pastries) instead of
+  a printed look. Same size, edge, grain, type and colours as every other card. Empty places are the product's outline cut
+  into the card, a stamp drops the product in, the last place is mint, and a full card turns mint. A business's own photo
+  still wins. Pictures share one camera and light, so new ones must match.
+- **Businesses start from a finished card** (`ReadyCard`): pick a card, make it yours, publish. Only show the tabs that
+  change that card, and keep a changed card as a draft when someone looks at another.
 - **Grain stays quiet** (`PaperGrain`): full strength on cards, about half on page backgrounds. Turn it down if it looks
   speckled or woody.
 - **All cards are plain bars** of the cafe's colour with a big count: no pattern, all the same height.

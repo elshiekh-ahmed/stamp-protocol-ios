@@ -630,7 +630,47 @@ struct PunchCard: View {
 
     // MARK: Parts
 
-    private var full: some View {
+    @ViewBuilder private var full: some View {
+        if let products = theme.cardProducts(hasPhoto: hasPhoto) {
+            ProductFace(theme: theme, name: place.name, stamps: stamps, target: requiredPunches, status: status,
+                        statusIdentifier: rewardIdentifier, hidesName: themeOverride == nil) {
+                progress(ProductTray(products: products, count: requiredPunches) { index, _, spot in productSlot(index, spot) })
+            }
+        } else { paperFull }
+    }
+
+    /// The product drops into its cut-out just as a punch would land, and the empty place goes once it's covered.
+    private func productSlot(_ index: Int, _ spot: ProductSpot) -> some View {
+        let lands = allowsMotion && index == punched && index < stamps
+        return ZStack {
+            if index < stamps {
+                // Always in place, for the same reason as the punch tool below.
+                ProductHole(spot: spot, theme: theme, isReward: index == requiredPunches - 1)
+                    .keyframeAnimator(initialValue: 0.0, trigger: punchTrigger) { $0.opacity(lands ? $1 : 0) } keyframes: { _ in
+                        MoveKeyframe(1.0)
+                        LinearKeyframe(1.0, duration: PunchTiming.impact + 0.06)
+                        LinearKeyframe(0.0, duration: 0.05)
+                    }
+                ProductPicture(spot: spot)
+                    .keyframeAnimator(initialValue: 1.0, trigger: punchTrigger) { picture, landed in
+                        picture
+                            .scaleEffect(lands ? 1.5 - 0.5 * landed : 1)
+                            .offset(y: lands ? -46 * (1 - landed) : 0)
+                            .opacity(lands ? min(1, landed * 2.5) : 1)
+                    } keyframes: { _ in
+                        MoveKeyframe(0.0)
+                        LinearKeyframe(1.0, duration: PunchTiming.impact, timingCurve: .easeIn)
+                        SpringKeyframe(1.07, duration: 0.09, spring: .snappy)
+                        SpringKeyframe(1.0, duration: 0.35, spring: .bouncy(extraBounce: 0.2))
+                    }
+            } else {
+                ProductHole(spot: spot, theme: theme, isReward: index == requiredPunches - 1)
+            }
+        }
+        .zIndex(lands ? 1 : 0)
+    }
+
+    private var paperFull: some View {
         CardFace(place: place, theme: theme, artStamps: showsFinishedArt ? requiredPunches : stamps, hasPhoto: hasPhoto,
                  themeOverride: themeOverride, coverOverride: coverOverride) {
             // Customers already see the name above the card.

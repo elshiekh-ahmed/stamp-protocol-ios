@@ -369,6 +369,7 @@ final class BusinessStoreTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(contrast(PaperCard.ink, theme.solid), 4.5, "Name on \(palette.name)")
             for mood in CardMood.allCases {
                 theme.cardMood = mood
+                XCTAssertGreaterThanOrEqual(contrast(theme.trayInk, theme.trayPaper), 4.5, "Product card in \(palette.name) \(mood)")
                 XCTAssertGreaterThanOrEqual(contrast(theme.panelInk, theme.panel), 4.5, "Text on \(palette.name) \(mood)")
                 XCTAssertGreaterThanOrEqual(contrast(theme.rewardInk, theme.panel), 4.5, "Reward on \(palette.name) \(mood)")
                 XCTAssertGreaterThanOrEqual(contrast(theme.stampInk, theme.panel), 2, "Stamps on \(palette.name) \(mood)")
@@ -377,14 +378,37 @@ final class BusinessStoreTests: XCTestCase {
     }
 
     func testEveryKindOfBusinessStartsWithAFinishedCard() throws {
-        for kind in BusinessKind.all {
-            var draft = ProgramDraft.starter
-            kind.apply(to: &draft)
+        for kind in ReadyCard.all {
+            let draft = kind.draft(from: .starter)
             XCTAssertTrue(CardPalette.all.contains { $0.name == kind.palette && $0.matches(draft.design.theme) }, kind.name)
             XCTAssertEqual(draft.design.theme.punchShape, kind.punch)
             XCTAssertEqual(draft.design.theme.cardLook, kind.look)
-            if kind.name != "Other" { XCTAssertNoThrow(try draft.validated(), kind.name) }
+            XCTAssertEqual(draft.design.theme.products ?? [], kind.products)
+            XCTAssertLessThanOrEqual(kind.products.count, CardProduct.limit)
+            if kind.name != "Anything else" { XCTAssertNoThrow(try draft.validated(), kind.name) }
         }
+    }
+
+    func testProductCardsFitEveryNumberOfStamps() {
+        let room = CGSize(width: 326, height: 330), mixes: [[CardProduct]] = [[.latteHeart], [.bobaMilk, .icedLatte], [.togoRed, .doughnutPink, .latteTulip]]
+        for products in mixes {
+            for count in ProgramDraft.punchRange {
+                let layout = ProductLayout(products: products, count: count, in: room)
+                XCTAssertEqual(layout.spots.count, count)
+                let cells = layout.spots.map { CGRect(x: $0.center.x - layout.cell.width / 2, y: $0.center.y - layout.cell.height / 2,
+                                                      width: layout.cell.width, height: layout.cell.height).insetBy(dx: 0.5, dy: 0.5) }
+                for (index, cell) in cells.enumerated() {
+                    XCTAssertTrue(CGRect(origin: .zero, size: room).contains(cell), "\(count) stay on the card")
+                    XCTAssertFalse(cells.dropFirst(index + 1).contains { $0.intersects(cell) }, "\(count) don't overlap")
+                }
+                XCTAssertEqual(Set(layout.spots.map(\.product)), Set(products.prefix(count)), "Everything chosen is on the card")
+                XCTAssertGreaterThan(layout.cell.width, 44, "\(count) are big enough to recognise")
+            }
+        }
+    }
+
+    @MainActor func testEveryProductOnAReadyCardHasItsPicture() {
+        for product in Set(ReadyCard.all.flatMap(\.products)) { XCTAssertNotNil(product.image, product.rawValue) }
     }
 
     func testPunchShapeIsSavedAndOlderCardsStayBeans() throws {

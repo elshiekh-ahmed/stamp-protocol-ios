@@ -35,7 +35,18 @@ struct PaperCard: View {
         .environment(\.colorScheme, .light)
     }
 
-    private var poster: some View {
+    @ViewBuilder private var poster: some View {
+        if let products = theme.cardProducts(hasPhoto: hasPhoto) {
+            ProductFace(theme: theme, name: place.name, stamps: stamps, target: place.requiredPunches,
+                        status: place.cardStatus(stamps: stamps)) {
+                ProductTray(products: products, count: place.requiredPunches) { index, _, spot in
+                    ProductPlace(index: index, stamps: stamps, target: place.requiredPunches, theme: theme, spot: spot)
+                }
+            }
+        } else { paperPoster }
+    }
+
+    private var paperPoster: some View {
         let inks = theme.onCard(hasPhoto: hasPhoto)
         return CardFace(place: place, theme: theme, artStamps: stamps, hasPhoto: hasPhoto,
                         themeOverride: themeOverride, coverOverride: coverOverride) {
@@ -96,11 +107,15 @@ extension MerchantTheme {
 
     /// The same hue, dark enough for white text and for the cafe's own colour on top of it.
     var deep: Color {
+        shade(brightness: 0.36)
+    }
+
+    func shade(brightness wanted: Double) -> Color {
         var hue: CGFloat = 0, saturation: CGFloat = 0, brightness: CGFloat = 0
         UIColor(solid).getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: nil)
         // Greys and creams stay quiet; anything with a colour of its own gets a rich one.
         let rich = saturation < 0.08 ? saturation : min(0.88, 0.55 + saturation * 0.5)
-        return Color(hue: hue, saturation: rich, brightness: saturation < 0.08 ? 0.17 : 0.36)
+        return Color(hue: hue, saturation: rich, brightness: saturation < 0.08 ? wanted * 0.47 : wanted)
     }
 
     /// One layer of cut paper: the first stamps are the deepest, the last the lightest.
