@@ -15,13 +15,41 @@ struct Business: Codable, Equatable, Sendable {
     /// A place chosen from Apple Maps suggestions: a city, street address, or map listing.
     var location: String
     var logoPNG: Data?
+    /// The place itself, shown across the top of the opened card.
+    var storePhotoJPEG: Data? = nil
     var currentProgramVersionID: UUID?
     /// What customers can find, as last saved on the server. Nil until the first publish.
     var online: OnlineBusiness? = nil
     /// The last photo uploaded, so publishing again doesn't send the same one twice.
     var uploadedPhoto: UploadedPhoto? = nil
+    /// The same for the logo and store photo, by kind.
+    var uploadedPictures: [String: UploadedPhoto]? = nil
     /// The version whose photo customers have.
     var photoVersionID: UUID? = nil
+    /// Getting-started steps the owner ticks off. The others follow from what's saved.
+    var doneSteps: Set<String>? = nil
+}
+
+/// Where a new owner is before the first publish.
+struct BusinessSetup: Codable, Equatable, Sendable {
+    var name = ""
+    var location = ""
+    var logoPNG: Data?
+    /// The ready card being changed, and every card changed so far by its name.
+    var card: String?
+    var drafts: [String: ProgramDraft] = [:]
+    /// Chosen by the owner, so picking another stamp leaves it alone. Missing in cards saved by older versions.
+    var ownColor: Bool? = nil
+    var ownReward: Bool? = nil
+}
+
+/// Unpublished changes in the card maker.
+struct CardEdit: Codable, Equatable, Sendable {
+    /// The live version they started from. After another publish they no longer apply.
+    var basedOn: UUID?
+    var draft: ProgramDraft
+    var card: String?
+    var drafts: [String: ProgramDraft] = [:]
 }
 
 struct UploadedPhoto: Codable, Equatable, Sendable {
@@ -92,32 +120,74 @@ struct CardDesign: Codable, Equatable, Sendable {
     )
 }
 
-/// A finished card to start from, so a new business never faces an empty one.
-struct BusinessKind: Identifiable, Hashable, Sendable {
+/// A finished card to start from, so a new business never faces an empty one. Everything on it can be changed.
+struct ReadyCard: Identifiable, Hashable, Sendable {
+    enum Group: String, CaseIterable, Identifiable, Sendable {
+        case all = "All", coffee = "Coffee", boba = "Boba", bakery = "Bakery", services = "Shops & services"
+        var id: String { rawValue }
+    }
+
     let name: String
-    let punch: PunchShape
+    let groups: Set<Group>
     let palette: String
-    let look: CardLook
+    var mood = CardMood.dark
+    var products: [CardProduct] = []
+    let punch: PunchShape
+    var look = CardLook.slopes
     let reward: String
 
     var id: String { name }
 
+    /// The first six are what a new owner sees before “See all”.
     static let all = [
-        BusinessKind(name: "Cafe", punch: .bean, palette: "Orange", look: .slopes, reward: "Espresso"),
-        BusinessKind(name: "Bookshop", punch: .book, palette: "Blue", look: .cutOut, reward: "Paperback"),
-        BusinessKind(name: "Bakery", punch: .bread, palette: "Tan", look: .checks, reward: "Loaf"),
-        BusinessKind(name: "Barber", punch: .scissors, palette: "Red", look: .stripes, reward: "Haircut"),
-        BusinessKind(name: "Florist", punch: .flower, palette: "Rose", look: .print, reward: "Bouquet"),
-        BusinessKind(name: "Pet shop", punch: .paw, palette: "Green", look: .bigStamp, reward: "Treat bag"),
-        BusinessKind(name: "Spa", punch: .leaf, palette: "Green", look: .waves, reward: "Massage"),
-        BusinessKind(name: "Other", punch: .star, palette: "Plum", look: .bigName, reward: ""),
+        ReadyCard(name: "Lattes", groups: [.coffee], palette: "Red",
+                  products: [.latteHeart, .latteRosetta, .latteTulip, .americano], punch: .cup, reward: "Latte"),
+        // Says nothing about what a business sells, so nobody has to fit a category.
+        ReadyCard(name: "Any business", groups: [.services], palette: "Tan", mood: .light,
+                  products: [.tokenStar, .tokenLeaf, .tokenCheck, .tokenSun], punch: .star, reward: "Gift"),
+        ReadyCard(name: "Boba tea", groups: [.boba], palette: "Plum",
+                  products: [.bobaMilk, .bobaStrawberry, .bobaMatcha, .bobaThai], punch: .cup, reward: "Boba tea"),
+        ReadyCard(name: "Coffee and pastries", groups: [.coffee, .bakery], palette: "Orange",
+                  products: [.togoRed, .croissantPlain, .icedLatte, .cookieChip], punch: .cup, reward: "Coffee or pastry"),
+        ReadyCard(name: "Iced coffee", groups: [.coffee], palette: "Blue", mood: .bright,
+                  products: [.icedLatte, .coldBrew, .icedCaramel, .icedMocha], punch: .cup, reward: "Iced coffee"),
+        ReadyCard(name: "Doughnuts", groups: [.bakery], palette: "Blue",
+                  products: [.doughnutPink, .doughnutChocolate, .doughnutVanilla, .doughnutCherry], punch: .bread, reward: "Doughnut"),
+        ReadyCard(name: "Your logo", groups: [.services], palette: "Blue",
+                  products: [.tokenLogo], punch: .star, reward: "Gift"),
+        ReadyCard(name: "Pastries", groups: [.bakery], palette: "Rose", mood: .bright,
+                  products: [.croissantPlain, .cookieChip, .croissantChocolate, .cookieCocoa], punch: .bread, reward: "Pastry"),
+        ReadyCard(name: "Coffee to go", groups: [.coffee], palette: "Green",
+                  products: [.togoRed, .togoPink, .togoBlue, .togoGreen], punch: .cup, reward: "Coffee"),
+        ReadyCard(name: "Coffee and doughnuts", groups: [.coffee, .bakery], palette: "Tan", mood: .light,
+                  products: [.latteHeart, .doughnutPink, .latteTulip, .doughnutChocolate], punch: .cup, reward: "Latte or doughnut"),
+        ReadyCard(name: "Cafe", groups: [.coffee], palette: "Orange", punch: .bean, look: .slopes, reward: "Espresso"),
+        ReadyCard(name: "Bookshop", groups: [.services], palette: "Blue",
+                  products: [.tokenLogo, .tokenStar], punch: .book, look: .cutOut, reward: "Paperback"),
+        ReadyCard(name: "Barber", groups: [.services], palette: "Red",
+                  products: [.tokenLogo, .tokenCheck], punch: .scissors, look: .stripes, reward: "Haircut"),
+        ReadyCard(name: "Florist", groups: [.services], palette: "Rose", mood: .light,
+                  products: [.tokenLogo, .tokenLeaf], punch: .flower, look: .print, reward: "Bouquet"),
+        ReadyCard(name: "Pet shop", groups: [.services], palette: "Green",
+                  products: [.tokenLogo, .tokenStar], punch: .paw, look: .bigStamp, reward: "Treat bag"),
+        ReadyCard(name: "Spa", groups: [.services], palette: "Green", mood: .light,
+                  products: [.tokenLogo, .tokenSun], punch: .leaf, look: .waves, reward: "Massage"),
+        ReadyCard(name: "Big name", groups: [.services], palette: "Plum", punch: .star, look: .bigName, reward: ""),
     ]
 
-    func apply(to draft: inout ProgramDraft) {
+    static func cards(in group: Group) -> [ReadyCard] { group == .all ? all : all.filter { $0.groups.contains(group) } }
+
+    /// The finished card. Lettering and motion are the business's own, so they stay.
+    func draft(from current: ProgramDraft) -> ProgramDraft {
+        var draft = current
         CardPalette.all.first { $0.name == palette }?.apply(to: &draft.design.theme)
+        draft.design.theme.cardMood = mood
         draft.design.theme.punchShape = punch
         draft.design.theme.cardLook = look
+        draft.design.theme.products = products.isEmpty ? nil : products
+        draft.design.coverJPEG = nil
         draft.rewardDescription = reward
+        return draft
     }
 }
 
@@ -133,7 +203,7 @@ struct ProgramVersion: Codable, Identifiable, Equatable, Sendable {
 }
 
 /// Editable, unpublished program settings.
-struct ProgramDraft: Equatable, Sendable {
+struct ProgramDraft: Codable, Equatable, Sendable {
     /// Same 3–12 target the customer app uses for every card.
     static let punchRange = Place.punchRange
     static let rewardLimit = 60
@@ -142,7 +212,7 @@ struct ProgramDraft: Equatable, Sendable {
     var rewardDescription: String
     var design: CardDesign
 
-    static let starter = ProgramDraft(requiredPunches: 10, rewardDescription: "", design: .starter)
+    static let starter = ProgramDraft(requiredPunches: 8, rewardDescription: "", design: .starter)
 
     init(requiredPunches: Int, rewardDescription: String, design: CardDesign) {
         self.requiredPunches = requiredPunches
@@ -167,6 +237,18 @@ struct ProgramDraft: Equatable, Sendable {
         guard result.rewardDescription.count <= Self.rewardLimit else { throw PartnerError.rewardTooLong }
         do { try design.theme.validate() } catch { throw PartnerError.invalidTheme }
         return result
+    }
+
+    /// The logo stamp is on the card but there's no logo. A shop's own shape, like scissors, is a finished stamp too.
+    func needsLogo(_ logo: Data?) -> Bool {
+        logo == nil && design.coverJPEG == nil && design.theme.products?.contains(.tokenLogo) == true && !design.theme.punchShape.isTradeMark
+    }
+
+    /// A star where the logo would have been.
+    mutating func useStarForLogo() {
+        guard var products = design.theme.products, let index = products.firstIndex(of: .tokenLogo) else { return }
+        if products.contains(.tokenStar) { products.remove(at: index) } else { products[index] = .tokenStar }
+        design.theme.products = products
     }
 
     func matches(_ version: ProgramVersion) -> Bool {
@@ -215,6 +297,10 @@ struct PartnerData: Codable, Equatable, Sendable {
     var cards: [LoyaltyCard]
     var punches: [PunchEvent]
     var rewards: [Reward]
+    /// A first card that isn't published yet, kept so closing the app never loses it.
+    var setup: BusinessSetup? = nil
+    /// Changes to the live card that aren't published yet, kept for the same reason.
+    var edit: CardEdit? = nil
 
     static let empty = PartnerData(business: nil, versions: [], cards: [], punches: [], rewards: [])
 }
@@ -299,6 +385,19 @@ enum PartnerError: LocalizedError, Equatable {
         case .accountHasBusiness(let name): "This account already has \(name) on JOEYY."
         case .storage(let message): "Couldn't save on this device: \(message)"
         }
+    }
+}
+
+extension PunchShape {
+    /// Says what a business does, so a seal with it looks finished without a logo.
+    var isTradeMark: Bool { [.scissors, .flower, .paw, .leaf, .book].contains(self) }
+}
+
+extension PartnerError {
+    /// The server keeps the business and only changes what it's called, so its customers come along.
+    static func replaceMessage(_ name: String?) -> String {
+        let name = name ?? "another business"
+        return "This account already has \(name) on JOEYY. Publishing gives it this name, address and card. Customers of \(name) keep their stamps, and will see the new name."
     }
 }
 

@@ -5,15 +5,12 @@ import UIKit
 struct BusinessProfileView: View {
     var body: some View {
         NavigationStack {
-            BusinessEditor(mode: .edit)
+            BusinessEditor()
         }
     }
 }
 
 struct BusinessEditor: View {
-    enum Mode { case setup, edit }
-
-    let mode: Mode
     @Environment(PartnerStore.self) private var store
     @Environment(AccountStore.self) private var accounts
     @Environment(\.businessAPI) private var api
@@ -41,14 +38,7 @@ struct BusinessEditor: View {
     var body: some View {
         Form {
             Section {
-                if mode == .edit {
-                    PageHeader("Business", identifier: "heading.business")
-                } else {
-                    PageTitle(text: "Your business")
-                    Text("Customers see this name and logo on your card. You can change it later.")
-                        .font(.subheadline)
-                        .foregroundStyle(Color.muted)
-                }
+                PageHeader("Business", identifier: "heading.business")
             }
             .listRowBackground(Color.clear)
             .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: 4, trailing: 0))
@@ -83,7 +73,8 @@ struct BusinessEditor: View {
             } header: {
                 Text("Logo").foregroundStyle(.tint)
             } footer: {
-                Text("Square images work best. Logos are resized and stored on this device.")
+                Text(AppConfiguration.sharesPhotos ? "Square images work best. Customers see it beside your name when they open your card."
+                    : "Square images work best. Logos are resized and stored on this device.")
                     .foregroundStyle(Color.muted)
             }
 
@@ -104,9 +95,9 @@ struct BusinessEditor: View {
                     .foregroundStyle(Color.muted)
             }
 
-            if mode == .setup || hasChanges {
+            if hasChanges {
                 Section {
-                    Button(mode == .setup ? "Continue" : "Save changes") { save() }
+                    Button("Save changes") { save() }
                         .buttonStyle(PrimaryButton())
                         .disabled(!canSave)
                         .accessibilityIdentifier("business.save")
@@ -115,7 +106,7 @@ struct BusinessEditor: View {
                 }
             }
 
-            if mode == .edit, let clientID = store.business?.online?.id {
+            if let clientID = store.business?.online?.id {
                 Section {
                     Text(clientID.uuidString)
                         .font(.footnote.monospaced())
@@ -137,8 +128,8 @@ struct BusinessEditor: View {
         .scrollContentBackground(.hidden)
         .scrollDismissesKeyboard(.interactively)
         .background(Color.paper.ignoresSafeArea())
-        .toolbar(mode == .edit ? .hidden : .automatic, for: .navigationBar)
-        .trackScreen(mode == .setup ? "Business setup" : "Business")
+        .toolbar(.hidden, for: .navigationBar)
+        .trackScreen("Business")
         .onAppear {
             if !hasLoaded { load() }
         }
@@ -190,7 +181,7 @@ struct BusinessEditor: View {
         do {
             try store.saveBusiness(name: name, location: location, logoPNG: logoPNG)
             load()
-            if mode == .edit { feedback = "Business saved." }
+            feedback = "Business saved."
             if store.business?.online != nil, store.isBehindOnline { updateCustomers() }
         } catch {
             errorMessage = error.localizedDescription

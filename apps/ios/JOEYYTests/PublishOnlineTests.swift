@@ -27,14 +27,17 @@ final class PublishOnlineTests: XCTestCase {
         var refuses = false
         var photos: [String: Data] = [:]
         var uploads = 0
+        var beforeStorePhotos = false
 
         init(saved: OnlineBusiness? = nil) { self.saved = saved }
         func refuse(_ value: Bool) { refuses = value }
         func forgetPhotos() { photos = [:] }
-        func uploadPhoto(_ jpeg: Data, token: String) -> String {
+        func setBeforeStorePhotos(_ value: Bool) { beforeStorePhotos = value }
+        func uploadPhoto(_ data: Data, kind: PictureKind, token: String) throws -> String {
+            if beforeStorePhotos, kind == .store { throw AuthError.server(code: "invalidImageKind", message: "") }
             uploads += 1
-            let key = "businesses/\(saved!.id)/cover/\(UUID()).jpg"
-            photos[key] = jpeg
+            let key = "businesses/\(saved!.id)/\(kind.rawValue)/\(UUID())"
+            photos[key] = data
             return key
         }
         func photo(_ key: String) throws -> Data {
@@ -42,8 +45,14 @@ final class PublishOnlineTests: XCTestCase {
             return photo
         }
         func business(token: String) -> OnlineBusiness? { saved }
-        func saveBusiness(name: String, location: String, token: String) -> OnlineBusiness {
-            let business = OnlineBusiness(id: saved?.id ?? UUID(), name: name, location: location)
+        func walletCard(for place: UUID, stamps: Int, rewards: Int) -> Data { Data() }
+        func saveBusiness(name: String, location: String, pictures: BusinessPictures?, token: String) throws -> OnlineBusiness {
+            for key in [pictures?.logoKey, pictures?.storePhotoKey].compactMap(\.self) where photos[key] == nil {
+                throw AuthError.server(code: "unknownImage", message: "")
+            }
+            let pictures = pictures ?? saved?.pictures
+            let business = OnlineBusiness(id: saved?.id ?? UUID(), name: name, location: location,
+                                          logoKey: pictures?.logoKey, storePhotoKey: pictures?.storePhotoKey)
             saved = business
             return business
         }
@@ -54,16 +63,31 @@ final class PublishOnlineTests: XCTestCase {
         }
         func places(matching query: String) -> [PublishedPlace] {
             guard let saved, let program else { return [] }
-            return [PublishedPlace(id: saved.id, name: saved.name, location: saved.location, program: program)]
+            return [PublishedPlace(id: saved.id, name: saved.name, location: saved.location, program: program,
+                                   logoKey: saved.logoKey, storePhotoKey: saved.storePhotoKey)]
         }
     }
 
     private func draft() -> ProgramDraft {
-        var draft = ProgramDraft.starter
-        BusinessKind.all.first { $0.name == "Bookshop" }!.apply(to: &draft)
+        var draft = ReadyCard.all.first { $0.name == "Bookshop" }!.draft(from: .starter)
         draft.design.theme.cardMood = .light
         draft.design.theme.typeface = .serif
         return draft
+    }
+
+    func testACardKeepsItsProductsAndSkipsOnesThisVersionDoesNotKnow() throws {
+        let theme = ReadyCard.all.first { $0.name == "Boba tea" }!.draft(from: .starter).design.theme
+        let sent = try JSONEncoder().encode(PublishedPlace.Theme(theme))
+        XCTAssertEqual(try JSONDecoder().decode(PublishedPlace.Theme.self, from: sent).merchantTheme, theme)
+        let newer = String(decoding: sent, as: UTF8.self).replacingOccurrences(of: "bobaMilk", with: "smoothie")
+        XCTAssertEqual(try JSONDecoder().decode(PublishedPlace.Theme.self, from: Data(newer.utf8)).merchantTheme?.products,
+                       [.bobaStrawberry, .bobaMatcha, .bobaThai])
+    }
+
+    func testACardSavedWithTheFirstHeartAndSmileyOpensWithTodaysSeals() throws {
+        let saved = Data(#"["tokenStar","tokenHeart","tokenCheck","tokenSmile"]"#.utf8)
+        XCTAssertEqual(try JSONDecoder().decode([CardProduct].self, from: saved), [.tokenStar, .tokenLeaf, .tokenCheck, .tokenSun])
+        XCTAssertThrowsError(try JSONDecoder().decode([CardProduct].self, from: Data(#"["tokenSurfboard"]"#.utf8)))
     }
 
     func testAPublishedCardIsFoundExactlyAsItWasDesigned() async throws {
@@ -201,6 +225,66 @@ final class PublishOnlineTests: XCTestCase {
         XCTAssertFalse(store.isBehindOnline)
     }
 
+    func testTheLogoAndStorePhotoReachCustomersWithoutANewCardVersion() async throws {
+        let store = PartnerStore(fileURL: file), server = Server()
+        let logo = try XCTUnwrap(picture(CGSize(width: 80, height: 80)).pngData())
+        let photo = try XCTUnwrap(picture(CGSize(width: 400, height: 200)).jpegData(compressionQuality: 0.9))
+        try store.saveBusiness(name: "Elm Street Books", location: "", logoPNG: logo)
+        try await store.publishOnline(draft(), api: server, token: "t")
+        XCTAssertFalse(store.isBehindOnline)
+        var found = await server.places(matching: "elm")
+        XCTAssertNotNil(found[0].place.logoURL)
+        XCTAssertNil(found[0].place.storePhotoURL)
+
+        // Added later, it goes out on its own.
+        try store.savePicture(photo, kind: .store)
+        XCTAssertTrue(store.arePicturesBehindOnline)
+        let version = try await store.publishOnline(draft(), api: server, token: "t")
+        XCTAssertNil(version)
+        XCTAssertFalse(PartnerStore(fileURL: file).isBehindOnline, "Remembered for the next launch")
+        var uploads = await server.uploads
+        XCTAssertEqual(uploads, 2, "The logo isn't sent again")
+        found = await server.places(matching: "elm")
+        PublishedPhoto.api = server
+        let shown = try await ArtworkLoader.shared.load(XCTUnwrap(found[0].place.storePhotoURL))
+        XCTAssertEqual(UIImage(data: shown)?.size, CGSize(width: 400, height: 200))
+
+        // The server cleared them out before they were used, so they're sent again.
+        await server.forgetPhotos()
+        try store.savePicture(nil, kind: .store)
+        try await store.updateOnline(api: server, token: "t")
+        uploads = await server.uploads
+        XCTAssertEqual(uploads, 3)
+        found = await server.places(matching: "elm")
+        XCTAssertNil(found[0].place.storePhotoURL)
+        XCTAssertNotNil(found[0].place.logoURL)
+        XCTAssertFalse(store.isBehindOnline)
+    }
+
+    func testAServerFromBeforeStorePhotosStillPublishesTheRest() async throws {
+        let store = PartnerStore(fileURL: file), server = Server()
+        await server.setBeforeStorePhotos(true)
+        try store.saveBusiness(name: "Elm Street Books", location: "", logoPNG: picture(CGSize(width: 80, height: 80)).pngData())
+        try store.savePicture(picture(CGSize(width: 400, height: 200)).jpegData(compressionQuality: 0.9), kind: .store)
+        try await store.publishOnline(draft(), api: server, token: "t")
+        let found = await server.places(matching: "elm")
+        XCTAssertNotNil(found[0].place.logoURL)
+        XCTAssertTrue(store.arePicturesBehindOnline, "Sent once the server can take it")
+        await server.setBeforeStorePhotos(false)
+        try await store.publishOnline(draft(), api: server, token: "t")
+        XCTAssertFalse(store.isBehindOnline)
+    }
+
+    func testOnlyALogoThatFillsItsSpotIsCutRound() {
+        XCTAssertFalse(picture(CGSize(width: 80, height: 80)).needsRoomInACircle)
+        XCTAssertTrue(picture(CGSize(width: 200, height: 80)).needsRoomInACircle)
+        let round = UIGraphicsImageRenderer(size: CGSize(width: 80, height: 80)).image { context in
+            UIColor.red.setFill()
+            context.cgContext.fillEllipse(in: CGRect(x: 0, y: 0, width: 80, height: 80))
+        }
+        XCTAssertTrue(round.needsRoomInACircle)
+    }
+
     func testTheChosenPartOfAPhotoIsCutOut() throws {
         let frame = CGSize(width: 300, height: 200), tall = CGSize(width: 600, height: 1200)
         XCTAssertEqual(PhotoCropView.cropRect(image: tall, zoom: 1, offset: .zero, frame: frame), CGRect(x: 0, y: 400, width: 600, height: 400))
@@ -222,5 +306,28 @@ final class PublishOnlineTests: XCTestCase {
         let theme = MerchantTheme.sample(for: place)
         XCTAssertEqual(theme.punchShape, .bean)
         XCTAssertEqual(theme.cardLook, .slopes)
+    }
+
+    func testSigningInOnANewPhoneBringsTheCardBack() async throws {
+        let server = Server(), first = PartnerStore(fileURL: file)
+        try first.saveBusiness(name: "Kite Repair", location: "Seattle", logoPNG: nil)
+        let draft = ReadyCard.all.first { $0.name == "Any business" }!.draft(from: .starter)
+        try await first.publishOnline(draft, api: server, token: "t")
+        let other = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID()).json")
+        defer { try? FileManager.default.removeItem(at: other) }
+        let second = PartnerStore(fileURL: other)
+        let found = try await second.restore(api: server, token: "t")
+        XCTAssertTrue(found)
+        XCTAssertEqual(second.business?.name, "Kite Repair")
+        XCTAssertEqual(second.currentProgram?.design.theme.products, draft.design.theme.products)
+        XCTAssertEqual(second.currentProgram?.requiredPunches, 8)
+        XCTAssertFalse(second.isBehindOnline, "There's nothing to send")
+    }
+
+    func testAnAccountWithoutABusinessHasNothingToBringBack() async throws {
+        let store = PartnerStore(fileURL: file)
+        let found = try await store.restore(api: Server(), token: "t")
+        XCTAssertFalse(found)
+        XCTAssertNil(store.business)
     }
 }
