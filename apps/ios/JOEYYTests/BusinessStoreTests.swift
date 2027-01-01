@@ -483,6 +483,7 @@ final class BusinessStoreTests: XCTestCase {
             for product in kind.products { XCTAssertNotNil(product.image, product.rawValue) }
         }
         XCTAssertEqual(Set(StampKind.all.map(\.name)).count, StampKind.all.count)
+        XCTAssertEqual(StampShelf.allCases.flatMap(\.kinds).map(\.name).sorted(), StampKind.all.map(\.name).sorted(), "Every stamp is on one shelf")
     }
 
     func testMixingStampsKeepsToFourAndOnePrintedSeal() {

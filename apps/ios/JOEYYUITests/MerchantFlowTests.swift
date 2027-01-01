@@ -164,6 +164,7 @@ final class MerchantFlowTests: XCTestCase {
         app.buttons["setup.unnamed"].tap()
         XCTAssertTrue(app.staticTexts["setup.question"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["setup.next"].isEnabled, "Nothing is picked for them")
+        app.buttons["stamp.shelf.Shops"].tap()
         app.buttons["stamp.kind.Flower"].tap()
         for question in ["Pick your stamp", "Pick your color", "What do they get for free?"] {
             XCTAssertEqual(app.staticTexts["setup.question"].label, question)
@@ -202,8 +203,9 @@ final class MerchantFlowTests: XCTestCase {
         XCTAssertTrue(name.waitForExistence(timeout: 10))
         name.tap()
         name.typeText("Kite Repair\n")
+        app.buttons["stamp.shelf.Anything"].tap()
         app.buttons["stamp.kind.Star"].tap()
-        app.buttons["stamp.mix"].tap()
+        app.buttons["stamp.add"].tap()
         app.buttons["stamp.kind.Your logo"].tap()
         // The photo library opens by itself, because a logo stamp needs a logo.
         let cancel = app.buttons["Cancel"].firstMatch

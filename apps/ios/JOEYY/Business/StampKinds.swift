@@ -19,8 +19,6 @@ struct StampKind: Identifiable, Hashable, Sendable {
     /// Uses the one seal a card can print on, for the logo or for a shape.
     var isPrinted: Bool { products == [.tokenLogo] }
 
-    /// The first eight are what a new owner sees before "See more".
-    static let few = 8
     static let all = [
         StampKind(name: "Latte", products: [.latteHeart, .latteRosetta, .latteTulip, .americano], shape: .cup, palette: "Red", reward: "Latte", idea: "Drink of your choice"),
         StampKind(name: "Boba", products: [.bobaMilk, .bobaStrawberry, .bobaMatcha, .bobaThai], shape: .cup, palette: "Plum", reward: "Boba tea", idea: "Drink of your choice"),
@@ -73,85 +71,175 @@ struct StampKind: Identifiable, Hashable, Sendable {
     static func clash(_ kind: StampKind, with kinds: [StampKind]) -> Bool { kind.isPrinted && kinds.contains { $0.isPrinted && $0 != kind } }
 }
 
-/// Every kind of stamp as a picture, with "See more" and "Mix it up" under it.
+/// Stamps sorted so they're easy to find. Only for browsing: one card can take from all of them.
+enum StampShelf: String, CaseIterable, Identifiable, Sendable {
+    case drinks = "Drinks", bakery = "Bakery", shops = "Shops", anything = "Anything"
+
+    var id: String { rawValue }
+
+    var kinds: [StampKind] {
+        let names = switch self {
+        case .drinks: ["Latte", "Iced coffee", "To-go cup", "Boba"]
+        case .bakery: ["Doughnut", "Croissant", "Cookie"]
+        case .shops: ["Scissors", "Flower", "Paw", "Book"]
+        case .anything: ["Your logo", "Star", "Check mark", "Sun", "Leaf"]
+        }
+        return names.compactMap { name in StampKind.all.first { $0.name == name } }
+    }
+
+    static func holding(_ kind: StampKind) -> StampShelf { allCases.first { $0.kinds.contains(kind) } ?? .anything }
+}
+
+/// A kind of stamp as a small picture.
+private struct StampPicture: View {
+    let kind: StampKind
+    let theme: MerchantTheme
+    let size: CGFloat
+    @Environment(\.cardLogo) private var logo
+
+    var body: some View {
+        Color.clear.frame(height: size).overlay {
+            if let product = kind.products.first, let image = product.image {
+                Image(uiImage: image).resizable().scaledToFit().scaleEffect(product.isRound ? 1.3 : 1.15)
+                    .overlay { if product == .tokenLogo { BadgeFace(theme: printed, size: size * 0.62).offset(y: -1) } }
+            }
+        }
+        // A shape stays a shape, whatever the logo is.
+        .environment(\.cardLogo, kind.isLogo ? logo : nil)
+    }
+
+    private var printed: MerchantTheme {
+        var theme = theme
+        theme.punchShape = kind.shape
+        CardPalette.all.first { $0.name == kind.palette }?.apply(to: &theme)
+        return theme
+    }
+}
+
+/// The stamps on the card so far, and the way to add one. A tap below fills the outlined place.
+struct StampSlots: View {
+    let kinds: [StampKind]
+    let theme: MerchantTheme
+    /// The place being filled. One past the last is an empty one.
+    let slot: Int
+    let select: (Int) -> Void
+    let remove: (Int) -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ForEach(Array(kinds.enumerated()), id: \.element) { index, kind in
+                let active = index == slot
+                HStack(spacing: 0) {
+                    Button { select(index) } label: {
+                        StampPicture(kind: kind, theme: theme, size: 36).frame(width: 46, height: 46).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("\(kind.name), on your card")
+                    .accessibilityHint("Pick another stamp to swap it")
+                    .accessibilityAddTraits(active ? .isSelected : [])
+                    .accessibilityIdentifier("stamp.slot.\(kind.name)")
+                    if active, kinds.count > 1 {
+                        Button { remove(index) } label: {
+                            Image(systemName: "xmark").font(.footnote.weight(.black)).foregroundStyle(Color.muted)
+                                .frame(width: 44, height: 46).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Remove \(kind.name)")
+                        .accessibilityIdentifier("stamp.remove")
+                    }
+                }
+                .background(Color.surface, in: .rect(cornerRadius: 14))
+                .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(active ? Color.primary : Color.rule, lineWidth: active ? 2.5 : 1.5).allowsHitTesting(false) }
+            }
+            if !kinds.isEmpty, slot >= kinds.count {
+                Button { select(kinds.count - 1) } label: {
+                    Text("?").font(.system(.title3, design: .rounded).weight(.black)).foregroundStyle(Color.primary)
+                        .frame(width: 46, height: 46)
+                        .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(Color.primary, style: StrokeStyle(lineWidth: 2.5, dash: [5, 4])) }
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Cancel adding a stamp")
+                .accessibilityIdentifier("stamp.cancel")
+            } else if !kinds.isEmpty, kinds.count < CardProduct.limit {
+                SoftChip(title: kinds.count < 3 ? "+ Add another" : "+ Add", selected: false) { select(kinds.count) }
+                    .fixedSize()
+                    .accessibilityLabel("Add another stamp")
+                    .accessibilityIdentifier("stamp.add")
+            }
+        }
+        .frame(minHeight: 46)
+    }
+}
+
+/// Every kind of stamp as a big picture, one shelf at a time.
 struct StampChoices: View {
     let theme: MerchantTheme
-    let hasPicked: Bool
-    @Binding var mixing: Bool
+    let chosen: [StampKind]
+    @Binding var shelf: StampShelf
+    /// Taller phones get taller pictures.
+    let roomy: Bool
     let pick: (StampKind) -> Void
-    let chooseLogo: () -> Void
-    @State private var showsAll = false
-    @Environment(\.cardLogo) private var logo
     @Environment(\.dynamicTypeSize) private var typeSize
 
     private var large: Bool { typeSize.isAccessibilitySize }
 
     var body: some View {
-        let chosen = hasPicked ? StampKind.on(theme) : []
+        let kinds = shelf.kinds
         VStack(spacing: 10) {
-            if large { grid(chosen) } else {
-                ScrollViewReader { reader in
-                    ScrollView { grid(chosen).padding(2) }
-                        .scrollIndicators(.hidden)
-                        .scrollBounceBehavior(.basedOnSize)
-                        .frame(height: 164)
-                        .padding(-2)
-                        .onAppear { if let last = chosen.first(where: { !StampKind.all.prefix(StampKind.few).contains($0) }) { showsAll = true; reveal(last, reader) } }
-                        .onChange(of: showsAll) { if showsAll, chosen.allSatisfy({ StampKind.all.prefix(StampKind.few).contains($0) }) { reveal(StampKind.all[StampKind.few], reader) } }
+            let tabs = large ? AnyLayout(VStackLayout(spacing: 6)) : AnyLayout(HStackLayout(spacing: 6))
+            tabs { ForEach(StampShelf.allCases) { tab($0) } }
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: large || kinds.count == 4 ? 2 : 3), spacing: 8) {
+                ForEach(kinds) { kind in
+                    let selected = chosen.contains(kind)
+                    Button { pick(kind) } label: { tile(kind, selected) }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(kind.name)
+                        .accessibilityAddTraits(selected ? .isSelected : [])
+                        .accessibilityIdentifier("stamp.kind.\(kind.name)")
                 }
             }
-            let layout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
-            layout {
-                SoftChip(title: showsAll ? "See less" : "See more", selected: false) { showsAll.toggle() }
-                    .accessibilityIdentifier("stamp.more")
-                SoftChip(title: "Mix it up", selected: mixing) { mixing.toggle() }
-                    .accessibilityIdentifier("stamp.mix")
-                if chosen.contains(where: \.isLogo) {
-                    SoftChip(title: logo == nil ? "Add logo" : "Change logo", selected: false, action: chooseLogo)
-                        .accessibilityIdentifier("stamp.logo")
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            // Two rows tall on every shelf, so the card above doesn't jump.
+            .frame(minHeight: large ? nil : roomy ? 218 : 162, alignment: .top)
         }
     }
 
-    /// The next row peeks out above and below, so it's clear there is more to scroll to.
-    private func reveal(_ kind: StampKind, _ reader: ScrollViewProxy) {
-        Task { withAnimation(.snappy) { reader.scrollTo(kind.id, anchor: .center) } }
-    }
-
-    private func grid(_ chosen: [StampKind]) -> some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: large ? 2 : 4), spacing: 8) {
-            ForEach(showsAll ? StampKind.all : Array(StampKind.all.prefix(StampKind.few))) { kind in
-                let selected = chosen.contains(kind)
-                Button { pick(kind) } label: { tile(kind, selected) }
-                    .buttonStyle(.plain)
-                    .id(kind.id)
-                    .accessibilityLabel(kind.name)
-                    .accessibilityAddTraits(selected ? .isSelected : [])
-                    .accessibilityIdentifier("stamp.kind.\(kind.name)")
+    private func tab(_ item: StampShelf) -> some View {
+        let selected = item == shelf, count = chosen.count > 1 ? chosen.filter(item.kinds.contains).count : 0
+        return Button { shelf = item } label: {
+            HStack(spacing: 5) {
+                Text(item.rawValue).lineLimit(1).minimumScaleFactor(0.7)
+                if count > 0 {
+                    Text("\(count)").font(.system(.caption2, design: .rounded).weight(.black)).foregroundStyle(selected ? Color.espresso : Color.paper)
+                        .padding(.horizontal, 6).padding(.vertical, 2)
+                        .background(selected ? Color.paper : Color.espresso, in: .capsule)
+                }
             }
+            .font(.system(.subheadline, design: .rounded).weight(.heavy))
+            .foregroundStyle(selected ? Color.paper : Color.primary)
+            .padding(.horizontal, 6)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .background(selected ? Color.espresso : Color.rule.opacity(0.55), in: .rect(cornerRadius: 14))
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .accessibilityLabel(count > 0 ? "\(item.rawValue), \(count) on your card" : item.rawValue)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier("stamp.shelf.\(item.rawValue)")
     }
 
     private func tile(_ kind: StampKind, _ selected: Bool) -> some View {
-        VStack(spacing: 1) {
-            Color.clear.frame(height: 52).overlay {
-                if let product = kind.products.first, let image = product.image {
-                    Image(uiImage: image).resizable().scaledToFit().scaleEffect(product.isRound ? 1.3 : 1.15)
-                        .overlay { if product == .tokenLogo { BadgeFace(theme: printed(kind), size: 32).offset(y: -1) } }
-                }
-            }
-            // A shape stays a shape, whatever the logo is.
-            .environment(\.cardLogo, kind.isLogo ? logo : nil)
+        VStack(spacing: 2) {
+            StampPicture(kind: kind, theme: theme, size: roomy ? 78 : 50)
             Text(kind.name)
-                .font(.system(.caption, design: .rounded).weight(.heavy))
+                .font(.system(.subheadline, design: .rounded).weight(.heavy))
                 .foregroundStyle(Color.primary)
                 .lineLimit(1).minimumScaleFactor(0.75)
                 .padding(.horizontal, 3)
         }
+        .padding(.top, 2)
         .padding(.bottom, 5)
-        .frame(maxWidth: .infinity, minHeight: 76)
+        .frame(maxWidth: .infinity)
         .background(Color.paper)
         .clipShape(.rect(cornerRadius: 14))
         .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(selected ? Color.primary : .clear, lineWidth: 2.5) }
@@ -162,13 +250,6 @@ struct StampChoices: View {
             }
         }
         .contentShape(Rectangle())
-    }
-
-    private func printed(_ kind: StampKind) -> MerchantTheme {
-        var theme = theme
-        theme.punchShape = kind.shape
-        CardPalette.all.first { $0.name == kind.palette }?.apply(to: &theme)
-        return theme
     }
 }
 
