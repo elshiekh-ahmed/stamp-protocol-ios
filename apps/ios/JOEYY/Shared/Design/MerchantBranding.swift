@@ -25,6 +25,8 @@ struct MerchantTheme: Codable, Hashable, Sendable {
     /// Set through `cardLook` and `cardMood`. Left out of cards that keep the original cut paper on a dark card.
     var look: CardLook? = nil
     var mood: CardMood? = nil
+    /// What the stamps are on a product card, in the order they fill it. Nil on a paper card.
+    var products: [CardProduct]? = nil
 
     /// What to draw, and what the shape picker changes. A bean is saved as "no choice", so picking it again on an
     /// older card isn't a change to publish.

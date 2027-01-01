@@ -73,7 +73,7 @@ struct SignInView: View {
                         symbol: "iphone",
                         title: role == .partner ? "Publishing saves your card to your account" : "Your data stays on this device for now",
                         message: role == .partner
-                            ? (AppConfiguration.sharesPhotos ? "Customers can then find it. Activity and your logo stay on this phone for now."
+                            ? (AppConfiguration.sharesPhotos ? "Customers can then find it. Activity stays on this phone for now."
                                 : "Customers can then find it. Activity, your logo and photos stay on this phone for now.")
                             : "Signing in doesn't move or change what's on this phone yet."
                     )

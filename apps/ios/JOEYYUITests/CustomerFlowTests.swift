@@ -1595,8 +1595,10 @@ final class CustomerFlowTests: XCTestCase {
                     element.frame.intersects(app.tabBars.firstMatch.frame)
                 let underScrollEdge = app.images.matching(identifier: "AdditionalDimmingOverlay")
                     .allElementsBoundByIndex.contains { element.frame.intersects($0.frame) }
+                // On a page without a top bar, cards scroll up behind the clock.
+                let underClock = element.frame.minY < 62
                 // Native floating bars and scroll-edge overlays fade underlying content.
-                if underTabBar || underScrollEdge { return true }
+                if underTabBar || underScrollEdge || underClock { return true }
             }
             let attachment = XCTAttachment(string: "\(issue.detailedDescription)\n'\(element.label)' at \(element.frame)\n\(element.debugDescription)")
             attachment.name = issue.auditType == .contrast ? "App-owned contrast issue" : "App-owned clipping issue"
