@@ -479,6 +479,32 @@ public sealed class PartnerTests(PartnerFixture f) : IClassFixture<PartnerFixtur
     }
 
     [Fact]
+    public async Task ACardsProductsReachCustomersInOrder()
+    {
+        var (businessId, _) = await App.BusinessWithProgram("product-owner");
+        Task<Reply> Publish(params string[] products) =>
+            AsOwner("product-owner", HttpMethod.Post, "/v1/partner/program/versions", Owners.Program(9, "One latte", Owners.Theme(("products", products))));
+        static string[] Products(JsonElement program) =>
+            program.GetProperty("theme").GetProperty("products").EnumerateArray().Select(item => item.GetString()!).ToArray();
+        string[] pair = ["latteHeart", "doughnutPink"];
+        var first = await Publish(pair);
+        Assert.Equal(201, first.Code);
+        Assert.Equal(pair, Products(first.Json));
+        Assert.Equal("unchangedProgram", (await Publish(pair)).Error());
+        Assert.Equal(pair, Products((await AsOwner("product-owner", HttpMethod.Get, "/v1/partner/program")).Json));
+        var found = JsonDocument.Parse(await App.Client.GetStringAsync($"/v1/places?query={businessId}")).RootElement.GetProperty("places");
+        Assert.Equal(pair, Products(Assert.Single(found.EnumerateArray()).GetProperty("program")));
+        // The order is the order they fill the card.
+        Assert.Equal(201, (await Publish("doughnutPink", "latteHeart")).Code);
+        Assert.Equal((400, "invalidTheme"), ((await Publish("pizza")).Code, (await Publish("pizza")).Error()));
+
+        // Leaving them out goes back to a paper card.
+        var paper = await AsOwner("product-owner", HttpMethod.Post, "/v1/partner/program/versions", Owners.Program(9, "One latte", Owners.Theme()));
+        Assert.Equal(201, paper.Code);
+        Assert.False(paper.Json.GetProperty("theme").TryGetProperty("products", out _));
+    }
+
+    [Fact]
     public async Task RefusesALogoAMadeUpKeyAnotherBusinesssCoverAndAClientSetCoverUrl()
     {
         await App.BusinessWithProgram("cover-a");

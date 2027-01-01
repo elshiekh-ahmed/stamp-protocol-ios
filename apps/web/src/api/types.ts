@@ -10,6 +10,15 @@ export type Punch = 'bean' | 'book' | 'bread' | 'cup' | 'flower' | 'paw' | 'scis
 export type Look = 'slopes' | 'waves' | 'cutOut' | 'bigStamp' | 'print' | 'stripes' | 'checks' | 'bigName';
 export type Mood = 'dark' | 'light' | 'bright';
 
+/** A 3D product that fills the card, one per stamp. The website doesn't draw these yet and shows the card's look. */
+export type Product =
+  | 'latteHeart' | 'latteRosetta' | 'latteTulip' | 'americano'
+  | 'icedLatte' | 'coldBrew' | 'icedCaramel' | 'icedMocha'
+  | 'togoRed' | 'togoPink' | 'togoGreen' | 'togoBlue'
+  | 'bobaMilk' | 'bobaStrawberry' | 'bobaMatcha' | 'bobaThai'
+  | 'doughnutPink' | 'doughnutChocolate' | 'doughnutVanilla' | 'doughnutCherry'
+  | 'croissantPlain' | 'croissantChocolate' | 'cookieChip' | 'cookieCocoa';
+
 export interface MerchantTheme {
   lightPaper: string;
   lightInk: string;
@@ -25,6 +34,8 @@ export interface MerchantTheme {
   look?: Look;
   /** Left out for a dark card. */
   mood?: Mood;
+  /** One to four different products, in the order they fill the card. Left out for a paper card. */
+  products?: Product[];
 }
 
 export interface Business {
