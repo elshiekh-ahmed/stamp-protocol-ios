@@ -448,7 +448,14 @@ struct BusinessSetupView: View {
                 default:
                     VStack(alignment: .leading, spacing: 12) {
                         RewardChoices(draft: rewardBinding, typing: $typing, showsRange: false)
-                        if !typing { LetteringChoices(theme: draftBinding.design.theme) }
+                        if !typing {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("Lettering for your name")
+                                    .font(.system(.body, design: .rounded).weight(.heavy))
+                                    .accessibilityAddTraits(.isHeader)
+                                LetteringChoices(theme: draftBinding.design.theme)
+                            }
+                        }
                     }
                 }
             }
@@ -457,10 +464,20 @@ struct BusinessSetupView: View {
             // The card gives way, not the choices.
             .fixedSize(horizontal: false, vertical: true)
             if !typing {
-                Button(problem ?? "Next") { show(step == .stamp ? .color : step == .color ? .text : .check) }
-                    .buttonStyle(PrimaryButton())
-                    .disabled(problem != nil)
-                    .accessibilityIdentifier("setup.next")
+                let row = large ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 10))
+                row {
+                    // Beside Next, where people look once they've picked a stamp.
+                    if step == .stamp, !kinds.isEmpty, slot < kinds.count, kinds.count < CardProduct.limit {
+                        Button("+ Add another") { select(kinds.count) }
+                            .buttonStyle(TintedButton())
+                            .accessibilityLabel("Add another stamp")
+                            .accessibilityIdentifier("stamp.add")
+                    }
+                    Button(problem ?? "Next") { show(step == .stamp ? .color : step == .color ? .text : .check) }
+                        .buttonStyle(PrimaryButton())
+                        .disabled(problem != nil)
+                        .accessibilityIdentifier("setup.next")
+                }
             }
         }
         .padding(.horizontal, 16)
