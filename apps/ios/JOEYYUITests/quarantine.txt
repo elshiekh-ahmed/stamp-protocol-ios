@@ -7,21 +7,15 @@
 # manual Post-merge validation run with "Also run the quarantined tests"), then remove it here and
 # from the issue.
 
-CustomerFlowTests/testCardsAndCouponsContrastAndTextClippingInLightAndDark
-CustomerFlowTests/testLargestTextSizeCanClaimAndUseCoupon
-CustomerFlowTests/testSetupAndSettingsContrastInLightAndDark
-CustomerFlowTests/testSharedStacksFitLargestTextWithReducedMotion
+# Apple's check says text on the business card maker's preview "may be clipped at larger Dynamic Type sizes": the
+# card's status line ("6 more to a free handcrafted drink") has a line limit, so that may be real. Contrast now passes.
 MerchantFlowTests/testBusinessScreensContrastInLightAndDark
-CustomerFlowTests/testNativeCardDraggingPersistsAndKeepsGroupOrderIndependent
+# Contrast now passes (measured). Apple also reports text that "may be clipped at larger Dynamic Type sizes" but
+# names no element, so it needs a look on a Mac, likely at the product cards added in #82 and #83.
+CustomerFlowTests/testCardsAndCouponsContrastAndTextClippingInLightAndDark
+# The drop never registers on the Rewards stacks, upward or downward (every run since Dec 13). Needs a Mac to see why.
 CustomerFlowTests/testNativeRedeemedDraggingKeepsTicketStacksAndPersists
-CustomerFlowTests/testCancelledDragAndFavoritesPreserveHomeOrderingAndSelection
-CustomerFlowTests/testBrandingPreviewUsesPhotoPickerAndHandlesImageErrors
-CustomerFlowTests/testBatchGroupAssignmentShowsAndCompletesPartialMembership
-CustomerFlowTests/testNamedGroupEditingKeepsRowsAndRenderedMembershipInSync
-CustomerFlowTests/testHistoricalCardStacksFitLargestTextWithReducedMotion
-# Apple's contrast check flags "Monorail Espresso" on its card; measured from a screenshot it is about 7:1.
-CustomerFlowTests/testAllCardsAreReadableInLightAndDark
-# False alarms from Apple's checks on the paper design: in screenshots, the address and the "How this test works"
-# label are both fully visible and easy to read.
-CustomerFlowTests/testStreamlinedDetailsAndImplicitStacking
-TapFlowTests/testPrototypeDoesNotAskForCustomerIdentity
+# Changed to drag downward like testCancelledDrag..., which passes; not yet run (no CI runner). Remove once it passes.
+CustomerFlowTests/testNativeCardDraggingPersistsAndKeepsGroupOrderIndependent
+# Contrast now passes (measured) and the welcome heading is excused from clipping; not yet run. Remove once it passes.
+CustomerFlowTests/testSetupAndSettingsContrastInLightAndDark

@@ -8,7 +8,8 @@ struct PaperCard: View {
     let place: Place
     let stamps: Int
     var style: Style = .row
-    /// Off while a list is being selected, where the tick sits.
+    /// Off while a list is being selected, where the tick takes the count's place. At the largest text sizes the count
+    /// has its own line, so it stays.
     var showsCount = true
     /// An unpublished design, such as the one in the business's card maker.
     var themeOverride: MerchantTheme? = nil
@@ -80,7 +81,8 @@ struct PaperCard: View {
             }
             .monospacedDigit()
             .fixedSize()
-            .opacity(showsCount ? 1 : 0)
+            .opacity(showsCount || large ? 1 : 0)
+            .accessibilityHidden(!(showsCount || large))
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 14)

@@ -40,6 +40,7 @@ struct PlaceDetailView: View {
                     .foregroundStyle(theme.ink.opacity(0.85))
                     .frame(maxWidth: .infinity)
                     .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("detail.address")
                 }
 
                 if let feedback {
