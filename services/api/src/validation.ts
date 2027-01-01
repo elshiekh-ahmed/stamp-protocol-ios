@@ -20,6 +20,18 @@ export const PUNCHES = ["bean", "book", "bread", "cup", "flower", "paw", "scisso
 export const LOOKS = ["slopes", "waves", "cutOut", "bigStamp", "print", "stripes", "checks", "bigName"] as const;
 export const MOODS = ["dark", "light", "bright"] as const;
 
+/** The products a card can show as its stamps: CardProduct in the app, and PartnerValidation.cs. */
+export const PRODUCTS = [
+    "latteHeart", "latteRosetta", "latteTulip", "americano",
+    "icedLatte", "coldBrew", "icedCaramel", "icedMocha",
+    "togoRed", "togoPink", "togoGreen", "togoBlue",
+    "bobaMilk", "bobaStrawberry", "bobaMatcha", "bobaThai",
+    "doughnutPink", "doughnutChocolate", "doughnutVanilla", "doughnutCherry",
+    "croissantPlain", "croissantChocolate", "cookieChip", "cookieCocoa",
+    "tokenStar", "tokenLeaf", "tokenCheck", "tokenSun", "tokenLogo",
+] as const;
+export const PRODUCT_LIMIT = 4;
+
 export interface Theme {
     lightPaper: string;
     lightInk: string;
@@ -34,6 +46,8 @@ export interface Theme {
     look?: (typeof LOOKS)[number];
     /** Left out for a dark card. */
     mood?: (typeof MOODS)[number];
+    /** One to four different products, in the order they fill the card. Left out for a paper card. */
+    products?: (typeof PRODUCTS)[number][];
 }
 
 export interface BusinessInput {
@@ -137,6 +151,14 @@ export function contrast(first: string, second: string): number {
 const invalidTheme = () =>
     invalid("invalidTheme", "Card colors must provide at least 4.5:1 text contrast in light and dark mode.");
 
+function parseProducts(value: unknown): Theme["products"] {
+    if (value === undefined || value === null) return undefined;
+    if (!Array.isArray(value) || value.length < 1 || value.length > PRODUCT_LIMIT || new Set(value).size !== value.length || !value.every((item) => PRODUCTS.includes(item))) {
+        throw invalid("invalidTheme", `products must be 1 to ${PRODUCT_LIMIT} different values from ${PRODUCTS.join(", ")}.`);
+    }
+    return value;
+}
+
 export function parseTheme(value: unknown): Theme {
     if (!isObject(value)) throw invalidTheme();
     const lightPaper = parseHex(value.lightPaper);
@@ -158,6 +180,7 @@ export function parseTheme(value: unknown): Theme {
     if (look !== undefined && !LOOKS.includes(look)) throw invalid("invalidTheme", `look must be one of ${LOOKS.join(", ")}.`);
     const mood = (value.mood ?? "dark") as (typeof MOODS)[number];
     if (!MOODS.includes(mood)) throw invalid("invalidTheme", `mood must be one of ${MOODS.join(", ")}.`);
+    const products = parseProducts(value.products);
     if (value.coverURL !== undefined && value.coverURL !== null) {
         // Covers are uploaded through the API and served by short-lived URLs; clients can't set one.
         throw invalid("invalidTheme", "coverURL is set by the server. Upload a cover image instead.");
@@ -174,6 +197,7 @@ export function parseTheme(value: unknown): Theme {
         ...(punch === "bean" ? {} : { punch }),
         ...(look === undefined ? {} : { look }),
         ...(mood === "dark" ? {} : { mood }),
+        ...(products === undefined ? {} : { products }),
     };
 }
 
@@ -216,6 +240,8 @@ export function sameProgram(a: ProgramInput, b: ProgramInput): boolean {
         a.rewardDescription === b.rewardDescription &&
         a.coverKey === b.coverKey &&
         a.minMinutesBetweenStamps === b.minMinutesBetweenStamps &&
+        // Left out and null are the same; the order is part of the card.
+        (a.theme.products ?? []).join() === (b.theme.products ?? []).join() &&
         keys.every((key) => a.theme[key] === b.theme[key])
     );
 }

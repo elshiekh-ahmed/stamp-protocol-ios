@@ -57,6 +57,25 @@ public sealed class PartnerValidationTests
     }
 
     [Fact]
+    public void ProductsAreOneToFourDifferentOnesAndCompareByContentsAndOrder()
+    {
+        foreach (var product in PartnerValidation.Products) Assert.Equal([product], Theme(("products", new[] { product })).Products!);
+        Assert.Equal(Theme(), Theme(("products", null)));
+        var pair = Theme(("products", new[] { "cookieChip", "latteHeart" }));
+        Assert.Equal(["cookieChip", "latteHeart"], pair.Products!);
+        // Two separate lists, as the saved card and a new publish are.
+        var again = Theme(("products", new[] { "cookieChip", "latteHeart" }));
+        Assert.True(pair == again);
+        Assert.Equal(pair.GetHashCode(), again.GetHashCode());
+        Assert.False(pair == Theme(("products", new[] { "latteHeart", "cookieChip" })));
+        Assert.False(pair == Theme());
+        foreach (var products in new object[] { Array.Empty<string>(), new[] { "pizza" }, new[] { 3 }, new string?[] { null }, "latteHeart", new { }, new[] { "latteHeart", "latteHeart" }, PartnerValidation.Products[..5] })
+        {
+            Assert.Equal("invalidTheme", Code(() => Theme(("products", products))));
+        }
+    }
+
+    [Fact]
     public void ProgramRulesMatchProgramDraftValidated()
     {
         ProgramInput Program(params (string Name, object? Value)[] changes)

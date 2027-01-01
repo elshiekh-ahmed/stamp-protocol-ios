@@ -17,6 +17,7 @@ const files = [
   "services/api-dotnet/Joeyy.Api/Native/WalletCardArt.cs",
   "apps/ios/JOEYY/Shared/Design/PunchShape.swift",
   "apps/ios/JOEYY/Shared/Design/CardLook.swift",
+  "apps/ios/JOEYY/Shared/Design/CardProducts.swift",
   "apps/ios/JOEYY/Shared/Design/MerchantBranding.swift",
   "services/api/db/migrations",
 ];

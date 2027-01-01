@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import type { Artwork, Look, Mood, Punch, Typeface } from '../../src/api/types';
+import type { Artwork, Look, Mood, Product, Punch, Typeface } from '../../src/api/types';
 import {
   PartnerError,
   type Activity,
@@ -31,6 +31,15 @@ const ARTWORK: Artwork[] = ['rail', 'cloud', 'stone'];
 const PUNCHES: Punch[] = ['bean', 'book', 'bread', 'cup', 'flower', 'paw', 'scissors', 'star', 'heart', 'leaf'];
 const LOOKS: Look[] = ['slopes', 'waves', 'cutOut', 'bigStamp', 'print', 'stripes', 'checks', 'bigName'];
 const MOODS: Mood[] = ['dark', 'light', 'bright'];
+const PRODUCTS: Product[] = [
+  'latteHeart', 'latteRosetta', 'latteTulip', 'americano',
+  'icedLatte', 'coldBrew', 'icedCaramel', 'icedMocha',
+  'togoRed', 'togoPink', 'togoGreen', 'togoBlue',
+  'bobaMilk', 'bobaStrawberry', 'bobaMatcha', 'bobaThai',
+  'doughnutPink', 'doughnutChocolate', 'doughnutVanilla', 'doughnutCherry',
+  'croissantPlain', 'croissantChocolate', 'cookieChip', 'cookieCocoa',
+  'tokenStar', 'tokenLeaf', 'tokenCheck', 'tokenSun', 'tokenLogo',
+];
 
 const invalid = (code: string, message: string) => new PartnerError(400, code, message);
 const unauthorized = () => new PartnerError(401, 'unauthorized', 'Sign in again.');
@@ -192,9 +201,14 @@ function parseTheme(value: unknown): ApiProgram['theme'] {
     if (!allowed.includes(choice as T)) throw invalid('invalidTheme', `${field} must be one of ${allowed.join(', ')}.`);
     return { [field]: choice as T };
   };
+  const products = value.products ?? undefined;
+  if (products !== undefined && (!Array.isArray(products) || products.length < 1 || products.length > 4 || new Set(products).size !== products.length || !products.every((item) => PRODUCTS.includes(item)))) {
+    throw invalid('invalidTheme', `products must be 1 to 4 different values from ${PRODUCTS.join(', ')}.`);
+  }
   return {
     ...colours, typeface: value.typeface as Typeface, artwork: value.artwork as Artwork, allowsMotion: value.allowsMotion, coverKey: null, coverURL: null,
     ...pick('punch', PUNCHES, 'bean'), ...pick('look', LOOKS, 'slopes'), ...pick('mood', MOODS, 'dark'),
+    ...(products ? { products: products as Product[] } : {}),
   };
 }
 
@@ -215,7 +229,7 @@ export function publish(partner: Partner, body: Record<string, unknown>) {
     throw invalid('invalidMinMinutes', 'Choose between 1 and 1440 minutes, or no limit.');
   }
   const keys = ['lightPaper', 'lightInk', 'darkPaper', 'darkInk', 'typeface', 'artwork', 'allowsMotion', 'coverKey', 'punch', 'look', 'mood'] as const;
-  if (live && live.requiredPunches === punches && live.rewardDescription === reward && (live.minMinutesBetweenStamps ?? null) === minutes && keys.every((key) => live.theme[key] === theme[key])) {
+  if (live && live.requiredPunches === punches && live.rewardDescription === reward && (live.minMinutesBetweenStamps ?? null) === minutes && keys.every((key) => live.theme[key] === theme[key]) && (live.theme.products ?? []).join() === (theme.products ?? []).join()) {
     throw new PartnerError(409, 'unchangedProgram', 'This matches the published card. Make a change before publishing.');
   }
   const version = (live?.version ?? 0) + 1;
