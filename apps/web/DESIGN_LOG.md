@@ -10,6 +10,7 @@ shared from its Share menu).
 
 | Version | Date | What changed | Why |
 | --- | --- | --- | --- |
+| [v6.5](#v65-rewards-first-and-a-wallet-that-turns-into-your-phone) | 2026-12-31 | The words and pictures are about rewards and stamp cards, not coffee. The two wallet sections are one: as you scroll, a wallet turns into a phone and its three cards move across | Feedback: the site read as if it's only for coffee shops, and the two wallet sections told one story twice |
 | [v6.4](#v64-places-told-in-pictures) | 2026-12-30 | Places keeps its grid of cards, on plain cream with softer grain. Each card has a drawing of what you go there for on its counter, over two rows of visits. Three pictures at the top show how JOEYY works | The page made you read every card; now you can look it over. It also didn't look like the landing page |
 | [v6.3](#v63-one-card-and-warmer-words) | 2026-12-30 | "Support local. Get rewarded.", with signing in and running a cafe on the first screen. The frame on the wall holds a print of beans and cups. "How it works" is one 3D card with the three steps beside it, not three cards. The words are warmer, and say cards live in your digital wallet instead of "no app, no account" | Three copies of one card said the same thing three times; there is an iPhone app and there are accounts, so the old pitch was misleading |
 | [v6.2](#v62-punch-it-yourself-and-the-drawer) | 2026-12-29 | The three "how it works" cards are thick paper in 3D that you punch yourself, and the clippings can be knocked about. A junk drawer of lost paper cards replaces "Cafes you can start at" | The page told people about punching instead of letting them; a list of cafes said less than the reason paper cards fail |
@@ -49,6 +50,32 @@ shared from its Share menu).
 | [v1](#v1-paper-card) | 2026-11-11 | First build: punch card matching the iOS app, every tap and error state, redeem and staff screens | First version |
 
 ---
+
+## v6.5: rewards first, and a wallet that turns into your phone
+
+**Why:** people read the site as a coffee app. JOEYY is a rewards app for all kinds of local spots, so earning rewards and
+completing stamp cards lead, and any single shop is only an example.
+
+**What changed**
+- "Your cards live in your digital wallet" and "Your coffee place. Your bakery. Your Sunday spot." are one section
+  (`src/landing/wallet.ts`). It stays on screen while you scroll: three paper cards lift out of a wallet, the stitching comes
+  undone, the leather stretches into a phone (its clasp becomes the side button), and the same cards land in it with their
+  names and counts. It follows the scrolling at its own pace, so a flick doesn't rush it and the page is never held back. The headline stays, and its last line, "In your digital wallet.", prints as they land. With Reduce Motion
+  on, the phone is simply there.
+- The print on the wall has reward marks in its corners (a punched card, a heart, a seal, a star) and a cup, a boba, a
+  croissant and a sandwich between them. It was beans and cups.
+- "You earned it. Tap to claim it." (was "Show this. Get your coffee."): completing a card feels earned, and claiming a reward takes a tap, not just a screen to
+  show. The phone shows "Reward unlocked" and "Card complete — this one’s yours." waiting for that tap, without the clock and code that only come after it. A star seal is in
+  place of the big mug, and stars cross the phone instead of cups.
+- The last visit on a punch card is a star (was "Free"), and the seal on a full one says "Reward earned" (was "Free coffee").
+- A boba card, new, is in the wallet and in the drawer of lost cards.
+- The shelf of cups is gone. Its steaming cup stands on the counter at the end of the page.
+- our•places (was our•cafes), "Got a regular spot?", "Run a local spot?" and "Find a spot". Businesses, not restaurants, never see
+  your name.
+
+![The wallet on a phone, start to end](docs/iterations/v6.5-wallet-phone.jpg)
+![Landing page on a phone](docs/iterations/v6.5-landing-phone.jpg)
+![Landing page on a computer](docs/iterations/v6.5-landing-computer.jpg)
 
 ## v6.4: Places, told in pictures
 

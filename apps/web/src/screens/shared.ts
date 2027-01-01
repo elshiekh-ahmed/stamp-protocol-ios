@@ -184,7 +184,7 @@ export async function welcomeBack(api: StampApi, businessId: string, result: Sig
     welcome: result,
     headline: moved
       ? (state.card.status === 'completed'
-          ? `Welcome back. Your card at ${state.business.name} is full`
+          ? `Welcome back. Your card at ${state.business.name} is complete`
           : `Welcome back. Stamp ${state.card.punches} added at ${state.business.name}`)
       : 'Welcome back',
     subline: moved
@@ -212,10 +212,10 @@ export function footer() {
     'footer',
     { class: 'footer' },
     el('p', { class: 'footer-brand', translate: 'no' }, 'joeyy'),
-    el('p', {}, 'Stamp cards for the places you love. Every stamp is verified at the counter, and restaurants see your visits, never your name or number.'),
+    el('p', {}, 'Stamp cards for the places you love. Every stamp is verified at the counter, and businesses see your visits, never your name or number.'),
     el('nav', { class: 'footer-links', 'aria-label': 'More' },
       el('a', { href: '/rewards' }, 'Rewards'),
-      el('a', { href: '/business' }, 'For cafés'),
+      el('a', { href: '/business' }, 'For business'),
       el('a', { href: '/privacy' }, 'Privacy'),
       el('a', { href: '/terms' }, 'Terms')),
   );

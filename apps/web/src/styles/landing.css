@@ -27,7 +27,8 @@
   }
 
   /* The sheets between the two counters are set a little narrower. */
-  :is(.is-steps, .is-reward, .is-lost, .is-wallet) > .wrap {
+  :is(.is-steps, .is-reward, .is-lost) > .wrap,
+  .wallet-row {
     max-width: calc(1096px + 2 * var(--side));
   }
 
@@ -49,7 +50,6 @@
   .sheet-of.is-reward { --ground: var(--print-sage); }
   .sheet-of.is-lost { --ground: var(--print-cream); }
   .sheet-of.is-wallet { --ground: var(--print-pink); }
-  .sheet-of.is-places { --ground: var(--print-navy); }
 
   /* Lies on the sheet above, and hides the seam. */
   .tear {
@@ -484,12 +484,12 @@
   }
 
   .reward-words {
-    flex: 1 1 340px;
+    flex: 1 1 280px;
     max-width: 500px;
   }
 
   .reward-words .display {
-    font-size: clamp(2.75rem, 5.4vw, 4.875rem);
+    font-size: min(10.4vw, clamp(2.75rem, 5.4vw, 4.875rem));
     line-height: 0.98;
   }
 
@@ -499,25 +499,20 @@
   }
 
   .reward-scene {
+    --room: var(--side); /* From the phone to the window's edge. */
     position: relative;
-    flex: 0 1 540px;
-    min-width: 0; /* The cups crossing the phone are wider than it is. */
+    flex: 0 1 296px;
+    min-width: 0; /* The stars crossing the phone are wider than it is. */
   }
 
-  .big-cup {
+  /* Stamped over the phone's top right corner, clear of its words. */
+  .reward-seal {
+    --size: clamp(104px, 90px + 5vw, 156px);
     position: absolute;
-    bottom: -26px;
-    left: -6px;
-    width: 390px;
-    aspect-ratio: 1;
-    transform: scaleX(-1);
-  }
-
-  .big-cup-art {
-    position: absolute;
-    top: 48.56%;
-    left: 3.85%;
-    width: 90.38%;
+    top: calc(var(--size) * -0.34);
+    right: max(var(--size) * -0.3, 8px - var(--room));
+    width: var(--size);
+    transform: rotate(10deg);
   }
 
   &.landing .steam {
@@ -526,19 +521,11 @@
     background: url('../landing/art/steam.webp') 0 0 / 300% 100%;
   }
 
-  .big-cup .steam {
-    top: 7.69%;
-    left: 25.19%;
-    width: 40.38%;
-  }
-
   .reward-phone {
     position: relative;
     display: flex;
     flex-direction: column;
-    width: min(296px, 100%);
     height: 620px;
-    margin-left: auto;
     padding: 40px 22px;
     border: 11px solid var(--print-navy);
     border-radius: 48px;
@@ -550,48 +537,40 @@
   }
 
   .reward-name {
-    max-width: 4em;
+    max-width: 4.5em;
     margin-block: 12px 16px;
-    font-size: 3.25rem;
+    font-size: clamp(2.625rem, 13.5vw, 3rem);
     font-weight: 700;
     letter-spacing: -0.035em;
     line-height: 0.96;
   }
 
-  .reward-used {
+  .reward-how {
     max-width: 200px;
   }
 
-  .reward-clock {
+  .reward-count {
     margin-top: auto;
     font-size: 2.25rem;
     font-weight: 700;
-    font-variant-numeric: tabular-nums;
     letter-spacing: -0.03em;
     white-space: nowrap;
   }
 
-  .reward-code {
+  .reward-full {
     font-size: 1.0625rem;
   }
 
   .march {
     display: flex;
-    gap: 36px;
+    gap: 44px;
     width: max-content;
     margin: 64px 0 0 -22px;
   }
 
-  .march-cup {
+  .march-star {
     flex: none;
-    width: 60px;
-    fill: var(--print-navy);
-  }
-
-  .march-cup circle {
-    fill: none;
-    stroke: var(--print-navy);
-    stroke-width: 7;
+    width: 52px;
   }
 
   /* ---------- Where paper cards end up (src/landing/lost-cards.ts) ---------- */
@@ -704,152 +683,178 @@
     min-height: 3em;
   }
 
-  /* ---------- In your phone's wallet ---------- */
+  /* ---------- The wallet that turns into your phone (src/landing/wallet.ts) ---------- */
+
+  /* Taller than the screen: what's in it is held still while the rest scrolls by. */
+  .sheet-of.is-wallet {
+    height: 220vh;
+    height: 220svh;
+    padding-block: 0;
+  }
+
+  .wallet-held {
+    position: sticky;
+    top: 0;
+    display: grid;
+    align-items: center;
+    height: 100vh;
+    height: 100svh;
+    padding-block: 26px 40px;
+    overflow: clip;
+  }
 
   .wallet-row {
-    display: flex;
-    flex-wrap: wrap-reverse;
-    align-items: center;
-    justify-content: space-between;
-    gap: 48px 50px;
-  }
-
-  .wallet {
-    position: relative;
-    flex: 0 1 430px;
-    aspect-ratio: 1240 / 880;
-  }
-
-  /* Cards standing in the wallet, each a drawing of its own, in the order they overlap. */
-  .wallet-card,
-  .wallet-front {
-    position: absolute;
-  }
-
-  .wallet-card.is-blue { top: 11.48%; left: 4.92%; width: 44.84%; --lift: -7%, -18%; }
-  .wallet-card.is-cream { top: 6.93%; left: 20.08%; width: 42.02%; --lift: -3%, -26%; }
-  .wallet-card.is-yellow { top: 9.55%; left: 50.24%; width: 44.84%; --lift: 7%, -18%; }
-  .wallet-card.is-green { top: 6.7%; left: 38.55%; width: 41.77%; --lift: 4%, -28%; }
-  .wallet-card.is-full { top: 5%; left: 32%; width: 32%; rotate: -3deg; --lift: 0, -45%; }
-  .wallet-front { top: 41.82%; left: 12.1%; width: 80.65%; }
-
-  .wallet-words {
-    flex: 1 1 340px;
-    max-width: 610px;
-  }
-
-  .wallet-words .display {
-    font-size: clamp(2.25rem, 3.9vw, 3.5rem);
-  }
-
-  .wallet-words .words {
-    max-width: 440px;
-    margin-top: 22px;
-  }
-
-  /* ---------- A card for each of your places ---------- */
-
-  .sheet-of.is-places {
-    padding-bottom: 0;
-    color: var(--print-cream);
-  }
-
-  .places-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 44px 60px;
-  }
-
-  .places-words {
-    flex: 1 1 340px;
-  }
-
-  .places-words .words {
-    max-width: 420px;
-    margin-top: 22px;
-  }
-
-  .pass-phone {
-    position: relative;
-    z-index: 1;
-    width: min(290px, 100%);
-    margin-inline: auto;
-    padding: 26px 16px 20px;
-    border: 10px solid var(--print-cream);
-    border-radius: 44px;
-    background: var(--print-navy-soft);
-  }
-
-  .pass-title {
-    padding: 0 4px 10px;
-    font-size: 1.5rem;
-    font-weight: 700;
-    letter-spacing: -0.03em;
-  }
-
-  /* Only the top of a card shows until the last. They aren't drawn under it, or they'd show through its holes. */
-  .pass:not(:last-child) {
-    height: 66px;
-    overflow: clip;
-  }
-
-  .pass-name {
-    position: relative;
-    display: flex;
-    justify-content: space-between;
-    padding: 9px 14px 8px;
-    border-radius: 12px 12px 0 0;
-    background: var(--tone);
-    color: var(--print-navy);
-    font-size: 0.9375rem;
-    line-height: 1.3;
-  }
-
-  .pass.is-sky { --tone: var(--print-sky); }
-  .pass.is-yellow { --tone: var(--print-yellow); }
-  .pass.is-pink { --tone: var(--print-pink); }
-
-  /* Tucked under the name, so they read as one card. */
-  .pass .punch-card {
-    margin-top: -14px;
-  }
-
-  @media (min-width: 1140px) {
-    /* The phone stands on the shelf, 84% of the way down its artwork. The steaming cup moves out as the
-       artwork grows with the window, so the phone does too. */
-    .pass-phone {
-      margin-inline: 0;
-      translate: max(0px, (100vw - 1440px) * 0.17);
-    }
-
-    .is-places .shelf {
-      margin-top: calc(max(100vw, 1150px) / 6 * -0.84);
-    }
-  }
-
-  .shelf {
-    margin-top: 30px;
-    padding-bottom: 26px;
-    overflow: clip;
-  }
-
-  .shelf-art {
+    display: grid;
+    gap: 18px;
     width: 100%;
   }
 
-  .regular-cup {
-    position: absolute;
-    top: 55.33%;
-    left: 59.167%;
-    width: 7.778%;
+  .wallet-words {
+    --type: clamp(1.75rem, 8.2vw, 2.5rem);
   }
 
-  .shelf .steam {
-    top: 31.2%;
-    left: 59.93%;
-    width: 4.92%;
+  .wallet-words .display {
+    font-size: var(--type);
+  }
+
+  .wallet-words .words {
+    margin-top: 10px;
+    font-size: 1rem;
+    line-height: 1.4;
+  }
+
+  /* Everything in the scene is so many --u: what's left of the screen's height once the words are in. */
+  .wallet {
+    --u: clamp(0.48px, (100vh - 256px) / 600, 1px);
+    --u: clamp(0.48px, (100svh - 256px) / 600, 1px);
+    position: relative;
+    width: calc(var(--u) * 360);
+    height: calc(var(--u) * 600);
+    margin-inline: auto;
+  }
+
+  .wallet > * {
+    position: absolute;
+  }
+
+  .wallet-body {
+    inset: 0;
+    z-index: 4;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+
+  /* Undone by the time the wallet is a phone. */
+  .wallet-stitches {
+    fill: none;
+    stroke: var(--print-pale);
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-dasharray: 100 200;
+    stroke-dashoffset: -101;
+    opacity: 0.6;
+  }
+
+  /* Where it ends up: the phone's side button. */
+  .wallet-clasp {
+    top: calc(var(--u) * 190);
+    left: calc(var(--u) * 321);
+    z-index: 3;
+    width: calc(var(--u) * 80);
+    transform-origin: 0 0;
+    transform: scale(0.1, 1.7);
+  }
+
+  .wallet-title {
+    top: calc(var(--u) * 33);
+    left: calc(var(--u) * 66);
+    z-index: 5;
+    color: var(--print-cream);
+    font-size: calc(var(--u) * 25);
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    line-height: 1.5;
+  }
+
+  /* A card, where it lands in the phone. It covers all but the top of the one behind, which is cut off there: drawn under
+     it, it would show through the holes. */
+  .pass {
+    --tone: var(--print-coral);
+    --cut: calc(var(--u) * 285);
+    top: calc(var(--u) * (84 + 66 * var(--n)));
+    left: calc(var(--u) * 61);
+    z-index: calc(1 + var(--n));
+    width: calc(var(--u) * 238);
+    transform-origin: 50% 0;
+  }
+
+  .pass:not(:last-child) {
+    clip-path: inset(-20px -20px var(--cut));
+  }
+
+  .pass.is-loaf { --tone: var(--print-yellow); }
+  .pass.is-boba { --tone: var(--print-lilac); }
+
+  .wallet.is-clear .pass {
+    z-index: calc(6 + var(--n));
+  }
+
+  .pass-name {
+    position: relative; /* Over the card's top edge. */
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    height: calc(var(--u) * 37);
+    padding-inline: calc(var(--u) * 14);
+    border-radius: calc(var(--u) * 12) calc(var(--u) * 12) 0 0;
+    background: var(--tone);
+    color: var(--print-navy);
+    font-size: max(0.5625rem, calc(var(--u) * 15));
+    line-height: 1;
+  }
+
+  /* Tucked under the name, so they read as one card. */
+  .pass .punch-card {
+    margin-top: calc(var(--u) * -14);
+  }
+
+  /* Side by side, on a phone held sideways too. */
+  @media (min-width: 701px), (min-width: 560px) and (max-height: 480px) {
+    .wallet-row {
+      grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+      gap: 50px;
+      align-items: center;
+    }
+
+    .wallet-words {
+      --type: clamp(1.5rem, 4.3vw, 3.8rem);
+    }
+
+    .wallet-words .words {
+      max-width: 440px;
+      margin-top: clamp(10px, 1.6vw, 22px);
+      font-size: clamp(1rem, 1.6vw, 1.25rem);
+      line-height: 1.5;
+    }
+
+    .wallet {
+      --u: clamp(0.42px, min((100vh - 78px) / 600, 37vw / 360), 1.1px);
+      --u: clamp(0.42px, min((100svh - 78px) / 600, 37vw / 360), 1.1px);
+    }
+  }
+
+  /* Too small to hold, or nothing to hold it for: an ordinary sheet. */
+  @media (max-width: 559px) and (max-height: 480px), (prefers-reduced-motion: reduce) {
+    .sheet-of.is-wallet {
+      height: auto;
+    }
+
+    .wallet-held {
+      position: relative;
+      height: auto;
+      padding-block: clamp(70px, 8vw, 110px) clamp(80px, 8vw, 120px);
+    }
   }
 
   /* ---------- Back at the counter ---------- */
@@ -865,6 +870,25 @@
     gap: 26px;
     padding-bottom: 64px;
     text-align: center;
+  }
+
+  /* The regular's cup, on the counter: its bottom is a little over the counter's edge. */
+  .last-cup {
+    position: absolute;
+    z-index: 2;
+    bottom: 230px;
+    left: calc(50% + 250px);
+    width: 112px;
+  }
+
+  .regular-cup {
+    width: 100%;
+  }
+
+  .last-cup .steam {
+    bottom: 96%;
+    left: 10%;
+    width: 62%;
   }
 
   .flowers,
@@ -930,16 +954,16 @@
       margin-left: 38.889%;
     }
 
-    .big-cup {
-      display: none;
-    }
-
     .reward-scene {
-      flex-basis: 100%;
+      --room: calc((100vw - min(296px, 100vw - 2 * var(--side))) / 2);
+      margin-inline: auto;
     }
 
-    .reward-phone {
-      margin-inline: auto;
+    /* Its steam stays clear of the button. */
+    .last-cup {
+      left: auto;
+      right: clamp(8px, 5vw - 8px, 20px);
+      width: clamp(68px, 21.5vw, 84px);
     }
 
     .drawer {
@@ -994,16 +1018,24 @@
       animation: steam 1.2s steps(3, jump-none) infinite;
     }
 
-    /* Once the shelf is on screen: the cup is set down, then steams. */
+    /* Once the counter is on screen: the cup is set down, then steams. */
     .regular-cup {
       animation: put-down 700ms var(--ease-out) 400ms backwards;
     }
 
-    .shelf .steam {
+    .last-cup .steam {
       animation: appear 300ms var(--ease-out) 1.1s backwards, steam 1.2s steps(3, jump-none) infinite;
     }
 
-    .shelf:not(.is-seen) :is(.regular-cup, .steam) {
+    .last-cup:not(.is-seen) :is(.regular-cup, .steam) {
+      animation-play-state: paused;
+    }
+
+    .reward-seal {
+      animation: stamp 260ms var(--ease-in) 350ms backwards;
+    }
+
+    .reward-scene:not(.is-seen) .reward-seal {
       animation-play-state: paused;
     }
 
@@ -1025,16 +1057,30 @@
       animation-play-state: paused;
     }
 
-    /* From here down, scrolling moves them on (src/landing/motion.ts), so times are only shares of a
+    /* From here down, scrolling moves them on (src/landing/motion.ts): each lasts a second, which stands for the whole
        scene. `paused both`: held, and still there to rewind once they reach the end. */
-    .wallet-card {
-      animation: tuck 600ms var(--ease-out) var(--wait, 0ms) paused both;
+    .pass,
+    .pass-name,
+    .wallet-clasp,
+    .wallet-stitches,
+    .wallet-title,
+    .wallet-last,
+    .wallet-words .words {
+      animation: 1s linear paused both;
     }
 
-    .wallet-card.is-yellow { --wait: 200ms; }
-    .wallet-card.is-cream { --wait: 400ms; }
-    .wallet-card.is-green { --wait: 600ms; }
-    .wallet-card.is-full { --wait: 900ms; }
+    /* `--in`: in the wallet. `--up`: clear of it. Both are from where it lands. */
+    .pass { animation-name: card-1; --in: calc(var(--u) * -84) calc(var(--u) * 108); --up: calc(var(--u) * -101) calc(var(--u) * -28); }
+    .pass.is-loaf { animation-name: card-2; --in: 0px calc(var(--u) * 14); --up: 0px calc(var(--u) * -122); }
+    .pass.is-boba { animation-name: card-3; --in: calc(var(--u) * 84) calc(var(--u) * -24); --up: calc(var(--u) * 101) calc(var(--u) * -160); }
+    .pass-name { animation-name: name-1; }
+    .pass.is-loaf .pass-name { animation-name: name-2; }
+    .pass.is-boba .pass-name { animation-name: name-3; }
+    .wallet-clasp { animation-name: unclasp; }
+    .wallet-stitches { animation-name: unpick; }
+    .wallet-title { animation-name: wallet-title; }
+    .wallet-last { animation-name: wallet-last; }
+    .wallet-words .words { animation-name: make-room; }
   }
 }
 
@@ -1043,9 +1089,44 @@
 @keyframes sway { 20% { transform: rotate(3.5deg); } 45% { transform: rotate(-2.4deg); } 68% { transform: rotate(1.4deg); } 86% { transform: rotate(-0.6deg); } }
 @keyframes slide-open { from { transform: translateY(-34%); opacity: 0; } }
 @keyframes jolt { from { translate: 0 26px; } 60% { translate: 0 -5px; } }
-@keyframes tuck { from { transform: translate(var(--lift)); } }
+@keyframes stamp { from { opacity: 0; scale: 1.7; } }
+/* Each card lifts out, waits for the phone and lands in it. It's cut off as the next one covers it. */
+@keyframes card-1 {
+  0%, 7% { translate: var(--in); rotate: -13deg; scale: 0.6; animation-timing-function: cubic-bezier(0.3, 0, 0.2, 1); }
+  23%, 56% { translate: var(--up); rotate: -7deg; scale: 0.6; animation-timing-function: cubic-bezier(0.3, 0, 0.2, 1); }
+  69%, to { translate: 0 0; rotate: 0deg; scale: 1; }
+  0%, 69% { clip-path: inset(-20px -20px -20px); }
+  80%, to { clip-path: inset(-20px -20px var(--cut)); }
+}
+@keyframes card-2 {
+  0%, 10% { translate: var(--in); rotate: 2deg; scale: 0.6; animation-timing-function: cubic-bezier(0.3, 0, 0.2, 1); }
+  26%, 65% { translate: var(--up); rotate: 2deg; scale: 0.6; animation-timing-function: cubic-bezier(0.3, 0, 0.2, 1); }
+  78%, to { translate: 0 0; rotate: 0deg; scale: 1; }
+  0%, 80% { clip-path: inset(-20px -20px -20px); }
+  91%, to { clip-path: inset(-20px -20px var(--cut)); }
+}
+@keyframes card-3 {
+  0%, 13% { translate: var(--in); rotate: 13deg; scale: 0.6; animation-timing-function: cubic-bezier(0.3, 0, 0.2, 1); }
+  29%, 76% { translate: var(--up); rotate: 8deg; scale: 0.6; animation-timing-function: cubic-bezier(0.3, 0, 0.2, 1); }
+  90%, to { translate: 0 0; rotate: 0deg; scale: 1; }
+}
+@keyframes name-1 { 0%, 60% { clip-path: inset(100% 0 0); } 69%, to { clip-path: inset(0); } }
+@keyframes name-2 { 0%, 69% { clip-path: inset(100% 0 0); } 78%, to { clip-path: inset(0); } }
+@keyframes name-3 { 0%, 80% { clip-path: inset(100% 0 0); } 90%, to { clip-path: inset(0); } }
+@keyframes unclasp {
+  0%, 2% { z-index: 5; transform: translate(-36%, 540%); }
+  7% { transform: translate(-36%, 540%) rotate(-24deg); }
+  16%, 27% { z-index: 5; transform: translate(-6%, 540%); }
+  28% { z-index: 3; }
+  58%, to { z-index: 3; transform: scale(0.1, 1.7); }
+}
+@keyframes unpick { 0%, 6% { stroke-dashoffset: 0; } 26%, to { stroke-dashoffset: -101; } }
+@keyframes wallet-title { 0%, 50% { opacity: 0; } 58%, to { opacity: 1; } }
+/* The line under the headline moves down for its last one, which is printed from left to right, like ink. */
+@keyframes make-room { 0%, 70% { translate: 0 calc(var(--type) * -1); animation-timing-function: ease-in-out; } 79%, to { translate: 0 0; } }
+@keyframes wallet-last { 0%, 78% { clip-path: inset(-10% 100% -20% 0); } 92%, to { clip-path: inset(-10% -2% -20% 0); } }
 @keyframes put-down { from { opacity: 0; transform: translateY(-60%) rotate(-7deg); } 30% { opacity: 1; } }
 @keyframes appear { from { opacity: 0; } }
 @keyframes steam { from { background-position: 0 0; } to { background-position: 100% 0; } }
-/* One cup and one gap, then it starts over. */
+/* One star and one gap, then it starts over. */
 @keyframes march { to { transform: translateX(-96px); } }

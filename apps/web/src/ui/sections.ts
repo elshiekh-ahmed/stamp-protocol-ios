@@ -71,7 +71,7 @@ export function howItWorks(open: boolean) {
   const steps: [string, string][] = [
     ['Hold near the stand', 'Hold the top of your phone near the JOEYY stand after you pay.'],
     ['Collect stamps', 'Each visit adds one stamp. Your card is kept here, and in your digital wallet if you add it.'],
-    ['Get your reward', 'When the card is full, press Use now at the counter, hold your phone near the stand, and show your screen to the staff.'],
+    ['Get your reward', 'Once you complete your card, press Use now at the counter, hold your phone near the stand, and show your screen to the staff.'],
   ];
   return el(
     'details',

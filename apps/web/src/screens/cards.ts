@@ -140,7 +140,7 @@ export async function rewardsScreen(api: StampApi) {
         ? el('section', { class: 'rewards', 'aria-label': 'Ready to use' }, ...tickets)
         : emptyState({
             title: 'No rewards yet',
-            text: 'Fill a card and your reward waits here until you want it.',
+            text: 'Complete a card and your reward waits here until you’re ready.',
             action: cards.length ? { label: 'Open your cards', href: '/c' } : { label: 'Find a place', href: '/discover' },
           }),
       footer(),
@@ -153,8 +153,8 @@ export function legalScreen(kind: 'privacy' | 'terms') {
     drawing: 'page',
     headline: kind === 'privacy' ? 'Privacy' : 'Terms',
     message: kind === 'privacy'
-      ? 'The full policy comes before launch. JOEYY keeps a random ID for your stamps, plus your number or Apple or Google email if you sign in. Restaurants see visits, never your name, email or number.'
-      : 'The full terms come before launch. Each restaurant sets and honours its own rewards.',
+      ? 'The full policy comes before launch. JOEYY keeps a random ID for your stamps, plus your number or Apple or Google email if you sign in. Businesses see visits, never your name, email or number.'
+      : 'The full terms come before launch. Each business sets and honours its own rewards.',
     action: { label: 'Open your cards', href: '/c' },
   });
 }

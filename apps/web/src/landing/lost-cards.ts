@@ -2,7 +2,7 @@ import type { Punch } from '../api/types';
 import { announce, el, haptic, svg } from '../ui/dom';
 import { punchCard, roughBox, roughCircle, scatter, type Scene } from './punch-card';
 
-// The drawer where paper punch cards end up. Every card in it was nearly worth a coffee, and something
+// The drawer where paper punch cards end up. Every card in it was nearly worth a reward, and something
 // happened to it. Drag them about, or pick one up to read what. The drawer and what else is in it are drawn
 // in the same hand as the cards (punch-card.ts): wobbly shapes in the print inks, no outlines.
 
@@ -64,7 +64,7 @@ function dogEar({ mask, root }: Card) {
 }
 
 const LOST: Lost[] = [
-  { scene: 'cup', punch: 'bean', total: 10, punched: 9, title: 'One hole punch short.', story: 'It turned up the week after you started a new one.' },
+  { scene: 'boba', punch: 'heart', total: 10, punched: 9, title: 'One hole punch short.', story: 'It turned up the week after you started a new one.' },
   { scene: 'loaf', punch: 'bread', total: 8, punched: 7, title: 'Went through the wash.', story: 'Back pocket. Warm cycle.', damage: wash, className: 'is-washed' },
   { scene: 'pot', punch: 'cup', total: 8, punched: 5, title: 'Had coffee spilled on it.', story: 'A coffee you paid for.', damage: coffeeRing },
   { scene: 'teapot', punch: 'leaf', total: 6, punched: 4, title: 'The dog got it.', story: 'The dog didn’t get a free tea either.', damage: dogBite },

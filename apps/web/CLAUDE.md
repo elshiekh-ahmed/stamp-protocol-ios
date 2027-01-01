@@ -41,8 +41,9 @@ the backend contract.
   `counter.webp`, for phones: when the counter changes, cut it again. The page is about punch cards, not
   pictures that fill in: `src/landing/punch-card.ts` puts a drawn scene over a strip of real holes. A card without
   a scene looks empty.
-  The print in the frame is `wall-print.ts`.
+  The print in the frame is `wall-print.ts`: reward marks in the corners, food between them.
   How a card works (`card-3d.ts`, `clippings.ts`) and the wallet run on scrolling (`motion.ts`); the rest just plays.
+  The wallet (`wallet.ts`) is one shape that turns into the phone, held on screen meanwhile, with the same three cards in both.
   There is one 3D card, and it stays matte paper: grain, a cut edge, no gloss. The drawer of lost cards is `lost-cards.ts`.
 - **Places** (`src/screens/discover.ts`, `src/styles/discover.css`): plain cream with softer grain, so the cards bring
   the colour. Pictures tell it, not sentences: three tiles for how JOEYY works (`src/landing/story.ts`), and on each
@@ -50,7 +51,8 @@ the backend contract.
   A new treat is drawn in the same hand as the others (`src/landing/art/treat-*.webp`) with nothing behind it.
 - **Page styles** (`landing.css`, `discover.css`) load with their page and stay loaded after it. Keep every rule inside the
   file's `:where(.landing)` or `:where(.discover)` block, so none of them reaches another page.
-- **Copy:** plain words from the diner's side, sentence case, short. Buttons say what happens.
+- **Copy:** plain words from the diner's side, sentence case, short. Buttons say what happens. JOEYY is a rewards app for
+  local spots, not just cafes or food: talk about being a regular, completing stamp cards and earning rewards. Any single spot is an example, never the point.
 - **Security:** never trust the browser. Every tap is checked on the server, counters must go up,
   rewards are used once, pass links only open stamp cards. Never log or commit secrets: `.wallet/`
   (signing key, certificates) and `.demo/` stay git-ignored.

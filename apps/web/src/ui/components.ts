@@ -210,7 +210,7 @@ function accountLink() {
 }
 
 /**
- * The bar at the top of every page: the wordmark, the cafes, and signing in (or you), the same on a
+ * The bar at the top of every page: the wordmark, the places, and signing in (or you), the same on a
  * phone and a computer. The wordmark is also the way to your cards, once you have one. Rewards and the
  * business site are in the footer. `bare` leaves only the wordmark, for a tap being checked. `corner` is
  * the bigger one, with the wordmark in the very corner, on the landing page and Places.
@@ -221,7 +221,7 @@ export function header(options: { bare?: boolean; corner?: boolean } = {}) {
     { class: `topbar${options.corner ? ' is-corner' : ''}` },
     wordmark('/', '', 'Joeyy home'),
     options.bare ? null : el('nav', { class: 'nav', 'aria-label': 'Main' },
-      navLink('/discover', 'Our cafes', el('span', {}, 'our', el('span', { class: 'nav-dot' }), 'cafes')),
+      navLink('/discover', 'Our places', el('span', {}, 'our', el('span', { class: 'nav-dot' }), 'places')),
       accountLink()),
   );
 }
@@ -442,7 +442,7 @@ async function previewConsent(provider: SignInProvider) {
         el('div', { class: 'consent-account' },
           el('span', { class: 'consent-avatar', 'aria-hidden': 'true' }, 'S'),
           el('span', {}, el('span', { class: 'consent-name' }, 'Sample Diner'), el('span', { class: 'consent-email' }, SAMPLE_EMAILS[provider]))),
-        el('p', { class: 'sheet-text' }, 'JOEYY gets your name and email to find your cards. Restaurants never see them.'),
+        el('p', { class: 'sheet-text' }, 'JOEYY gets your name and email to find your cards. Businesses never see them.'),
         el('button', { class: 'button button-primary', type: 'button', onclick: () => finish(true) }, `Sign in with ${name}`),
         el('button', { class: 'button button-quiet', type: 'button', onclick: () => finish(false) }, 'Cancel'),
         el('p', { class: 'consent-foot' }, `On a real phone, ${name} shows this on its own page. Here it signs in to the sample account.`),
@@ -508,7 +508,7 @@ export function signInSheet(api: StampApi, onSignedIn: SignedIn, mode: 'signin' 
           emailSheet(api, onSignedIn, mode);
         },
       }, mailGlyph(), 'Use my email'),
-      el('p', { class: 'signin-small' }, 'No password. Restaurants never see your name or email.'),
+      el('p', { class: 'signin-small' }, 'No password. Businesses never see your name or email.'),
       el('button', { class: 'button button-quiet', type: 'button', onclick: close }, 'Not now'),
     );
   }, mode === 'signin' ? 'Sign in' : 'Keep your stamps');
@@ -604,7 +604,7 @@ function emailSheet(api: StampApi, onSignedIn: SignedIn, mode: 'save' | 'signin'
         el('h2', { class: 'sheet-title' }, mode === 'signin' ? 'Sign in with your email' : 'Keep your stamps'),
         el('label', { class: 'field-label', for: 'email' }, 'Email'),
         input,
-        el('p', { class: 'field-help', id: 'email-help' }, 'We’ll email you a 6-digit code. Restaurants never see your email.'),
+        el('p', { class: 'field-help', id: 'email-help' }, 'We’ll email you a 6-digit code. Businesses never see your email.'),
         error,
         submit,
         el('button', { class: 'button button-quiet', type: 'button', onclick: close }, 'Cancel'),

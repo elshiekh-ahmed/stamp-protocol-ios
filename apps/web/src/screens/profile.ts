@@ -44,7 +44,7 @@ function holderField(api: StampApi, identity: Identity) {
       { class: 'bio-form', novalidate: true },
       el('label', { class: 'field-label', for: 'display-name' }, 'What should we call you?'),
       input,
-      el('p', { class: 'field-help', id: 'name-help' }, 'Only you see this. Restaurants see visits, never names.'),
+      el('p', { class: 'field-help', id: 'name-help' }, 'Only you see this. Businesses see visits, never names.'),
       error,
       el('div', { class: 'bio-form-actions' }, save, cancel),
     );

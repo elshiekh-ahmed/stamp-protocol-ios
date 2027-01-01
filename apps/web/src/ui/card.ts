@@ -81,7 +81,7 @@ export function stampCard(state: CardState, options: { shown?: number } = {}): C
 
   const status = el('p', { class: 'card-status' });
   const count = el('span', { class: 'card-number' });
-  const tag = el('span', { class: 'card-full' }, 'Card full!');
+  const tag = el('span', { class: 'card-full' }, 'Card complete!');
   const showCount = (stamps: number) => {
     status.textContent = cardStatus(state, stamps);
     count.textContent = String(stamps);

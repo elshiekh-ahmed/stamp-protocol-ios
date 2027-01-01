@@ -2,6 +2,7 @@ import '../styles/punch-card.css';
 import type { Punch } from '../api/types';
 import { svg } from '../ui/dom';
 import { punchGroup, punchTilt } from '../ui/punch';
+import cafeBoba from './art/cafe-boba.webp';
 import cafeCup from './art/cafe-cup.webp';
 import cafeLoaf from './art/cafe-loaf.webp';
 import cafePot from './art/cafe-pot.webp';
@@ -14,11 +15,12 @@ import localCup from './art/local-cup.webp';
 // flecks the ink missed, because every cafe has its own punch and number of visits. The holes are real:
 // whatever is behind the card shows through. landing.css moves the holes and the paper that falls out.
 
-/** Each scene, the ink its strip is printed in, and its last visit's seal with the lettering on it. */
+/** Each scene, the ink its strip is printed in, and its last visit's seal with the star on it. */
 const YELLOW_SEAL = ['var(--print-yellow)', 'var(--print-navy)'] as const;
 const SCENES = {
   // This one is seen on yellow paper, where a yellow seal would look like a hole.
   local: [localCup, 'var(--print-coral)', ['var(--print-green)', 'var(--print-cream)']],
+  boba: [cafeBoba, 'var(--print-magenta)', YELLOW_SEAL],
   cup: [cafeCup, 'var(--print-blue)', YELLOW_SEAL],
   loaf: [cafeLoaf, 'var(--print-coral)', YELLOW_SEAL],
   pot: [cafePot, 'var(--print-green)', YELLOW_SEAL],
@@ -56,15 +58,15 @@ function curve(points: Point[]) {
     `Q${point[0].toFixed(1)} ${point[1].toFixed(1)} ${middle(point, points[(index + 1) % points.length])}`).join('')}Z`;
 }
 
-/** A rounded box cut out by hand. */
-export function roughBox(x: number, y: number, width: number, height: number, radius: number, seed: number, wobble = 2.2) {
+/** A rounded box cut out by hand. `bends` is how many bends a side has, for one that changes size; otherwise its length decides. */
+export function roughBox(x: number, y: number, width: number, height: number, radius: number, seed: number, wobble = 2.2, bends = 0) {
   const points: Point[] = [];
   const add = (px: number, py: number) => {
     const n = seed + points.length;
     points.push([px + (scatter(n) - 0.5) * 2 * wobble, py + (scatter(n + 0.5) - 0.5) * 2 * wobble]);
   };
   const side = (from: Point, to: Point) => {
-    const steps = Math.max(1, Math.round(Math.hypot(to[0] - from[0], to[1] - from[1]) / 26));
+    const steps = bends || Math.max(1, Math.round(Math.hypot(to[0] - from[0], to[1] - from[1]) / 26));
     for (let step = 0; step <= steps; step += 1) add(from[0] + ((to[0] - from[0]) * step) / steps, from[1] + ((to[1] - from[1]) * step) / steps);
   };
   const [right, bottom, r] = [x + width, y + height, radius];
@@ -91,7 +93,7 @@ export function roughCircle(x: number, y: number, radius: number, seed: number) 
 }
 
 /** The last visit's seal: a scalloped circle around 0 0. */
-function roughSeal(radius: number, seed: number) {
+export function roughSeal(radius: number, seed: number) {
   const count = 28;
   return curve(Array.from({ length: count }, (_, index): Point => {
     const angle = (index / count) * Math.PI * 2;
@@ -119,7 +121,7 @@ function whenNear(card: Element, picture: SVGImageElement, src: string) {
 let made = 0;
 
 export function punchCard({ scene, punch, total, punched }: CardOptions) {
-  const [picture, ink, [sealInk, lettering]] = SCENES[scene];
+  const [picture, ink, [sealInk, starInk]] = SCENES[scene];
   const id = `punch-card-${(made += 1)}`;
   const seed = made * 40;
   const columns = total <= 3 ? total : Math.ceil(total / 2);
@@ -141,7 +143,7 @@ export function punchCard({ scene, punch, total, punched }: CardOptions) {
     ? mark(spots[index], 'var(--print-navy)', ink)
     : svg('g', {},
         svg('path', { d: roughSeal(radius, seed), fill: sealInk }),
-        svg('text', { class: 'spot-free', y: (radius * 0.2).toFixed(1), 'font-size': (radius * 0.66).toFixed(1), fill: lettering }, 'Free')));
+        punchGroup('star', starInk, '', `scale(${(radius / 32).toFixed(3)}) translate(-20 -20)`)));
 
   // In a mask, white is kept and black is cut away.
   const holes = spots.map((spot, index) =>

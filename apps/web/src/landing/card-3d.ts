@@ -59,7 +59,7 @@ export function paperCard({ upTo, turn, drop, onCount, ...design }: Options) {
     const full = count() === total;
     onCount(count());
     root.classList.toggle('is-full', full);
-    hit.setAttribute('aria-label', full ? 'Card full. Start a new card' : `Punch the card. ${count()} of ${total} punched`);
+    hit.setAttribute('aria-label', full ? 'Card complete. Start a new card' : `Punch the card. ${count()} of ${total} punched`);
   };
 
   function open(index: number) {
@@ -131,7 +131,7 @@ export function paperCard({ upTo, turn, drop, onCount, ...design }: Options) {
       open(index);
       label();
       const full = count() === total;
-      announce(full ? 'Card full. A free coffee.' : `${count()} of ${total} punched`);
+      announce(full ? 'Card complete — you’ve earned a reward.' : `${count()} of ${total} punched`);
       if (full && !calm) throwBits(root, 32, ['var(--print-coral)', 'var(--print-green)', 'var(--print-cream)', 'var(--print-navy)'], 170, 420, 1500);
     };
     if (calm) return land();

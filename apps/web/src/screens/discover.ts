@@ -54,7 +54,7 @@ export async function discoverScreen(api: StampApi, initialQuery = '') {
     if (!shown.length) {
       list.replaceChildren(el('li', {}, emptyState(places.length
         ? { title: 'You’ve been everywhere', text: 'You have a card at every place using JOEYY so far.', action: { label: 'Open your cards', href: '/c' } }
-        : { title: 'No cafes here yet', text: 'Cafes using JOEYY will show up here. Run one?', action: { label: 'Make your card', href: '/business' } })));
+        : { title: 'No places here yet', text: 'Places using JOEYY will show up here. Run one?', action: { label: 'Make your card', href: '/business' } })));
     }
   };
 

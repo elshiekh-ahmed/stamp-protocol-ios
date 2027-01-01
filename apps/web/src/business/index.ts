@@ -113,7 +113,7 @@ export async function landingScreen() {
     return;
   }
   const sample = draftFrom(null, null);
-  Object.assign(sample, { name: 'Your place', location: 'Your neighbourhood', reward: 'A free coffee', punches: 8 });
+  Object.assign(sample, { name: 'Your place', location: 'Your neighbourhood', reward: 'Your reward', punches: 8 });
   page(
     null,
     undefined,

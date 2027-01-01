@@ -84,7 +84,7 @@ themselves are the iPhone app's: cut paper in the café's own colours.
 - **Your cards** (`/c`): the five closest to a reward as posters you swipe through, then **All cards** as colour
   bars with a big count. **Edit order** adds up and down buttons. A card is its own page (`/c?open=<businessId>`),
   so Back and shared links work.
-- **The header** (`header()` in `src/ui/components.ts`): our•cafes (Places) and Sign in, the same on a phone and a
+- **The header** (`header()` in `src/ui/components.ts`): our•places and Sign in, the same on a phone and a
   computer. Sign in opens the sign-in sheet; once signed in it's You, the way to `/me`. The wordmark opens your
   cards once you have one. Rewards and the business site are in the footer. On a computer the card also sits beside its sections.
 - **Things that change over time** (`src/ui/progress.ts`), worked out from `recentVisits` with no

@@ -80,12 +80,12 @@
   text-decoration: none;
 }
 
-/* A drawn line, not an underline, which would break at the dot in our•cafes. */
+/* A drawn line, not an underline, which would break at the dot in our•places. */
 .nav-link[aria-current='page'] {
   background: linear-gradient(currentColor, currentColor) 50% calc(50% + 0.8em) / calc(100% - 22px) 2px no-repeat;
 }
 
-/* The dot between "our" and "cafes": drawn, so it sits at the middle of the small letters in any font. */
+/* The dot between "our" and "places": drawn, so it sits at the middle of the small letters in any font. */
 .nav-dot {
   display: inline-block;
   width: 0.28em;

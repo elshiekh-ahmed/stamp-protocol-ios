@@ -1,9 +1,4 @@
 import { el } from '../ui/dom';
-import bigCup from './art/big-cup.webp';
-import cardBlue from './art/card-blue.webp';
-import cardCream from './art/card-cream.webp';
-import cardGreen from './art/card-green.webp';
-import cardYellow from './art/card-yellow.webp';
 import counter from './art/counter.webp';
 import counterPhone from './art/counter-phone.webp';
 import flowers from './art/flowers.webp';
@@ -12,11 +7,10 @@ import phone from './art/phone.webp';
 import plant from './art/plant.webp';
 import regularCup from './art/regular-cup.webp';
 import seal from './art/seal.webp';
-import shelf from './art/shelf.webp';
 import stand from './art/stand.webp';
+import starSeal from './art/star-seal.webp';
 import stools from './art/stools.webp';
 import tearCream from './art/tear-cream.webp';
-import tearNavy from './art/tear-navy.webp';
 import tearPink from './art/tear-pink.webp';
 import tearSage from './art/tear-sage.webp';
 import tearSky from './art/tear-sky.webp';
@@ -28,31 +22,24 @@ import treatCup from './art/treat-cup.webp';
 import treatLoaf from './art/treat-loaf.webp';
 import treatPot from './art/treat-pot.webp';
 import treatTeapot from './art/treat-teapot.webp';
-import wallet from './art/wallet.webp';
 import waves from './art/waves.webp';
 
 // The artwork of the landing page and Places: drawn, grainy prints from the design, on transparent paper. Anything that
-// moves is a file of its own (a card, the regular's cup, the waves on the stand); landing.css puts it
+// moves is a file of its own (the regular's cup, the waves on the stand); landing.css puts it
 // back in its place. The steam (three drawings in a strip) and the grain are in landing.css too, and the
-// punch cards that change are drawn in punch-card.ts. Sizes are the files' own, so nothing jumps on load.
+// punch cards and the wallet, which change, are drawn in punch-card.ts and wallet.ts. Sizes are the files' own, so nothing jumps on load.
 
 const ART = {
-  bigCup: [bigCup, 940, 530],
-  cardBlue: [cardBlue, 556, 477],
-  cardCream: [cardCream, 521, 389],
-  cardGreen: [cardGreen, 518, 384],
-  cardYellow: [cardYellow, 556, 471],
   flowers: [flowers, 520, 620],
   lamp: [lamp, 380, 600],
   phone: [phone, 152, 280],
   plant: [plant, 540, 600],
   regularCup: [regularCup, 280, 172],
   seal: [seal, 360, 360],
-  shelf: [shelf, 3600, 600],
   stand: [stand, 302, 418],
+  starSeal: [starSeal, 760, 760],
   stools: [stools, 3600, 600],
   tearCream: [tearCream, 3600, 88],
-  tearNavy: [tearNavy, 3600, 88],
   tearPink: [tearPink, 3600, 88],
   tearSage: [tearSage, 3600, 88],
   tearSky: [tearSky, 3600, 88],
@@ -64,7 +51,6 @@ const ART = {
   treatLoaf: [treatLoaf, 460, 420],
   treatPot: [treatPot, 375, 460],
   treatTeapot: [treatTeapot, 456, 286],
-  wallet: [wallet, 1000, 500],
   waves: [waves, 80, 140],
 } as const;
 

@@ -29,7 +29,7 @@ export function cardRules(state: CardState) {
       { class: 'rule-chips' },
       ...([
         ['1', 'stamp each visit'],
-        [String(card.requiredPunches), 'stamps fill the card'],
+        [String(card.requiredPunches), 'stamps complete the card'],
         ['No', 'expiry date on rewards'],
       ] as const).map(([figure, words]) =>
         el('li', { class: 'rule-chip' }, el('span', { class: 'rule-figure' }, figure), el('span', { class: 'rule-words' }, words))),
