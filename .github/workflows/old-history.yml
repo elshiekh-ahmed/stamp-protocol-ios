@@ -1,0 +1,50 @@
+name: Old history check
+
+# On 2027-01-01 the history of every branch was rewritten so commits from Dec 25 on carry the right author
+# (same code, new commit IDs). A copy cloned before then still has the old commits; merging it would bring them back
+# twice. This fails any pull request that contains them, and says how to fix the copy.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  old-history:
+    name: No commits from the old history
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check the pull request's commits
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+        run: |
+          old=$(git log --format='%h %s' --author='elahmed@microsoft.com' "$BASE..$HEAD")
+          old+=$(git log --format='%h %s' --committer='elahmed@microsoft.com' "$BASE..$HEAD")
+          if [ -z "$old" ]; then echo "No old-history commits."; exit 0; fi
+          {
+            echo "## This branch has commits from before the 2027-01-01 history rewrite"
+            echo
+            echo "The code on GitHub is the same; only commit IDs changed. Your copy of the repo still has the old ones."
+            echo "Fix it (nothing on GitHub is lost):"
+            echo
+            echo '```'
+            echo "git fetch origin"
+            echo "git switch main && git reset --hard origin/main"
+            echo "# Then, for this branch: note any commits of your own, reset, and re-apply them"
+            echo "git log --oneline origin/main..$BRANCH --no-merges --author=\"\$(git config user.email)\""
+            echo "git switch $BRANCH && git reset --hard origin/main && git cherry-pick <your commits, oldest first>"
+            echo "git push --force-with-lease"
+            echo '```'
+            echo
+            echo "Old commits found:"
+            echo '```'
+            echo "$old" | sort -u | head -20
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          exit 1
