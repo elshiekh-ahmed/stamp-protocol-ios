@@ -369,6 +369,7 @@ final class BusinessStoreTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(contrast(PaperCard.ink, theme.solid), 4.5, "Name on \(palette.name)")
             for mood in CardMood.allCases {
                 theme.cardMood = mood
+                XCTAssertGreaterThanOrEqual(contrast(theme.trayInk, theme.trayPaper), 4.5, "Product card in \(palette.name) \(mood)")
                 XCTAssertGreaterThanOrEqual(contrast(theme.panelInk, theme.panel), 4.5, "Text on \(palette.name) \(mood)")
                 XCTAssertGreaterThanOrEqual(contrast(theme.rewardInk, theme.panel), 4.5, "Reward on \(palette.name) \(mood)")
                 XCTAssertGreaterThanOrEqual(contrast(theme.stampInk, theme.panel), 2, "Stamps on \(palette.name) \(mood)")
@@ -377,14 +378,129 @@ final class BusinessStoreTests: XCTestCase {
     }
 
     func testEveryKindOfBusinessStartsWithAFinishedCard() throws {
-        for kind in BusinessKind.all {
-            var draft = ProgramDraft.starter
-            kind.apply(to: &draft)
+        for kind in ReadyCard.all {
+            let draft = kind.draft(from: .starter)
             XCTAssertTrue(CardPalette.all.contains { $0.name == kind.palette && $0.matches(draft.design.theme) }, kind.name)
             XCTAssertEqual(draft.design.theme.punchShape, kind.punch)
             XCTAssertEqual(draft.design.theme.cardLook, kind.look)
-            if kind.name != "Other" { XCTAssertNoThrow(try draft.validated(), kind.name) }
+            XCTAssertEqual(draft.design.theme.products ?? [], kind.products)
+            XCTAssertLessThanOrEqual(kind.products.count, CardProduct.limit)
+            if kind.name != "Big name" { XCTAssertNoThrow(try draft.validated(), kind.name) }
         }
+    }
+
+    func testAnyBusinessIsAmongTheFirstCardsShown() {
+        let card = ReadyCard.all.prefix(6).first { $0.name == "Any business" }
+        XCTAssertEqual(card?.products.allSatisfy(\.isForAnyone), true, "It says nothing about what's sold")
+    }
+
+    @MainActor func testAnUnpublishedCardSurvivesClosingTheApp() {
+        let store = makeStore()
+        var setup = BusinessSetup(name: "Kite Repair", card: "Any business")
+        setup.drafts["Any business"] = ReadyCard.all.first { $0.name == "Any business" }?.draft(from: .starter)
+        store.saveSetup(setup)
+        XCTAssertEqual(makeStore().state.setup, setup)
+        XCTAssertNil(makeStore().business, "Nothing exists until it's published")
+    }
+
+    @MainActor func testUnpublishedChangesToALiveCardSurviveClosingTheApp() throws {
+        let store = makeStore()
+        try store.saveBusiness(name: "Kite Repair", location: "", logoPNG: nil)
+        let live = try store.publish(ReadyCard.all[0].draft(from: .starter))
+        var draft = ProgramDraft(version: live)
+        draft.rewardDescription = "Two lattes"
+        let edit = CardEdit(basedOn: live.id, draft: draft)
+        store.saveEdit(edit)
+        XCTAssertEqual(makeStore().state.edit, edit)
+        XCTAssertEqual(makeStore().currentProgram, live, "Customers still have the published one")
+        store.startOver()
+        XCTAssertNil(makeStore().state.edit)
+    }
+
+    func testALogoStampAsksForALogoUnlessTheShopHasItsOwnShape() {
+        func draft(_ name: String) -> ProgramDraft { ReadyCard.all.first { $0.name == name }!.draft(from: .starter) }
+        var logo = draft("Your logo")
+        XCTAssertTrue(logo.needsLogo(nil))
+        XCTAssertFalse(logo.needsLogo(Data([1])))
+        logo.useStarForLogo()
+        XCTAssertEqual(logo.design.theme.products, [.tokenStar])
+        XCTAssertFalse(logo.needsLogo(nil))
+        for name in ["Barber", "Florist", "Pet shop", "Spa", "Bookshop", "Lattes"] { XCTAssertFalse(draft(name).needsLogo(nil), name) }
+        var mixed = draft("Any business")
+        mixed.design.theme.products = [.tokenStar, .tokenLogo]
+        mixed.useStarForLogo()
+        XCTAssertEqual(mixed.design.theme.products, [.tokenStar], "Never the same stamp twice")
+    }
+
+    @MainActor func testGettingStartedFollowsWhatIsReallyDone() throws {
+        let store = makeStore()
+        try store.saveBusiness(name: "Kite Repair", location: "", logoPNG: nil)
+        XCTAssertTrue(StartStep.allCases.allSatisfy { !store.isDone($0) })
+        try store.publish(ReadyCard.all[0].draft(from: .starter))
+        store.finish(.tryIt)
+        XCTAssertEqual(makeStore().business?.doneSteps, ["tryIt"])
+        XCTAssertEqual(StartStep.allCases.first { !store.isDone($0) }, .stand)
+    }
+
+    func testProductRowsAreEven() {
+        // Wide enough for three across, like the opened card.
+        let rows = (3...12).map { count in
+            Dictionary(grouping: ProductLayout(products: [.latteHeart], count: count, in: CGSize(width: 330, height: 340)).spots, by: \.center.y)
+                .sorted { $0.key < $1.key }.map(\.value.count)
+        }
+        XCTAssertEqual(rows[4], [2, 3, 2])
+        XCTAssertEqual(rows[5], [3, 2, 3])
+        XCTAssertEqual(rows[7], [2, 3, 3, 2])
+        for row in rows { XCTAssertEqual(row, row.reversed()) }
+    }
+
+    func testProductCardsFitEveryNumberOfStamps() {
+        let room = CGSize(width: 326, height: 330), mixes: [[CardProduct]] = [[.latteHeart], [.bobaMilk, .icedLatte], [.togoRed, .doughnutPink, .latteTulip]]
+        for products in mixes {
+            for count in ProgramDraft.punchRange {
+                let layout = ProductLayout(products: products, count: count, in: room)
+                XCTAssertEqual(layout.spots.count, count)
+                let cells = layout.spots.map { CGRect(x: $0.center.x - layout.cell.width / 2, y: $0.center.y - layout.cell.height / 2,
+                                                      width: layout.cell.width, height: layout.cell.height).insetBy(dx: 0.5, dy: 0.5) }
+                for (index, cell) in cells.enumerated() {
+                    XCTAssertTrue(CGRect(origin: .zero, size: room).contains(cell), "\(count) stay on the card")
+                    XCTAssertFalse(cells.dropFirst(index + 1).contains { $0.intersects(cell) }, "\(count) don't overlap")
+                }
+                XCTAssertEqual(Set(layout.spots.map(\.product)), Set(products.prefix(count)), "Everything chosen is on the card")
+                XCTAssertGreaterThan(layout.cell.width, 44, "\(count) are big enough to recognise")
+            }
+        }
+    }
+
+    @MainActor func testEveryKindOfStampMakesACardThatCanBePublished() throws {
+        for kind in StampKind.all {
+            var draft = ProgramDraft.starter
+            StampKind.set([kind], on: &draft.design)
+            draft.rewardDescription = kind.reward
+            XCTAssertNoThrow(try draft.validated(), kind.name)
+            XCTAssertEqual(StampKind.on(draft.design.theme), [kind], "The picker shows what's on the card")
+            XCTAssertNotNil(CardPalette.all.first { $0.name == kind.palette }, kind.name)
+            for product in kind.products { XCTAssertNotNil(product.image, product.rawValue) }
+        }
+        XCTAssertEqual(Set(StampKind.all.map(\.name)).count, StampKind.all.count)
+        XCTAssertEqual(StampShelf.allCases.flatMap(\.kinds).map(\.name).sorted(), StampKind.all.map(\.name).sorted(), "Every stamp is on one shelf")
+    }
+
+    func testMixingStampsKeepsToFourAndOnePrintedSeal() {
+        func kind(_ name: String) -> StampKind { StampKind.all.first { $0.name == name }! }
+        var design = ProgramDraft.starter.design
+        for names in [["Latte", "Boba"], ["Latte", "Boba", "Cookie"], ["Latte", "Croissant", "Star", "Paw"]] {
+            StampKind.set(names.map(kind), on: &design)
+            XCTAssertLessThanOrEqual(design.theme.products?.count ?? 0, CardProduct.limit)
+            XCTAssertEqual(StampKind.on(design.theme).map(\.name), names)
+        }
+        XCTAssertTrue(StampKind.clash(kind("Paw"), with: [kind("Scissors")]))
+        StampKind.set([kind("Scissors"), kind("Star"), kind("Paw")], on: &design)
+        XCTAssertEqual(StampKind.on(design.theme).map(\.name), ["Star", "Paw"], "The newest shape takes the seal")
+    }
+
+    @MainActor func testEveryProductOnAReadyCardHasItsPicture() {
+        for product in Set(ReadyCard.all.flatMap(\.products)) { XCTAssertNotNil(product.image, product.rawValue) }
     }
 
     func testPunchShapeIsSavedAndOlderCardsStayBeans() throws {

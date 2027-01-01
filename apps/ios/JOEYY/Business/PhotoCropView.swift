@@ -1,11 +1,9 @@
 import SwiftUI
 
-/// Chooses the part of a photo that goes on the card. Cards show it wider or narrower in different places, so the
-/// dashes mark what is always in view.
+/// Chooses the part of a photo that shows. On a card the lower half is shaded, because that's where the stamps go.
 struct PhotoCropView: View {
-    static let aspect: CGFloat = 1.5
-
     let image: UIImage
+    var kind = PictureKind.cover
     let onCancel: () -> Void
     let onDone: (Data) -> Void
     @State private var zoom: CGFloat = 1
@@ -14,7 +12,7 @@ struct PhotoCropView: View {
     @GestureState private var drag = CGSize.zero
     @GestureState private var pinch: CGFloat = 1
 
-    private var frame: CGSize { CGSize(width: width, height: width / Self.aspect) }
+    private var frame: CGSize { CGSize(width: width, height: width / kind.aspect) }
     private var liveZoom: CGFloat { min(max(zoom * pinch, 1), 4) }
     private var liveOffset: CGSize {
         Self.clamped(CGSize(width: offset.width + drag.width, height: offset.height + drag.height),
@@ -27,7 +25,8 @@ struct PhotoCropView: View {
                 VStack(alignment: .leading, spacing: 20) {
                     PageTitle(text: "Move your photo")
                         .accessibilityAddTraits(.isHeader)
-                    Text("Drag and zoom. Keep the best part inside the dashes, where it always shows.")
+                    Text(kind == .cover ? "Drag and zoom. Keep the best part near the top, above the stamps."
+                        : "Drag and zoom. Your logo covers the bottom left corner.")
                         .foregroundStyle(Color.muted)
                         .fixedSize(horizontal: false, vertical: true)
                     photo
@@ -63,7 +62,7 @@ struct PhotoCropView: View {
 
     private var photo: some View {
         Color.clear
-            .aspectRatio(Self.aspect, contentMode: .fit)
+            .aspectRatio(kind.aspect, contentMode: .fit)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = max(1, $0) }
             .overlay {
                 Image(uiImage: image).resizable().scaledToFill()
@@ -74,11 +73,20 @@ struct PhotoCropView: View {
             }
             .clipShape(.rect(cornerRadius: PaperCard.cornerRadius))
             .overlay {
-                RoundedRectangle(cornerRadius: 10)
-                    .strokeBorder(.white, style: StrokeStyle(lineWidth: 2, dash: [7, 6]))
-                    .shadow(color: .black.opacity(0.6), radius: 1.5)
-                    .frame(width: frame.width * 0.78, height: frame.height * 0.5)
+                if kind == .cover {
+                    VStack(spacing: 0) {
+                        Color.clear
+                        ZStack {
+                            Color.black.opacity(0.5)
+                            Text("Your name and stamps go here")
+                                .font(.system(.subheadline, design: .rounded).weight(.heavy)).foregroundStyle(.white)
+                                .multilineTextAlignment(.center).padding(12)
+                        }
+                        .frame(height: frame.height * 0.515)
+                    }
+                    .clipShape(.rect(cornerRadius: PaperCard.cornerRadius))
                     .allowsHitTesting(false)
+                }
             }
             .contentShape(Rectangle())
             .gesture(
@@ -95,6 +103,8 @@ struct PhotoCropView: View {
             .accessibilityElement()
             .accessibilityLabel("Your photo")
             .accessibilityIdentifier("crop.photo")
+            .frame(maxWidth: kind == .cover ? 340 : 512)
+            .frame(maxWidth: .infinity)
     }
 
     /// The size the whole photo is drawn at.
