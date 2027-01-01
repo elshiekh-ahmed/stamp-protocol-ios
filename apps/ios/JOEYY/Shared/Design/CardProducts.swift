@@ -132,19 +132,17 @@ struct ProductLayout {
         hasCups = products.contains { !$0.isRound }
         let unit = hasCups ? CGSize(width: 82, height: 143) : CGSize(width: 110, height: 94)
         let largest: CGFloat = hasCups ? 1.3 : 1.2
-        func fit(_ rows: Int) -> CGFloat {
-            let columns = CGFloat((count + rows - 1) / rows)
-            return min(largest, size.width / (columns * unit.width), size.height / (CGFloat(rows) * unit.height))
+        func fit(_ widths: [Int]) -> CGFloat {
+            min(largest, size.width / (CGFloat(widths.max() ?? 1) * unit.width), size.height / (CGFloat(widths.count) * unit.height))
         }
-        let rows = (1...4).max { fit($0) < fit($1) } ?? 2
-        scale = max(0.01, fit(rows))
+        // The biggest products win, but rows that look the same from the top and the bottom beat slightly bigger ones.
+        func score(_ widths: [Int]) -> CGFloat {
+            fit(widths) * (widths == widths.reversed() ? 1 : 0.75) * (1 - 0.01 * CGFloat(widths.count))
+        }
+        let widths = (1...min(4, max(1, count))).map { Self.rows(of: count, in: $0) }.max { score($0) < score($1) } ?? [count]
+        let rows = widths.count
+        scale = max(0.01, fit(widths))
         cell = CGSize(width: unit.width * scale, height: unit.height * scale)
-        let base = count / rows, extra = count % rows
-        // One left over goes in the middle row, two go in the outer rows: 3, 2, 3.
-        let widths = (0..<rows).map { row -> Int in
-            guard rows == 3 else { return base + (row < extra ? 1 : 0) }
-            return base + (extra == 1 ? (row == 1 ? 1 : 0) : extra == 2 ? (row == 1 ? 0 : 1) : 0)
-        }
         var spots: [Spot] = []
         for (row, width) in widths.enumerated() {
             for column in 0..<width {
@@ -154,6 +152,18 @@ struct ProductLayout {
             }
         }
         self.spots = spots
+    }
+
+    /// How many go in each row, as even as they can be: 3, 2, 3 for eight and 2, 3, 3, 2 for ten.
+    static func rows(of count: Int, in rows: Int) -> [Int] {
+        let base = count / rows
+        let longer: Set<Int> = switch (rows, count % rows) {
+        case (3, 1): [1]
+        case (3, 2): [0, 2]
+        case (4, 2): [1, 2]
+        case (_, let extra): Set(0..<extra)
+        }
+        return (0..<rows).map { base + (longer.contains($0) ? 1 : 0) }
     }
 
     /// The products take turns. Each time round starts one further on, so the same one isn't always above itself.

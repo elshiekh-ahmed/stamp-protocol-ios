@@ -413,6 +413,18 @@ final class BusinessStoreTests: XCTestCase {
         XCTAssertEqual(StartStep.allCases.first { !store.isDone($0) }, .stand)
     }
 
+    func testProductRowsAreEven() {
+        // Wide enough for three across, like the opened card.
+        let rows = (3...12).map { count in
+            Dictionary(grouping: ProductLayout(products: [.latteHeart], count: count, in: CGSize(width: 330, height: 340)).spots, by: \.center.y)
+                .sorted { $0.key < $1.key }.map(\.value.count)
+        }
+        XCTAssertEqual(rows[4], [2, 3, 2])
+        XCTAssertEqual(rows[5], [3, 2, 3])
+        XCTAssertEqual(rows[7], [2, 3, 3, 2])
+        for row in rows { XCTAssertEqual(row, row.reversed()) }
+    }
+
     func testProductCardsFitEveryNumberOfStamps() {
         let room = CGSize(width: 326, height: 330), mixes: [[CardProduct]] = [[.latteHeart], [.bobaMilk, .icedLatte], [.togoRed, .doughnutPink, .latteTulip]]
         for products in mixes {
