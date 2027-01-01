@@ -196,10 +196,10 @@ public sealed class ConfigAndSigningTests : IDisposable
             ("paper", Program("#6DB58A", "dark", "Book")),
         })
         {
-            foreach (var (stamps, target) in new[] { (5, 8), (0, 3), (12, 12) })
+            foreach (var (stamps, target) in new[] { (5, 8), (0, 3), (6, 10), (4, 7), (12, 12) })
             {
-                var card = GoldenCard with { CafeName = "Corner Shop", Stamps = stamps, Target = target, Punch = "star", Design = CardDesign.For(program) };
-                foreach (var (kind, png) in new[] { ("artwork", WalletCardArt.Artwork(card, 3)), ("strip", WalletCardArt.Strip(card, 3)), ("logo", WalletCardArt.Logo(card, 160, 50, 3)) })
+                var card = GoldenCard with { CafeName = program.Theme.Mood == "bright" ? "Yesake" : name == "lattes" ? "Seaside Latte House" : "Corner Shop", Stamps = stamps, Target = target, Punch = "star", Design = CardDesign.For(program) };
+                foreach (var (kind, png) in new[] { ("artwork", WalletCardArt.Artwork(card, 3)), ("strip", WalletCardArt.Strip(card, 3)), ("logo", WalletCardArt.Logo(card, 160, 50, 3)), ("poster", WalletCardArt.Logo(card, 126, 30, 3)) })
                 {
                     Assert.InRange(png.Length, 500, 2_500_000);
                     if (folder is not null) File.WriteAllBytes(Path.Combine(folder, $"{kind}-{name}-{target}.png"), png);
@@ -214,6 +214,9 @@ public sealed class ConfigAndSigningTests : IDisposable
         var layout = ProductCardArt.Layout(["a", "b", "c", "d"], 8, new SKRect(0, 0, 330, 282));
         Assert.Equal(1, layout.Scale, 3);
         // Three rows of 3, 2 and 3, and the second time round starts two further on.
+        int[] RowsIn(float height) => [.. ProductCardArt.Layout(["a"], 10, new SKRect(0, 0, 330, height)).Spots.GroupBy(spot => spot.Center.Y).Select(row => row.Count())];
+        Assert.Equal([3, 4, 3], RowsIn(282));
+        Assert.Equal([2, 3, 3, 2], RowsIn(340));
         Assert.Equal([47, 47, 47, 141, 141, 235, 235, 235], layout.Spots.Select(spot => (int)spot.Center.Y));
         Assert.Equal(["a", "b", "c", "d", "c", "d", "a", "b"], layout.Spots.Select(spot => spot.Product));
     }

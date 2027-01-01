@@ -53,24 +53,37 @@ internal static class ProductCardArt
     {
         var hasCups = products.Any(product => !For(product).Round);
         var unit = hasCups ? new SKSize(82, 143) : new SKSize(110, 94);
-        float Fit(int rows) => new[] { hasCups ? 1.3f : 1.2f, area.Width / ((count + rows - 1) / rows * unit.Width), area.Height / (rows * unit.Height) }.Min();
-        var rows = Enumerable.Range(1, 4).MaxBy(Fit);
-        var scale = Fit(rows);
+        float Fit(int[] widths) => new[] { hasCups ? 1.3f : 1.2f, area.Width / (widths.Max() * unit.Width), area.Height / (widths.Length * unit.Height) }.Min();
+        // The biggest products win, but rows that look the same from the top and the bottom beat slightly bigger ones.
+        float Score(int[] widths) => Fit(widths) * (widths.SequenceEqual(Enumerable.Reverse(widths)) ? 1 : 0.75f) * (1 - 0.01f * widths.Length);
+        var widths = Enumerable.Range(1, Math.Min(4, count)).Select(rows => Rows(count, rows)).MaxBy(Score)!;
+        var scale = Fit(widths);
         var cell = new SKSize(unit.Width * scale, unit.Height * scale);
-        int each = count / rows, extra = count % rows;
         var spots = new List<Spot>();
-        for (var row = 0; row < rows; row++)
+        for (var row = 0; row < widths.Length; row++)
         {
-            // One left over goes in the middle row, two go in the outer rows: 3, 2, 3.
-            var width = each + (rows != 3 ? row < extra ? 1 : 0 : extra == 1 && row == 1 || extra == 2 && row != 1 ? 1 : 0);
+            var width = widths[row];
             for (var column = 0; column < width; column++)
             {
                 var shift = products.Count > 2 ? spots.Count / products.Count * 2 : 0;
-                spots.Add(new(new(area.MidX + (column - (width - 1) / 2f) * cell.Width, area.MidY + (row - (rows - 1) / 2f) * cell.Height),
+                spots.Add(new(new(area.MidX + (column - (width - 1) / 2f) * cell.Width, area.MidY + (row - (widths.Length - 1) / 2f) * cell.Height),
                     products[(spots.Count + shift) % products.Count]));
             }
         }
         return (scale, cell, spots, hasCups);
+    }
+
+    /// <summary>How many go in each row, as even as they can be: 3, 2, 3 for eight and 2, 3, 3, 2 for ten.</summary>
+    internal static int[] Rows(int count, int rows)
+    {
+        int[] longer = (rows, count % rows) switch
+        {
+            (3, 1) => [1],
+            (3, 2) => [0, 2],
+            (4, 2) => [1, 2],
+            (_, var extra) => [.. Enumerable.Range(0, extra)],
+        };
+        return [.. Enumerable.Range(0, rows).Select(row => count / rows + (longer.Contains(row) ? 1 : 0))];
     }
 
     public static void Draw(SKCanvas canvas, NativeCard card, CardDesign design, SKRect area)
