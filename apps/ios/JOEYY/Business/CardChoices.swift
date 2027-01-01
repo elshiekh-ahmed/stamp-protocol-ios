@@ -274,7 +274,7 @@ struct ItemTile: View {
             .overlay {
                 if let image = product.image {
                     Image(uiImage: image).resizable().scaledToFit().scaleEffect(product.isRound ? 1.35 : 1.25)
-                        .overlay { if product == .tokenLogo { BadgeFace(theme: theme, size: 41).offset(y: -1) } }
+                        .overlay { if product == .tokenLogo { BadgeFace(theme: theme, size: 33).offset(y: -1) } }
                 }
             }
             .clipShape(.rect(cornerRadius: 14))

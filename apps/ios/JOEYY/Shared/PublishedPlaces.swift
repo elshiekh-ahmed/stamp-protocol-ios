@@ -185,6 +185,8 @@ protocol BusinessAPI: Sendable {
     func photo(_ key: String) async throws -> Data
     /// Published places by name or client ID. Open to anyone.
     func places(matching query: String) async throws -> [PublishedPlace]
+    /// Test server only: a published place's Apple Wallet card, drawn and signed with these counts.
+    func walletCard(for place: UUID, stamps: Int, rewards: Int) async throws -> Data
 }
 
 extension EnvironmentValues {
@@ -254,6 +256,10 @@ struct HTTPBusinessAPI: BusinessAPI {
         struct Found: Decodable { let places: [PublishedPlace] }
         let found: Found = try decode(await send("GET", "v1/places", query: [URLQueryItem(name: "query", value: query)]))
         return found.places
+    }
+
+    func walletCard(for place: UUID, stamps: Int, rewards: Int) async throws -> Data {
+        try await send("POST", "v1/dev/places/\(place.uuidString.lowercased())/pass", body: JSONEncoder().encode(["stamps": stamps, "rewards": rewards]))
     }
 
     private func decode<Response: Decodable>(_ data: Data) throws -> Response {
@@ -326,6 +332,9 @@ actor UITestBusinessAPI: BusinessAPI {
         guard let photo = photos[key] else { throw BrandingError.unavailable }
         return photo
     }
+
+    /// A card can't be signed without the server.
+    func walletCard(for place: UUID, stamps: Int, rewards: Int) throws -> Data { throw AuthError.network }
 
     func places(matching query: String) -> [PublishedPlace] {
         guard let saved, let program, saved.name.localizedCaseInsensitiveContains(query) else { return [] }
