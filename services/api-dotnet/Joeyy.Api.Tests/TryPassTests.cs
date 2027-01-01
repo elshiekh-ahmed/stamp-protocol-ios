@@ -14,10 +14,15 @@ public sealed class TryPassTests : IAsyncLifetime
     public async Task InitializeAsync()
     {
         db = await TestDatabase.Create();
-        var store = new NativeStore(db.Pool);
-        app = await TestApp.Start(db.Pool, new NativeServices
+        app = await Start(prototype: true);
+    }
+
+    private Task<TestApp> Start(bool prototype)
+    {
+        var store = new NativeStore(db.Pool, prototype);
+        return TestApp.Start(db.Pool, new NativeServices
         {
-            Store = store, FactoryTest = true, PrototypeMode = false, Verify = _ => throw new InvalidOperationException(),
+            Store = store, FactoryTest = true, PrototypeMode = prototype, Verify = _ => throw new InvalidOperationException(),
             Wallet = new NativeWallet(store, new WalletOptions("https://native.example.test", "pass.com.example.native", (card, pass) =>
             {
                 (drawn, token) = (card, pass);
@@ -33,6 +38,14 @@ public sealed class TryPassTests : IAsyncLifetime
     }
 
     private Task<Reply> Pass(object id, object body) => app.Send(HttpMethod.Post, $"/v1/dev/places/{id}/pass", json: body);
+
+    [Fact]
+    public async Task DoesNotExistWithoutPrototypeMode()
+    {
+        await using var ordinary = await Start(prototype: false);
+        var reply = await ordinary.Send(HttpMethod.Post, $"/v1/dev/places/{Guid.NewGuid()}/pass", json: new { stamps = 1, rewards = 0 });
+        Assert.Equal((404, "notFound"), (reply.Code, reply.Error()));
+    }
 
     [Fact]
     public async Task GivesThePublishedCardWithTheAskedForStampsAndStoresNothing()
