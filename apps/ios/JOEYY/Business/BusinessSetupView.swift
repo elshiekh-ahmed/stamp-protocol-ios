@@ -36,9 +36,9 @@ enum StartStep: String, CaseIterable, Identifiable {
     }
 }
 
-/// A new owner's first card: pick one, make it yours, and sign in only to publish it.
+/// A new owner's first card: name it, pick one, make it yours, and sign in only to publish it.
 struct BusinessSetupView: View {
-    private enum Step: Int { case pick, reward, items, color, check, live, tryIt }
+    private enum Step: Int { case name, pick, reward, items, color, check, live, tryIt }
 
     let onDone: () -> Void
     @Environment(PartnerStore.self) private var store
@@ -47,7 +47,7 @@ struct BusinessSetupView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.reduceCardMotion) private var reduceMotion
     @State private var setup = BusinessSetup()
-    @State private var step = Step.pick
+    @State private var step = Step.name
     @State private var hasLoaded = false
     @State private var group = ReadyCard.Group.all
     @State private var previewStamps = 4
@@ -83,6 +83,7 @@ struct BusinessSetupView: View {
         VStack(spacing: 0) {
             header
             switch step {
+            case .name: nameStep
             case .pick: pick
             case .reward, .items, .color: make
             case .check: check
@@ -98,7 +99,7 @@ struct BusinessSetupView: View {
             guard !hasLoaded else { return }
             hasLoaded = true
             setup = store.state.setup ?? BusinessSetup(name: store.business?.name ?? "", location: store.business?.location ?? "", logoPNG: store.business?.logoPNG)
-            if setup.card != nil, setup.card.flatMap({ setup.drafts[$0] }) != nil { step = .reward }
+            if setup.card != nil, setup.card.flatMap({ setup.drafts[$0] }) != nil { step = .reward } else if !name.isEmpty { step = .pick }
         }
         // The card is published by then, and there's nothing left to keep.
         .onChange(of: setup) { if step.rawValue < Step.live.rawValue { store.saveSetup(setup) } }
@@ -135,7 +136,7 @@ struct BusinessSetupView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Back")
                 .accessibilityIdentifier("setup.back")
-                SetupProgress(now: step == .pick ? 1 : step == .check ? 3 : 2)
+                SetupProgress(now: step == .name ? 1 : step == .pick ? 2 : step == .check ? 4 : 3)
                 BugReportButton()
             }
             .padding(.leading, 20)
@@ -149,11 +150,45 @@ struct BusinessSetupView: View {
         PageTitle(text: text, size: 32).accessibilityIdentifier("heading.setup")
     }
 
+    /// The name comes first, so every card after this is already theirs.
+    private var nameStep: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                title("What's your business called?")
+                nameField("Business name", showsLabel: false)
+                if !large { ReadyCardFan(name: shownName).padding(.top, 6) }
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 8)
+            .padding(.bottom, 16)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .onAppear { naming = name.isEmpty }
+        .safeAreaInset(edge: .bottom) {
+            VStack(spacing: 2) {
+                Button("Next") { show(.pick) }
+                    .buttonStyle(PrimaryButton())
+                    .disabled(name.isEmpty)
+                    .accessibilityIdentifier("setup.named")
+                // Publishing asks for the name again, so nobody gets stuck here.
+                if name.isEmpty {
+                    Button("Not sure yet") { show(.pick) }
+                        .font(.system(.subheadline, design: .rounded).weight(.heavy))
+                        .buttonStyle(.plain)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .accessibilityIdentifier("setup.unnamed")
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 8)
+            .background { AppBackground() }
+        }
+    }
+
     private var pick: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 title("Pick a card")
-                nameField("What's your shop called?")
                 ReadyCardGrid(group: $group, drafts: changed, name: shownName) { card in
                     if setup.drafts[card.id] == nil { setup.drafts[card.id] = card.draft(from: .starter) }
                     setup.card = card.id
@@ -168,13 +203,14 @@ struct BusinessSetupView: View {
         .scrollDismissesKeyboard(.immediately)
     }
 
-    private func nameField(_ label: String) -> some View {
+    private func nameField(_ label: String, showsLabel: Bool = true) -> some View {
         VStack(alignment: .leading, spacing: 7) {
-            Text(label).font(.system(.subheadline, design: .rounded).weight(.heavy))
-            TextField("Shop name", text: $setup.name)
+            if showsLabel { Text(label).font(.system(.subheadline, design: .rounded).weight(.heavy)) }
+            TextField("Business name", text: $setup.name)
                 .font(.system(.body, design: .rounded).weight(.bold))
                 .textContentType(.organizationName)
-                .submitLabel(.done)
+                .submitLabel(step == .name ? .next : .done)
+                .onSubmit { if step == .name, !name.isEmpty { show(.pick) } }
                 .focused($naming)
                 .padding(.horizontal, 14)
                 .frame(minHeight: 52)
@@ -187,7 +223,7 @@ struct BusinessSetupView: View {
                     if setup.name.count > Business.nameLimit { setup.name = String(setup.name.prefix(Business.nameLimit)) }
                 }
             if nameMissing {
-                Label("Add your shop name first.", systemImage: "exclamationmark.circle.fill")
+                Label("Add your business name first.", systemImage: "exclamationmark.circle.fill")
                     .font(.system(.footnote, design: .rounded).weight(.bold))
                     .accessibilityIdentifier("setup.nameMissing")
             }
@@ -303,7 +339,7 @@ struct BusinessSetupView: View {
                 .padding(16)
                 .chunkySurface()
                 VStack(alignment: .leading, spacing: 18) {
-                    nameField("Shop name")
+                    nameField("Business name")
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Address").font(.system(.subheadline, design: .rounded).weight(.heavy))
                         LocationField(location: $setup.location)
@@ -381,7 +417,8 @@ struct BusinessSetupView: View {
 
     private func back() {
         switch step {
-        case .pick: onDone()
+        case .name: onDone()
+        case .pick: show(.name)
         case .reward: show(.pick)
         case .items: show(.reward)
         case .color: show(.items)
@@ -423,10 +460,10 @@ struct BusinessSetupView: View {
     }
 }
 
-/// Where the owner is: three named steps.
+/// Where the owner is: four named steps.
 private struct SetupProgress: View {
     let now: Int
-    private let steps = ["Pick", "Make it yours", "Publish"]
+    private let steps = ["Name", "Pick", "Design", "Publish"]
     @Environment(\.appAccent) private var accent
 
     var body: some View {
@@ -443,7 +480,7 @@ private struct SetupProgress: View {
         }
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Step \(now) of 3, \(steps[now - 1])")
+        .accessibilityLabel("Step \(now) of \(steps.count), \(steps[now - 1])")
     }
 }
 

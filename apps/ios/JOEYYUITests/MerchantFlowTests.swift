@@ -159,6 +159,9 @@ final class MerchantFlowTests: XCTestCase {
     func testPublishingAsksToSignInAndKeepsTheCard() {
         let app = launchBusiness()
         app.buttons["business.setup"].tap()
+        XCTAssertTrue(app.buttons["setup.unnamed"].waitForExistence(timeout: 10))
+        capture("Setup - name", app: app)
+        app.buttons["setup.unnamed"].tap()
         pickFirstCard("Florist", group: "Shops & services", in: app)
         for question in ["What do they get?", "What does a stamp look like?", "What color?"] {
             XCTAssertEqual(app.staticTexts["setup.question"].label, question)
