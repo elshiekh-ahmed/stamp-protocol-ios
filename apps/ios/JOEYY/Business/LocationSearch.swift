@@ -78,6 +78,9 @@ private final class CompleterDelegate: NSObject, @preconcurrency MKLocalSearchCo
 /// Form rows for choosing a location from suggestions rather than typing free text.
 struct LocationField: View {
     @Binding var location: String
+    /// What is typed but not chosen yet, so a page can keep it when the owner just moves on.
+    var unsaved: Binding<String> = .constant("")
+    var isTyping: Binding<Bool> = .constant(false)
     @State private var search = LocationSearch()
     @State private var query = ""
     @State private var editing = false
@@ -91,22 +94,24 @@ struct LocationField: View {
                     .textContentType(.fullStreetAddress)
                     .autocorrectionDisabled()
                     .focused($focused)
-                    .submitLabel(.search)
+                    .submitLabel(.done)
+                    .onSubmit(useTyped)
                     .accessibilityIdentifier("business.location.search")
                 if editing {
                     Button("Cancel") { stopEditing() }
                         .buttonStyle(.borderless)
                 }
             }
-            .onChange(of: query) { search.search(query) }
+            .onChange(of: query) {
+                search.search(query)
+                unsaved.wrappedValue = typed
+            }
+            .onChange(of: focused) { isTyping.wrappedValue = focused }
 
             // Typing it in full counts too: an address nobody picked from the list used to be lost.
             // It comes first because the keyboard covers the end of the list.
             if !typed.isEmpty {
-                Button {
-                    location = typed
-                    stopEditing()
-                } label: {
+                Button(action: useTyped) {
                     Text("Use \u{201C}\(typed)\u{201D}")
                         .font(.system(.body, design: .rounded).weight(.heavy))
                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -150,7 +155,10 @@ struct LocationField: View {
                 .buttonStyle(.borderless)
                 .accessibilityIdentifier("business.location.change")
             }
-            Button("Remove location") { location = "" }
+            Button("Remove location") {
+                location = ""
+                stopEditing()
+            }
                 .buttonStyle(.borderless)
         }
     }
@@ -165,9 +173,17 @@ struct LocationField: View {
         return "No matching places. You can still use what you typed."
     }
 
+    private func useTyped() {
+        guard !typed.isEmpty else { return }
+        location = typed
+        stopEditing()
+    }
+
     private func stopEditing() {
         editing = false
         focused = false
         query = ""
+        unsaved.wrappedValue = ""
+        isTyping.wrappedValue = false
     }
 }
