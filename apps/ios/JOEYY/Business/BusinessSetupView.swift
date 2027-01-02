@@ -514,15 +514,8 @@ struct BusinessSetupView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(16)
                 .chunkySurface()
-                VStack(alignment: .leading, spacing: 18) {
-                    nameField("Business name")
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("Address").font(.system(.subheadline, design: .rounded).weight(.heavy))
-                        LocationField(location: $setup.location)
-                        Text("Helps customers find you. You can add it later.")
-                            .font(.system(.footnote, design: .rounded)).foregroundStyle(Color.muted)
-                    }
-                }
+                // The address waits for the to-do list on Home, so it's only asked for once.
+                nameField("Business name")
                 .padding(16)
                 .chunkySurface()
             }

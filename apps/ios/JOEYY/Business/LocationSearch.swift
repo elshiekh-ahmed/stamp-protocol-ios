@@ -100,6 +100,22 @@ struct LocationField: View {
             }
             .onChange(of: query) { search.search(query) }
 
+            // Typing it in full counts too: an address nobody picked from the list used to be lost.
+            // It comes first because the keyboard covers the end of the list.
+            if !typed.isEmpty {
+                Button {
+                    location = typed
+                    stopEditing()
+                } label: {
+                    Text("Use \u{201C}\(typed)\u{201D}")
+                        .font(.system(.body, design: .rounded).weight(.heavy))
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("business.location.typed")
+            }
+
             ForEach(search.suggestions) { suggestion in
                 Button {
                     location = suggestion.formatted
@@ -139,12 +155,14 @@ struct LocationField: View {
         }
     }
 
+    private var typed: String { String(query.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Business.locationLimit)) }
+
     private var status: String? {
-        guard !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+        guard !typed.isEmpty,
               search.suggestions.isEmpty else { return nil }
         if search.isSearching { return "Searching…" }
         if search.failed { return "Couldn't load suggestions. Check your connection and try again." }
-        return "No matching places. Try a street address or city."
+        return "No matching places. You can still use what you typed."
     }
 
     private func stopEditing() {

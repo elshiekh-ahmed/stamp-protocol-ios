@@ -219,6 +219,7 @@ final class MerchantFlowTests: XCTestCase {
         app.buttons["card.idea.Free visit"].tap()
         app.buttons["setup.next"].tap()
         XCTAssertEqual(app.staticTexts["setup.promise"].label, "Collect 8 stamps for a free visit")
+        XCTAssertFalse(app.textFields["business.location.search"].exists, "The address is only asked for once, on the to-do list")
         app.buttons["setup.publish"].tap()
         let star = app.buttons["Use a star instead"].firstMatch
         XCTAssertTrue(star.waitForExistence(timeout: 10), "Publishing never hides that the logo is missing")
@@ -236,6 +237,24 @@ final class MerchantFlowTests: XCTestCase {
         capture("Setup - what's left", app: app)
         app.buttons["overview.do"].tap()
         XCTAssertEqual(app.staticTexts["overview.progress"].label, "3 of 5 done")
+
+        // An address typed in full is kept, without picking a suggestion.
+        app.buttons["overview.do"].tap()
+        let address = app.textFields["business.location.search"]
+        XCTAssertTrue(address.waitForExistence(timeout: 10))
+        scrollTo(address, in: app)
+        address.tap()
+        address.typeText("9 Kite Lane")
+        let typed = app.buttons["business.location.typed"]
+        XCTAssertTrue(typed.waitForExistence(timeout: 10))
+        scrollTo(typed, in: app)
+        typed.tap()
+        XCTAssertEqual(app.staticTexts["business.location.value"].label, "9 Kite Lane")
+        capture("Business - typed address", app: app)
+        let save = app.buttons["business.save"]
+        scrollTo(save, in: app)
+        save.tap()
+        XCTAssertTrue(app.staticTexts["business.feedback"].waitForExistence(timeout: 10) || app.otherElements["business.feedback"].exists)
     }
 
     private func pickFirstCard(_ name: String, group: String, in app: XCUIApplication) {
