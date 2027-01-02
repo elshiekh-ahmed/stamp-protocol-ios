@@ -63,6 +63,8 @@ struct BusinessSetupView: View {
     @State private var spareLogo: Data?
     @State private var previewStamps = 4
     @State private var nameMissing = false
+    @State private var typedAddress = ""
+    @State private var addressing = false
     @State private var logoMissing = false
     @State private var publishing = false
     @State private var signingIn = false
@@ -517,9 +519,9 @@ struct BusinessSetupView: View {
                 VStack(alignment: .leading, spacing: 18) {
                     nameField("Business name")
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("Address").font(.system(.subheadline, design: .rounded).weight(.heavy))
-                        LocationField(location: $setup.location)
-                        Text("Helps customers find you. You can add it later.")
+                        Text("Address (optional)").font(.system(.subheadline, design: .rounded).weight(.heavy))
+                        LocationField(location: $setup.location, unsaved: $typedAddress, isTyping: $addressing)
+                        Text("Helps customers find you.")
                             .font(.system(.footnote, design: .rounded)).foregroundStyle(Color.muted)
                     }
                 }
@@ -533,7 +535,7 @@ struct BusinessSetupView: View {
         .scrollDismissesKeyboard(.interactively)
         .disabled(publishing)
         .safeAreaInset(edge: .bottom) {
-            if !naming {
+            if !naming && !addressing {
                 Button { publish() } label: {
                     if publishing { HStack(spacing: 10) { ProgressView(); Text("Publishing…") } }
                     else { Text(accounts.account(for: .partner) == nil ? "Sign in and publish" : "Publish") }
@@ -585,7 +587,15 @@ struct BusinessSetupView: View {
 
     // MARK: Moving along
 
+    /// An address typed in full counts, even when no suggestion was picked. The to-do list only asks when there is none.
+    private func keepTypedAddress() {
+        if !typedAddress.isEmpty { setup.location = typedAddress }
+        typedAddress = ""
+        addressing = false
+    }
+
     private func show(_ next: Step) {
+        keepTypedAddress()
         typing = false
         naming = false
         note = nil
@@ -609,6 +619,7 @@ struct BusinessSetupView: View {
     }
 
     private func publish(replacing replace: Bool = false) {
+        keepTypedAddress()
         guard !name.isEmpty else {
             nameMissing = true
             naming = true

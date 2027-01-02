@@ -11,10 +11,13 @@ struct WalletPresentation: Identifiable {
 final class TapWallet {
     var presentation: WalletPresentation?
     var message: String?
+    /// The last card took the place of the one in Wallet.
+    private(set) var replaced = false
     private let library = PKPassLibrary()
     private var awaitingPass: PKPass?
 
     func accept(_ data: Data, onlyIfInstalled: Bool) {
+        replaced = false
         do {
             guard PKPassLibrary.isPassLibraryAvailable() else {
                 throw TapError.message("Apple Wallet is not available on this device.")
@@ -24,6 +27,7 @@ final class TapWallet {
                 guard library.replacePass(with: pass) else {
                     throw TapError.message("Wallet could not replace this pass. Check the app’s Wallet entitlement and try Update Wallet again.")
                 }
+                replaced = true
                 message = "Your existing Wallet pass was updated."
             } else if !onlyIfInstalled {
                 guard PKAddPassesViewController.canAddPasses(),

@@ -219,6 +219,17 @@ final class MerchantFlowTests: XCTestCase {
         app.buttons["card.idea.Free visit"].tap()
         app.buttons["setup.next"].tap()
         XCTAssertEqual(app.staticTexts["setup.promise"].label, "Collect 8 stamps for a free visit")
+        // An address typed in full is kept, without picking a suggestion, and isn't asked for again.
+        let address = app.textFields["business.location.search"]
+        scrollTo(address, in: app)
+        address.tap()
+        address.typeText("9 Kite Lane")
+        let typed = app.buttons["business.location.typed"]
+        XCTAssertTrue(typed.waitForExistence(timeout: 10))
+        scrollTo(typed, in: app)
+        typed.tap()
+        XCTAssertEqual(app.staticTexts["business.location.value"].label, "9 Kite Lane")
+        capture("Setup - typed address", app: app)
         app.buttons["setup.publish"].tap()
         let star = app.buttons["Use a star instead"].firstMatch
         XCTAssertTrue(star.waitForExistence(timeout: 10), "Publishing never hides that the logo is missing")
@@ -231,11 +242,11 @@ final class MerchantFlowTests: XCTestCase {
         capture("Setup - practice", app: app)
         app.buttons["practice.done"].tap()
         XCTAssertTrue(app.buttons["overview.do"].waitForExistence(timeout: 10))
-        XCTAssertEqual(app.staticTexts["overview.progress"].label, "2 of 5 done")
+        XCTAssertEqual(app.staticTexts["overview.progress"].label, "3 of 5 done")
         XCTAssertFalse(app.descendants(matching: .any)["overview.metric.enrolled"].exists, "No page of zeros")
         capture("Setup - what's left", app: app)
         app.buttons["overview.do"].tap()
-        XCTAssertEqual(app.staticTexts["overview.progress"].label, "3 of 5 done")
+        XCTAssertEqual(app.staticTexts["overview.progress"].label, "4 of 5 done")
     }
 
     private func pickFirstCard(_ name: String, group: String, in app: XCUIApplication) {
